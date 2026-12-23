@@ -4,6 +4,7 @@ import AVFoundation
 import Vision
 import ImageIO
 import UIKit
+import CoreImage
 
 import WebKit
 
@@ -153,6 +154,51 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
     @Published var message = "안경을 벗고 세로로 들어 주세요."
     @Published var active = false
     @Published var combined = true
+    @Published private(set) var preview: UIImage?
+    @Published private(set) var signal = ""
+    @Published private(set) var sensorInfo = ""
+    private let renderer = CIContext(options: [.cacheIntermediates:false])
+    private var previewTime = -Double.infinity
+    private var receivedDepth = false
+    private var successfulSampleTime = -Double.infinity
+    // Copy a reduced preview, never keep the camera pixel buffer or ARFrame.
+    private func updatePreview(_ frame: ARFrame) {
+        guard frame.timestamp - previewTime >= 0.15 else { return }
+        previewTime = frame.timestamp
+        autoreleasepool {
+            let orientation = frame.displayTransform(for:.portrait, viewportSize:CGSize(width:360,height:640))
+            let source = CIImage(cvPixelBuffer:frame.capturedImage)
+                .oriented(orientation.b > 0 ? .right : .left)
+            let scale = min(1.0, 420.0 / max(1.0, source.extent.width))
+            let small = source.transformed(by:CGAffineTransform(scaleX:scale,y:scale))
+            if let cg = renderer.createCGImage(small,from:small.extent) {
+                preview = UIImage(cgImage:cg)
+            }
+        }
+        if frame.timestamp - successfulSampleTime > 0.6 {
+            signal = receivedDepth ? "깊이 동기화 대기 중" : "깊이 신호 대기 중"
+        }
+    }
+
+    // A separate centre-patch reading shows whether depth is working, even
+    // before the pupil detector locks. Never use it as pupil depth.
+    private func checkDepth(_ data:AVDepthData, at time:Double) {
+        let map = data.converting(toDepthDataType:kCVPixelFormatType_DepthFloat32).depthDataMap
+        let size = String(CVPixelBufferGetWidth(map)) + " × " + String(CVPixelBufferGetHeight(map))
+        if data.depthDataAccuracy != .absolute {
+            sensorInfo = "상대 깊이 · " + size
+            signal = "절대 거리 수신 대기 중"
+            return
+        }
+        sensorInfo = "절대 깊이 · " + size
+        successfulSampleTime = time
+        signal = "깊이 수신 중 · 얼굴을 중앙에 맞추세요."
+        guard CVPixelBufferLockBaseAddress(map,.readOnly) == kCVReturnSuccess else { return }
+        defer { CVPixelBufferUnlockBaseAddress(map,.readOnly) }
+        if let mm = depth(Point(x:0.5,y:0.5),map) {
+            signal = String(format:"화면 중앙까지 약 %.0f cm",mm/10)
+        }
+    }
     @Published var snapshot: FitSnapshot?
     @Published var shapeMode = true
     @Published var shapeCode = ""
@@ -161,6 +207,9 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
     var required: Int { !combined && shapeMode ? 5 : Burst.required }
     func reset() {
         if active { stop("") }
+        preview = nil
+        sensorInfo = ""
+        signal = ""
         snapshot = nil
         count = 0
         codes.removeAll()
@@ -196,6 +245,11 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
         }
         let id = UUID()
         runID = id
+        receivedDepth = false
+        previewTime = -Double.infinity
+        successfulSampleTime = -Double.infinity
+        signal = "깊이 신호 대기 중"
+        sensorInfo = ""
         shapes.removeAll()
         faceID = nil
         depthFrames = 0
@@ -213,11 +267,18 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
         session.run(config, options: [.resetTracking, .removeExistingAnchors])
         DispatchQueue.main.asyncAfter(deadline:.now()+15) { [weak self] in
             guard let self = self, self.active, self.runID == id else { return }
-            self.stop(self.depthFrames == 0 ? "깊이 프레임이 없습니다. 전면 센서를 확인하세요." : "시간 초과 · " + self.reason)
+            if self.depthFrames == 0 {
+                self.stop(self.receivedDepth ? "영상과 깊이 시각이 맞지 않습니다." : "깊이 신호 없음 · 전면 센서를 확인하세요.")
+            } else {
+                self.stop("시간 초과 · " + self.reason)
+            }
         }
     }
     func stop(_ text: String) {
         active = false
+        preview = nil
+        signal = ""
+        renderer.clearCaches()
         shapes.removeAll()
         faceID = nil
         session.pause()
@@ -327,7 +388,12 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
         }
         if faceID != f.identifier { discardPair(); faceID = f.identifier }
         reason = "약 40 cm 거리에서 두 눈과 코가 보이게 해 주세요."
-        guard (350...450).contains(r.distance) else { discardPair(); return }
+        signal = String(format:"눈 주변까지 약 %.0f cm",r.distance/10)
+        guard (350...450).contains(r.distance) else {
+            reason = r.distance < 350 ? "폰을 조금 더 멀리 두세요." : "폰을 조금 더 가까이 두세요."
+            discardPair()
+            return
+        }
         let a = f.leftEyeTransform.columns.3, b = f.rightEyeTransform.columns.3
         let mesh = f.geometry
         guard let profile = FaceProfile.sample(mesh.vertices,mesh.triangleIndices,
@@ -359,10 +425,15 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
         stop("같은 깊이 프레임 12개에서 계산했습니다.")
     }
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
+        guard active else { return }
+        updatePreview(frame)
+        guard let data = frame.capturedDepthData else { return }
+        receivedDepth = true
         let timestamp = frame.capturedDepthDataTimestamp
-        guard active, timestamp.isFinite, timestamp > 0, timestamp-last >= 0.085,
-              abs(frame.timestamp-timestamp) <= 0.035, let data = frame.capturedDepthData else { return }
-        if timestamp-last > 0.45 { shapes.removeAll() }
+        guard timestamp.isFinite, timestamp > 0, timestamp-last >= 0.085,
+              abs(frame.timestamp-timestamp) <= 0.035 else { return }
+        checkDepth(data,at:timestamp)
+        if timestamp-last > 0.45 { shapes.removeAll(); burst = Burst(); count = 0 }
         last = timestamp
         depthFrames += 1
         if combined { collectFit(frame,data,timestamp); return }
@@ -431,7 +502,7 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
                 Color(red:0.98, green:0.97, blue:0.95).ignoresSafeArea()
                 ScrollView {
                 VStack(spacing:8) {
-                    Text("BETTERVISION   /   DEPTH  04").font(.caption).tracking(2)
+                    Text("BETTERVISION   /   DEPTH  05").font(.caption).tracking(2)
                     Picker("측정",selection:$mode) {
                         Text("한 번에 측정").tag(0)
                         Text("얼굴 단면").tag(1)
@@ -444,11 +515,13 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
                     }
                     Text("실험 전용 · 원거리 PD 및 주문용 사용 금지").font(.footnote)
                     Text("폰을 눈높이 약 40 cm에 두고 중앙 점을 봐 주세요.").font(.footnote)
+                    if reader.active { LiveDepth(reader:reader) }
+                    if !reader.sensorInfo.isEmpty { Text(reader.sensorInfo).font(.caption.monospacedDigit()) }
                     Text(reader.message).multilineTextAlignment(.center).font(.callout)
                     ProgressView(value:Double(reader.count),total:Double(reader.required))
                     Text("깊이 표본 \(reader.depthFrames)   ·   최대 연속 유효 \(reader.peak) / \(reader.required)").font(.caption)
                     connection
-                    if reader.active { Color.clear.frame(height:150) }
+
                     if !reader.active {
                         if !reader.shapeCode.isEmpty {
                             Text(reader.shapeCode).font(.system(.callout,design:.monospaced)).minimumScaleFactor(0.7).lineLimit(1)
@@ -498,8 +571,8 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
                     }
                     Text("모드 변경 시 결과 삭제 · 영상은 기기에서만 처리").font(.caption)
                 }.padding(18)
-                }.scrollDisabled(reader.active)
-                if reader.active { Circle().frame(width:13,height:13).allowsHitTesting(false) }
+                }
+
             }.foregroundColor(.black).tint(Color(red:0.46,green:0.34,blue:0.18))
             .onChange(of:packet) { result in
                 guard let result=result else { return }
@@ -528,6 +601,26 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
             }
             .onChange(of:phase) { p in if p != .active && reader.active { reader.stop("다시 시작해 주세요.") }; if p == .background { transfer.clear(); pin="" } }
         }
+    }
+}
+
+private struct LiveDepth: View {
+    @ObservedObject var reader: Reader
+    var body: some View {
+        VStack(spacing:6) {
+            ZStack {
+                Color.black
+                if let image = reader.preview {
+                    Image(uiImage:image).resizable().scaledToFill().scaleEffect(x:-1,y:1)
+                }
+                Ellipse().stroke(.white.opacity(0.75),style:StrokeStyle(lineWidth:1.5,dash:[6,5]))
+                    .padding(.horizontal,38).padding(.vertical,9)
+                Circle().fill(.black).frame(width:12,height:12)
+                    .overlay(Circle().stroke(.white,lineWidth:2))
+            }
+            .frame(width:236,height:218).clipShape(RoundedRectangle(cornerRadius:16))
+            Text(reader.signal).font(.callout.monospacedDigit())
+        }.accessibilityElement(children:.combine)
     }
 }
 
