@@ -4,6 +4,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const db = require('./db');
+const trials = require('./tryon-store');
 
 const ROOT = path.join(__dirname, 'public');
 const PORT = process.env.PORT || 3000;
@@ -284,6 +285,7 @@ async function api(req, res, url){
     }
 
     // ===== [09.24] 판 다음 확인 (7일째 착용 확인) =====
+    const localDemo=!AUTH_ON&&!db.ready&&process.env.BV_LISTEN_HOST==='127.0.0.1'&&process.env.DEMO_SEED==='on';
     const U=req.bvUser; const scopeOK=function(st){ return !U || U.role!=='store' || st===U.store; };
     if(req.method==='GET' && url.pathname==='/api/aftercare'){
       return send(res,200,{ok:true, items:await db.listAftercare(url.searchParams.get('store'), url.searchParams.get('status')), issues:db.CARE_ISSUES, questions:db.CARE_QUESTIONS, judges:db.CARE_JUDGE});
@@ -338,7 +340,7 @@ async function api(req, res, url){
     if(req.method==='POST' && url.pathname==='/api/as/mine'){ const b=await body(req); if(!b.customer_id||!String(b.symptom||'').trim()) return send(res,400,{ok:false,error:'증상을 적어 주세요'});
       const r=await db.openASByCustomer(b.customer_id,b.symptom); return send(res, r.ok?201:400, r); }
     // [09.24] 사업계획서 싱크: 본사 현황판·지표, 손님 앱 트렌드, 타사 테 DB, 검안 저장
-    if(req.method==='GET' && url.pathname==='/api/fit/prefill'){ const c=await db.getCustomer(url.searchParams.get('customer_id')); if(c&&!scopeOK(c.store)) return send(res,403,{ok:false,error:'다른 매장 손님이에요'}); const r=await db.fitPrefill(url.searchParams.get('customer_id'), url.searchParams.get('frame_db')); return send(res, r.ok?200:400, r); }
+    if(req.method==='GET' && url.pathname==='/api/fit/prefill'){ const c=await db.getCustomer(url.searchParams.get('customer_id')); if(c&&!scopeOK(c.store)) return send(res,403,{ok:false,error:'다른 매장 손님이에요'}); const r=await db.fitPrefill(url.searchParams.get('customer_id'), url.searchParams.get('frame_db')); r.tryOn=(U||localDemo)?(await trials.tryHistory(c))[0]||null:null; return send(res, r.ok?200:400, r); }
     if(req.method==='GET' && url.pathname==='/api/hq/board'){ return send(res,200, await db.hqBoard()); }
     if(req.method==='GET' && url.pathname==='/api/hq/kpis'){ return send(res,200, await db.planKpis()); }
     if(req.method==='GET' && url.pathname==='/api/trend'){ return send(res,200, await db.trendFrames(30)); }
@@ -373,12 +375,34 @@ async function api(req, res, url){
     }
     // ===== [09.29] P0 모듈: 동의(CM-PRV-01) · 손님 이력(ST-CRM-02) · 리콜(ST-CRM-03) · 피팅 결과(ST-FIT-02) =====
     const ownCust = async function(cid){ const c=await db.getCustomer(cid); if(!c) return {err:[404,'손님이 없어요']}; if(U && U.role==='store' && c.store!==U.store) return {err:[403,'다른 지점 손님이에요']}; return {c:c}; };
+    if(url.pathname==='/api/try-on' && ['GET','POST'].includes(req.method)){
+
+      if(!localDemo&&!U)return send(res,401,{ok:false,error:'직원 로그인이 필요합니다.'});
+      res.setHeader('Cache-Control','no-store');
+      const b=req.method==='POST'?await body(req):null;
+      const cid=req.method==='POST'?b?.customer_id:Number(url.searchParams.get('customer_id'));
+      if(!Number.isSafeInteger(cid)||cid<=0||cid>2147483647)return send(res,400,{ok:false,error:'손님 번호를 확인하세요.'});
+      const o=await ownCust(cid);
+      if(o.err)return send(res,o.err[0],{ok:false,error:o.err[1]});
+      if(req.method==='GET'){
+        const c=o.c;
+        return send(res,200,{ok:true,customer:{id:c.id,name:c.name,store:c.store},consent:!!(await db.getConsent(cid))?.required,visits:await trials.tryHistory(c)});
+      }
+      if(U?.role==='store')delete b.store; // body() attaches the authenticated store. DB uses the customer's store.
+      const r=await trials.recordTryOn(b,U);
+      return send(res,r.ok?201:400,r);
+    }
     if(url.pathname==='/api/consent'){
       if(req.method==='GET'){ const cid=url.searchParams.get('customer_id'); if(cid){ const o=await ownCust(cid); if(o.err) return send(res,o.err[0],{ok:false,error:o.err[1]}); }
         return send(res,200,{ok:true, version:db.CONSENT_VERSION, text:db.CONSENT_TEXT, consent:cid?await db.getConsent(cid):null, history:cid?await db.consentHistory(cid):[]}); }
       if(req.method==='POST'){ const b=await body(req); const o=await ownCust(b.customer_id); if(o.err) return send(res,o.err[0],{ok:false,error:o.err[1]}); const r=await db.addConsent(b,U); return send(res, r.ok?201:400, r); }
     }
-    if(req.method==='GET' && url.pathname==='/api/customer/timeline'){ const cid=url.searchParams.get('id'); const o=await ownCust(cid); if(o.err) return send(res,o.err[0],{ok:false,error:o.err[1]}); return send(res,200, await db.customerTimeline(cid)); }
+    if(req.method==='GET' && url.pathname==='/api/customer/timeline'){ const cid=url.searchParams.get('id'); const o=await ownCust(cid); if(o.err) return send(res,o.err[0],{ok:false,error:o.err[1]}); const view=await db.customerTimeline(cid);
+      if(view.ok&&(U||localDemo)){
+        for(const v of await trials.tryHistory(o.c))view.events.push({at:new Date(v.created_at).toISOString(),kind:'착용 비교',text:v.summary,store:o.c.store});
+        view.events.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+      }
+      return send(res,200,view); }
     if(req.method==='GET' && url.pathname==='/api/recall'){ return send(res,200, await db.recallList(url.searchParams.get('store'))); }
     if(req.method==='POST' && url.pathname==='/api/recall/log'){ const b=await body(req); const o=await ownCust(b.customer_id); if(o.err) return send(res,o.err[0],{ok:false,error:o.err[1]}); const r=await db.addRecallLog(b,U); return send(res, r.ok?201:400, r); }
     if(req.method==='POST' && url.pathname==='/api/fit/result'){ const b=await body(req); const o=await ownCust(b.customer_id); if(o.err) return send(res,o.err[0],{ok:false,error:o.err[1]}); const r=await db.addFitResult(b,U); return send(res, r.ok?201:400, r); }
@@ -466,12 +490,13 @@ const server=http.createServer(function(req,res){
   serveStatic(req,res,url);
 });
 
-db.init().then(function(){
+db.init().then(async function(){
+  if(AUTH_ON)await trials.init();
   server.listen(PORT,process.env.BV_LISTEN_HOST || undefined,function(){
     console.log('BETTERVISION OS up on '+PORT+(db.ready?' (DB ready)':' (DB OFF — 메모리 폴백)'));
     if(process.platform==='win32' && process.env.BV_OPEN_DEMO==='1' && !db.ready &&
        process.env.BV_LISTEN_HOST==='127.0.0.1' && PORT==='37849'){
-      require('node:child_process').execFile('explorer.exe',['http://127.0.0.1:37849/pd-lab.html'],()=>{});
+      require('node:child_process').execFile('explorer.exe',['http://127.0.0.1:37849/try-on.html'],()=>{});
     }
   });
 }).catch(function(e){

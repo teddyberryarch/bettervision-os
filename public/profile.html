@@ -78,7 +78,7 @@ function search(){
 function showNew(){
   var b=document.getElementById('newBox'); b.style.display='block';
   fetch('/api/consent').then(function(r){return r.json();}).then(function(j){
-    b.innerHTML='<div class="look"><div class="fld"><label>이름</label><input id="nName"></div><div class="fld"><label>전화</label><input id="nPhone" type="tel" placeholder="010-0000-0000"></div>'+(window.BV_STORE?'':'<div class="fld"><label>매장</label><select id="nStore"><option>성수점</option><option>홍대점</option><option>판교점</option></select></div>')+'</div>'+
+    b.innerHTML='<div class="look"><div class="fld"><label>이름</label><input id="nName"></div><div class="fld"><label>전화</label><input id="nPhone" type="tel" placeholder="010-XXXX-XXXX"></div>'+(window.BV_STORE?'':'<div class="fld"><label>매장</label><select id="nStore"><option>성수점</option><option>홍대점</option><option>판교점</option></select></div>')+'</div>'+
       '<div class="cs" style="margin-top:10px"><label><input type="checkbox" id="nReq"> '+esc(j.text.required)+'</label><label><input type="checkbox" id="nMkt"> '+esc(j.text.marketing)+'</label>'+
       '<div class="note">동의 문구 '+esc(j.version)+' · 법률 검토 뒤 확정</div></div>'+
       '<div style="margin-top:10px"><button class="btn" onclick="addNew()">등록</button> <span id="nMsg" class="note"></span></div>';
@@ -120,7 +120,7 @@ function render(){
   document.getElementById('out').innerHTML='<div class="grid2"><div>'+
     '<div class="pc"><div class="nm">'+esc(c.name)+'</div><div class="sub2">'+esc(c.phone||'')+' · '+esc(c.store||'')+'</div>'+
       '<div style="margin-top:12px"><div class="kv"><span class="k">9사이즈</span><span>'+esc(c.size||'-')+'</span></div><div class="kv"><span class="k">PD</span><span>'+esc(c.pd||'-')+'</span></div><div class="kv"><span class="k">최근 처방</span><span>'+esc(c.rx||'-')+'</span></div><div class="kv"><span class="k">포인트</span><span>'+Number(c.points||0).toLocaleString('ko-KR')+'</span></div></div>'+
-      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:14px"><a class="btn" href="measure.html">측정</a><a class="btn ghost" href="exam.html">검안</a><a class="btn ghost" href="quote.html?customer='+c.id+'">견적</a><a class="btn ghost" href="fit.html">피팅</a></div></div>'+
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:14px"><a class="btn" href="measure.html">측정</a><a class="btn ghost" href="exam.html">검안</a><a class="btn ghost" href="quote.html?customer='+c.id+'">견적</a><a class="btn ghost" href="try-on.html?customer='+c.id+'">착용 비교</a><a class="btn ghost" href="fit.html?customer='+c.id+'">피팅</a></div></div>'+
     '<div class="pc" style="margin-top:14px"><div class="ttl">검사 시기</div>'+vis+'</div>'+
     '<div class="pc" style="margin-top:14px"><div class="ttl">개인정보 동의</div>'+consentHtml()+'</div>'+
   '</div><div class="pc"><div class="ttl">기록 '+CT.events.length+'건 (최근 순)</div>'+

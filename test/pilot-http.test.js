@@ -26,8 +26,13 @@ test('local demo API: role, consent, workorder, delivery and customer separation
   assert.equal((await fetch(base+'/pd-lab.html',{redirect:'manual'})).status,302);
   assert.equal((await fetch(base+'/try-on.html',{redirect:'manual'})).status,302);
   assert.equal((await fetch(base+'/td-lab.html',{redirect:'manual'})).status,302);
+  const ratings={side:'편안함',nose:'눌림',ear:'당김',feel:'보통'};
+  const visit={source:'manual',customer_id:1,favorite:'MM',choices:[{key:'MM',...ratings}],after:{...ratings,nose:'편안함'}};
+  await api('try-on',visit,401);
   await api('fit/result',{},401);
   await api('login',{username:'hongdae',pass:pwd});
+  await api('try-on',visit,403);
+  await api('try-on?customer_id=1',null,403);
   await api('fit/result',{customer_id:1},403);
   await api('login',{username:'seongsu',pass:pwd});
   for(const page of ['pd-lab.html','td-lab.html','try-on.html','assets/bv-measure.js','assets/pd-lab.js','fit.html','counter.html']){
@@ -35,6 +40,19 @@ test('local demo API: role, consent, workorder, delivery and customer separation
     assert.equal(r.status,200);assert.ok((await r.text()).length>500);
   }
   await api('fit/result',{customer_id:1},400);
+  await api('try-on',visit,400);
+  await api('consent',{customer_id:1,required:true},201);
+  for(const bad of [{favorite:'SL'},{source:'sample'},{code:'BF1'},{choices:[...visit.choices,...visit.choices]},{after:{...ratings,pd:70}},{after:{...ratings,ear:'없는 값'}}])await api('try-on',{...visit,...bad},400);
+  await api('try-on',visit,201);
+  const latest=await api('try-on?customer_id=1');
+  assert.equal(latest.visits.length,1);
+  assert.match(latest.visits[0].summary,/조정 후/);
+  assert.ok((await api('customer/timeline?id=1')).events.some(e=>e.kind==='착용 비교'));
+  assert.equal((await api('fit/prefill?customer_id=1')).tryOn.favorite,'MM');
+  await api('consent',{customer_id:1,required:false},201);
+  assert.equal((await api('try-on?customer_id=1')).visits.length,0);
+  assert.equal((await api('fit/prefill?customer_id=1')).tryOn,null);
+  assert.ok(!(await api('customer/timeline?id=1')).events.some(e=>e.kind==='착용 비교'));
   await api('consent',{customer_id:1,required:true},201);
   await api('measure/sessions/adhoc/result',{customer_id:1,method:'manual',manual_checked:true,pd:64.2,
     face_width:139.5,ear_depth:105,ear_left:80,ear_right:80,nose_height:12,wrap_angle:5},201);

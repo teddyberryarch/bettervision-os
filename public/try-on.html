@@ -1,15 +1,17 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; connect-src 'self'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <title>BETTERVISION | 착용 비교</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f7f6f3;color:#1c1c1a;font:15px/1.55 Pretendard,"Malgun Gothic",sans-serif;word-break:keep-all}main{max-width:1024px;margin:auto;padding:25px 22px 45px}header,.line,footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}header{font-size:13px;letter-spacing:2px;border-bottom:1px solid #c9c5be;padding-bottom:15px}h1,h2{font-weight:500;letter-spacing:-.055em;margin:0}h1{font-size:clamp(27px,4vw,39px);margin-top:26px}h2{font-size:19px;margin-bottom:10px}p{margin:5px 0 16px;color:#615e58}small,footer,.note{font-size:13px;color:#625f59;letter-spacing:0}section{background:white;border:1px solid #e3e0d9;border-radius:12px;padding:22px;min-width:0}article{display:grid;grid-template-columns:1fr 1.17fr;gap:16px;margin:16px 0}button,input,select{font:inherit;color:inherit;background:#fff;border:1px solid #ccc8bf;border-radius:7px;padding:10px 12px;max-width:100%}button,select{cursor:pointer}button:hover{border-color:#87693c}button:focus-visible,input:focus,select:focus{outline:2px solid #ac884b}button[aria-pressed=true],#save{background:#22221e;border-color:#22221e;color:white}button:disabled{cursor:default;opacity:.52}#grid{display:grid;grid-template-columns:26px repeat(3,1fr);gap:7px;text-align:center;align-items:center;font-size:14px}#grid button{min-height:49px}#grid span{color:#755c36}#grid button.recorded{box-shadow:inset 0 -4px #b08d52}#code{font-family:monospace;width:100%;min-width:0;flex:1 1 240px}#profile,#advice{font-size:14px;background:#f8f5ef;color:#674d25;padding:12px 14px;border-radius:6px;white-space:pre-line}#profile{margin-top:12px}#advice{margin:14px 0}label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0;font-size:14px}select{min-width:60%}#save{width:100%}#state{color:#785a30;font-size:14px}table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}th,td{border-bottom:1px solid #e5e2dc;padding:11px 5px}th{font-weight:400;font-size:13px;color:#656057}td button,.line button,header button{font-size:13px;padding:7px 10px}footer{margin-top:18px}#history{overflow-x:auto}#history table{min-width:490px}#demoFlag{color:#894527;font-size:14px}#chosen{color:#745627}#notice{min-height:22px;font-size:14px;margin:10px 0 0}#end{margin-top:14px}#comparison{margin-top:14px;white-space:pre-line}a{color:#785a30}
 @media(max-width:710px){article{grid-template-columns:1fr}main{padding:15px}section{padding:16px}#grid button{padding:7px 3px}select{max-width:68%}#end button{flex:1}}
+[hidden]{display:none!important}#review{margin-top:16px}#review .line{margin-top:14px}#review button,#attach{padding:10px 14px}#attach{color:#fff;background:#22221e}#beforeAfter{white-space:pre-line}#customerBar{margin:12px 0;font-size:14px;color:#765d37}#lastVisit{font-size:14px;padding:8px 0}#commitNote{font-size:14px;color:#654b24}.soft{background:#f6f3ec;padding:14px;border-radius:8px}#answers{display:grid;grid-template-columns:1fr 1fr;column-gap:25px}#answers select{min-width:58%}@media(max-width:680px){#answers{grid-template-columns:1fr}}
 </style></head>
 <body><main>
 <header>BETTERVISION <small>피팅 상담 &nbsp; / &nbsp; 3D 단면과 착용 비교</small><button id="clear">새 상담</button></header>
 <div class="line"><h1>어느 조합이 더 편한가요?</h1><button id="demo">가상 예시 보기</button></div>
-<p>프런트와 템플을 따로 골라 착용감을 비교합니다. 아이폰 없이도 시작할 수 있습니다.</p>
+<p>프런트와 템플을 따로 골라 착용감을 비교합니다. 아이폰 없이도 시작할 수 있습니다. TrueDepth 촬영은 별도 앱에서만 가능합니다.</p>
+<div id="customerBar" class="line"><span id="identity">비교 전용 · 손님 기록에 자동 저장되지 않습니다.</span><a id="desk" href="counter.html">접객 데스크</a><a id="pdlink" href="td-lab.html" target="_blank" rel="noopener">BV1 동공 간격 비교</a></div>
 <div id="demoFlag" role="status"></div>
 <section>
 <h2>얼굴 단면을 불러옵니다 <small>선택 사항</small></h2>
@@ -32,8 +34,17 @@
 <section><div class="line"><h2>착용 결과</h2><span id="state"></span></div>
 <div id="history"><table><thead><tr><th>앞판 / 다리</th><th>관자놀이</th><th>코 주변</th><th>귀 뒤쪽</th><th>전체</th><th>선호</th></tr></thead><tbody id="rows"></tbody></table></div>
 <div id="comparison" role="status"></div>
-<div class="line" id="end"><small>새 상담이나 새로고침 시 기록이 사라집니다.</small><button id="download">착용 기록 CSV 저장</button></div></section>
-<footer><span>개발용 · 서버 전송 및 자동 발주 없음</span><span>저장 파일에는 얼굴 단면 코드가 들어가지 않습니다.</span></footer>
+<div class="line" id="end"><small>저장하지 않은 내용은 새로고침하면 지워집니다.</small><button id="download">착용 기록 CSV 저장</button></div></section>
+<section id="review">
+<h2>03 &nbsp; 피팅 전후를 비교합니다</h2>
+<div id="beforeAfter" class="soft" role="status"></div>
+<div id="answers"></div>
+<div class="line"><button id="checkFit">조정 후 착용감 확인</button><button id="unset">조정 후 입력 지우기</button></div>
+<div id="lastVisit"></div>
+<div class="line"><button id="attach" hidden>상담 기록 저장</button><span id="commitNote" role="status"></span></div>
+<div class="line" id="nextLinks" hidden><a id="timeline">손님 이력</a><a id="goFit">피팅으로 이동</a></div>
+</section>
+<footer><span>개발용 · 얼굴 단면은 기기에서만 계산합니다.</span><span>저장 파일에는 얼굴 단면 코드가 들어가지 않습니다.</span></footer>
 </main>
 <script>
 'use strict';
@@ -55,6 +66,46 @@ function profile(){
 const elem=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;return el};
 function button(name,fn){const b=elem('button',name);b.onclick=fn;return b}
 let picked='',favorite='',sample=false,records=new Map();
+let after=null,tracking='',syncVisit=()=>{};
+const terms=['관자놀이','코 주변','귀 뒤쪽','전체 착용감'];
+function clearAfter(){
+ after=null;
+ for(const k of fields)$('after_'+k).value='';
+}
+function snapshot(){
+ return {source:sample?'sample':'manual',favorite,choices:[...records].map(([key,r])=>({key,...r})),after};
+}
+function showReview(){
+ if(tracking!==favorite){clearAfter();tracking=favorite}
+ const row=records.get(favorite);
+ $('answers').hidden=$('checkFit').disabled=$('unset').disabled=!row;
+ $('beforeAfter').textContent=row?nameOf(favorite)+' 선택. 조정 전 '+fields.map((k,i)=>terms[i]+' '+row[k]).join(', '):'위 표에서 착용자가 선호하는 조합을 먼저 선택하세요.';
+ if(after&&row){
+  const differences=fields.filter(k=>row[k]!==after[k]).map(k=>terms[fields.indexOf(k)]+' '+row[k]+' → '+after[k]);
+  $('beforeAfter').textContent+='\n조정 후   '+(differences.join('  /  ')||'네 항목이 모두 같습니다.');
+  const left=fields.slice(0,3).filter(k=>after[k]!=='편안함').map(k=>terms[fields.indexOf(k)]+' '+after[k]);
+  if(left.length)$('beforeAfter').textContent+='\n다시 확인할 부분   '+left.join(', ');
+ }
+ syncVisit();
+}
+function hasPending(){return !after&&fields.some(k=>!!$('after_'+k).value)}
+function setupReview(){
+ fields.forEach((k,i)=>{
+  const label=elem('label',terms[i]),select=elem('select','');
+  select.id='after_'+k;
+  for(const v of ['',...labels[k]]){const o=elem('option',v||'조정 후 선택');o.value=v;select.append(o)}
+  select.onchange=()=>{after=null;showReview()};
+  label.append(select);$('answers').append(label);
+ });
+ $('checkFit').onclick=()=>{
+  if(!records.has(favorite))return;
+  const values=Object.fromEntries(fields.map(k=>[k,$('after_'+k).value]));
+  if(fields.some(k=>!labels[k].includes(values[k]))){$('beforeAfter').textContent='조정 후 네 항목을 모두 선택하세요.';return}
+  after=values;showReview();
+ };
+ $('unset').onclick=()=>{clearAfter();showReview()};
+}
+
 const grid=new Map();
 const nameOf=key=>'프런트 '+key[0]+' / 템플 '+key[1];
 function selectPair(key){
@@ -110,7 +161,7 @@ function draw(){
    $('comparison').textContent+='\n'+key[0]+'/'+key[1]+' 대비 '+(changes.join(', ')||'같은 착용감');
   }
  }
- $('download').disabled=!records.size;
+ $('download').disabled=!records.size;showReview();
 }
 function save(){
  const r=Object.fromEntries(fields.map(k=>[k,$(k).value]));
@@ -122,10 +173,11 @@ function save(){
 function csv(){
  const rows=[['구분','프런트','템플','관자놀이','코 주변','귀 뒤쪽','전체 착용감','착용자 선택']];
  for(const [key,row] of records)rows.push([sample?'가상 예시':'직접 입력',key[0],key[1],...fields.map(k=>row[k]),key===favorite?'선택':'']);
+ if(after&&favorite)rows.push([sample?'가상 예시 조정 후':'조정 후',favorite[0],favorite[1],...fields.map(k=>after[k]),'선택']);
  return '\ufeff'+rows.map(r=>r.join(',')).join('\r\n');
 }
 function reset(){
- records.clear();sample=false;favorite='';$('code').readOnly=false;$('code').value='';profile();selectPair('');
+ clearAfter();records.clear();sample=false;favorite='';$('code').readOnly=false;$('code').value='';profile();selectPair('');
 }
 for(const k of fields){
  for(const value of ['',...labels[k]]){const option=elem('option',value||'선택');option.value=value;$(k).append(option)}
@@ -154,6 +206,7 @@ $('download').onclick=()=>{
  const url=URL.createObjectURL(new Blob([csv()],{type:'text/csv;charset=utf-8'}));
  const a=elem('a','');a.href=url;a.download=sample?'BETTERVISION_sample.csv':'BETTERVISION_try_on.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
+setupReview();
 window.addEventListener('pagehide',reset);
 reset();
-</script></body></html>
+</script><script src="assets/try-visit.js"></script></body></html>

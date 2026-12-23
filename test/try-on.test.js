@@ -6,9 +6,9 @@ function load(){
  const el=()=>({value:'',textContent:'',children:[],attrs:{},append(e){this.children.push(e)},replaceChildren(){this.children=[]},classList:{toggle(){}},setAttribute(k,v){this.attrs[k]=v}});
  const ui=Object.fromEntries([...file.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],el()]));
  const handlers={};
- const sandbox={document:{getElementById:id=>ui[id],createElement:el},window:{confirm:()=>true,addEventListener(k,f){handlers[k]=f}}};
- vm.runInNewContext(file.match(/<script>([\s\S]+)<\/script>/)[1],sandbox);
- return {...sandbox,ui,handlers};
+ const sandbox={document:{getElementById:id=>ui[id],createElement:()=>{const e=el();Object.defineProperty(e,'id',{set:id=>ui[id]=e});return e}},window:{confirm:()=>true,addEventListener(k,f){handlers[k]=f}}};
+ vm.runInNewContext(file.match(/<script>([\s\S]+?)<\/script>/)[1],sandbox);
+ return {...sandbox,ui,handlers,sandbox};
 }
 test('BF1 native fixture, bounds and manual errors',()=>{
  const {decodeProfile,ui}=load();
@@ -47,4 +47,34 @@ test('A suggested trial keeps one component fixed',()=>{
  const {guide}=load();
  assert.match(guide('MM',{ear:'당김',side:'편안함'}),/프런트 M \/ 템플 L/);
  assert.match(guide('MM',{ear:'편안함',side:'조임'}),/프런트 L \/ 템플 M/);
+});
+
+test('Fit change report follows the selected pair only and clears when switching',()=>{
+ const {ui,snapshot}=load();ui.demo.onclick();
+ for(const k of ['side','nose','ear','feel'])ui['after_'+k].value='편안함';
+ ui.after_ear.value='당김';ui.checkFit.onclick();
+ assert.match(ui.beforeAfter.textContent,/귀 뒤쪽 당김/);
+ assert.equal(snapshot().after.ear,'당김');
+ assert.equal(snapshot().source,'sample');
+ ui.rows.children[0].children[5].children[0].onclick();
+ assert.equal(snapshot().after,null);
+ assert.equal(ui.after_ear.value,'');
+ assert.doesNotMatch(JSON.stringify(snapshot()),/BF1/);
+});
+test('CRM bridge binds to selected customer and sends only rated combinations, never face data',async()=>{
+ const {ui,sandbox}=load();
+ const posted=[];
+ Object.assign(sandbox,{location:{protocol:'http:',search:'?customer=1'},URLSearchParams,
+  fetch:async(path,args)=>{if(args.method)posted.push(JSON.parse(args.body));return {ok:true,json:async()=>({ok:true,id:1,customer:{id:1,store:'매장',name:'예시'},consent:true,visits:[]})}}});
+ vm.runInNewContext(fs.readFileSync(require.resolve('../public/assets/try-visit.js'),'utf8'),sandbox);
+ await new Promise(r=>setImmediate(r));assert.equal(ui.attach.disabled,true);
+ ui.code.value='BF1-1400-1400-300-300-29';ui.code.oninput();
+ ui.grid.children.find(x=>x.onclick).onclick();
+ for(const k of ['side','nose','ear','feel'])ui[k].value='편안함';
+ ui.save.onclick();ui.rows.children[0].children[5].children[0].onclick();
+ assert.equal(ui.attach.disabled,false);
+ await ui.attach.onclick();await ui.attach.onclick();
+ assert.equal(posted.length,1);assert.equal(posted[0].customer_id,1);assert.equal(posted[0].favorite,'SS');
+ assert.doesNotMatch(JSON.stringify(posted),/BF1|1400|매장|예시/);
+ assert.equal(ui.goFit.href,'fit.html?customer=1');
 });

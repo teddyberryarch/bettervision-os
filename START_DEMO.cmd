@@ -15,7 +15,7 @@ set "DEMO_SEED=on"
 set "BV_LISTEN_HOST=127.0.0.1"
 set "PORT=37849"
 echo BETTERVISION OS - local demo only. Use sample data. Ctrl+C stops the server.
-echo http://127.0.0.1:37849/pd-lab.html
+echo http://127.0.0.1:37849/try-on.html
 set "BV_OPEN_DEMO=1"
 node server.js
 pause
