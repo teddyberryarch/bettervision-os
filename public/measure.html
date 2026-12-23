@@ -32,7 +32,7 @@
 </div>
 <div class="card pad sec">
 <div class="ctitle">1 · 카메라로 PD · 얼굴 폭</div>
-<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="btn small" onclick="camMeasure()">카메라로 재기</button><button class="btn small ghost" onclick="autoScan()">예시 값 넣기</button></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"><a class="btn small" style="text-decoration:none" href="scan.html#store" target="_blank" rel="noopener noreferrer">손님 측정 시작</a><button class="btn small ghost" onclick="camMeasure()">직원용 빠른 측정</button><button class="btn small ghost" onclick="autoScan()">예시 값 넣기</button></div>
 <video id="camVid" autoplay playsinline muted style="width:100%;max-width:320px;border-radius:10px;margin:6px 0;display:none;background:#000"></video>
 <div id="camStat" style="font-size:15px;color:var(--muted);margin-bottom:6px">정면을 보고 3초 정도 가만히 있으면 재져요. 신뢰도 70% 미만이면 임시값으로만 저장돼요.</div>
 <div class="fld" style="margin-top:6px"><label>PD <b id="vPD">63</b>mm</label><input id="PD" type="range" min="54" max="74" step="0.5" value="63" oninput="manual('cam');upd()"></div>
@@ -158,13 +158,16 @@ function upd(){
  var fw=gv('FW'),eg=gv('EG'),r=result();
  document.getElementById('code').textContent=r.nine||'-';
  document.getElementById('sm').innerHTML='적합도 <b>'+r.fit+'%</b> · 프론트 '+r.front+' / 템플 '+r.temple+(r.templeNeed?' · 필요한 템플 '+r.templeNeed+'mm → '+r.templeLen+'mm':'')+'<br>PD '+gv('PD')+' · 코 '+gv('NH')+' · 안면각 '+gv('WR')+'°';
- var cx=100,cy=72,W=fw*0.62,H=W*1.28,pd=gv('PD')*0.62;
- document.getElementById('scan').innerHTML='<svg viewBox="0 0 200 150" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;max-width:300px;margin:0 auto;font-family:inherit">'+
-  '<ellipse cx="'+cx+'" cy="'+cy+'" rx="'+(W/2)+'" ry="'+(H/2)+'" fill="#f3efe9" stroke="#cbc7bb" stroke-width="0.8"/>'+
-  '<ellipse cx="'+(cx-pd/2)+'" cy="'+cy+'" rx="3.2" ry="2.2" fill="#8a877f"/><ellipse cx="'+(cx+pd/2)+'" cy="'+cy+'" rx="3.2" ry="2.2" fill="#8a877f"/>'+
-  '<line x1="'+(cx-pd/2)+'" y1="'+(cy+18)+'" x2="'+(cx+pd/2)+'" y2="'+(cy+18)+'" stroke="#1f3a5f" stroke-width="0.6"/>'+
-  '<text x="'+cx+'" y="'+(cy+24)+'" font-size="8" fill="#1f3a5f" text-anchor="middle" font-family="inherit">PD '+gv('PD')+'</text>'+
-  '<text x="'+cx+'" y="142" font-size="7.5" fill="#8a877f" text-anchor="middle" font-family="inherit">얼굴폭 '+fw+' · 귀까지 '+gv('ED')+' · 9사이즈 '+(r.nine||'-')+'</text></svg>';
+ var chart=document.getElementById('scan');
+ chart.replaceChildren();
+ [['얼굴 폭',fw],['동공 간격',gv('PD')]].forEach(function(row){
+  var line=document.createElement('div'),bar=document.createElement('div');
+  line.style.cssText='padding:12px 16px;text-align:center;font-size:15px';
+  line.textContent=row[0]+'  '+row[1]+' mm';
+  bar.style.cssText='margin:8px auto 0;height:9px;border-inline:1px solid #1f3a5f;background:linear-gradient(#1f3a5f,#1f3a5f) center / 100% 1px no-repeat';
+  bar.style.width=Math.min(100,row[1]/Math.max(1,fw)*100)+'%';
+  line.appendChild(bar);chart.appendChild(line);
+ });
 }
 upd(); loadCusts();
 </script><script src="/assets/bv-nav.js"></script>

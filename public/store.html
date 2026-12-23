@@ -85,6 +85,16 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
     <span class="pill good">● 본사 실시간 동기화</span>
   </div>
 
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 18px">
+    <a class="btn small" style="text-decoration:none;line-height:1.4" href="scan.html#store" target="_blank" rel="noopener noreferrer">손님 측정 시작</a>
+    <button type="button" class="btn small ghost" style="line-height:1.4" aria-haspopup="dialog" onclick="document.getElementById('scanQR').showModal()">손님용 QR</button>
+  </div>
+  <dialog id="scanQR" aria-labelledby="qrHeading" style="border:none;border-radius:16px;margin:auto;padding:22px;text-align:center;width:min(92vw,360px);color:var(--ink)">
+    <h3 id="qrHeading" style="font-size:20px">내 휴대폰으로 얼굴 측정</h3>
+    <img src="/assets/scan/qr.svg" width="246" height="246" style="max-width:100%;height:auto" alt="베러비전 손님 측정 페이지 QR 코드">
+    <p class="label" style="line-height:1.6;margin-bottom:18px">카메라로 QR을 찍은 뒤 측정 결과를 보여주세요.<br>사진은 매장으로 전송되지 않아요.</p>
+    <form method="dialog"><button type="submit" class="btn ghost" style="width:100%">닫기</button></form>
+  </dialog>
   <div class="card pad ctlcard" style="margin-bottom:18px">
     <div style="display:flex;justify-content:space-between;align-items:center">
       <div class="eyebrow" style="margin:0">오늘 할 일</div>

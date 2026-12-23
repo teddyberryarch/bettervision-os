@@ -1,0 +1,109 @@
+<!doctype html><html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f7f6f3">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<title>BETTERVISION · 카메라 측정</title>
+<link rel="stylesheet" href="/assets/scan/style.css"><link rel="stylesheet" href="/assets/scan/lab.css"><link rel="stylesheet" href="/assets/bv-toss.css">
+<link rel="stylesheet" href="/assets/scan/os.css"></head><body>
+<main>
+<header><div class="brand"><span class="mark">BETTER<b>VISION</b><sup>™</sup></span><span class="tag">OS</span></div><a href="customer.html" class="noPrint" id="backToApp">손님 앱으로</a></header>
+<div class="rail" role="group" aria-label="상담 단계">
+<button data-go="0" aria-pressed="true">얼굴 측정</button><button data-go="1">착용 분석</button><button data-go="2">안경 조합</button><button data-go="3">결과</button>
+</div>
+<div id="workspace">
+<nav aria-label="촬영 각도 및 3D 데이터">
+<button id="front" aria-pressed="true">정면</button><button id="left">왼쪽</button><button id="right">오른쪽</button><button id="depth">3D 불러오기</button>
+</nav>
+<div id="shootPanel">
+<div class="grid ready">
+<div class="title"><h1 id="title">정면을 촬영해 보세요</h1><p id="desc">안경을 벗고 카메라를 눈높이에 맞춰 주세요.</p></div>
+<div class="stage" id="stage" hidden>
+<video id="video" hidden muted playsinline autoplay></video><canvas hidden id="photo" aria-label="찍은 사진과 눈 위치"></canvas>
+<svg id="guide" viewBox="0 0 300 300" fill="none" stroke="white" stroke-width="1.2" hidden aria-hidden="true"><ellipse cx="150" cy="150" rx="89" ry="116" stroke-dasharray="5 5"/><path d="M58 133H98M202 133H242"/></svg>
+<div id="counter" hidden></div>
+</div>
+<div class="controls">
+<div id="state" role="status">전면 카메라 · 일반 영상</div>
+<div id="result" hidden>
+<div class="numbers"><div>동공 간격 추정<output id="pd"></output></div><div id="fwBox">얼굴 폭 추정<output id="fw"></output></div></div>
+<p id="caution">홍채 지름을 11.7 mm로 가정한 값입니다. 원거리 PD나 안경 제작용으로 사용하지 마세요.</p>
+</div>
+<div id="metric" hidden></div>
+<div id="manual" hidden><p id="step"></p><div class="row"><button id="undo" class="text">한 점 되돌리기</button><button class="text" id="cancelMark">표시 취소</button></div></div>
+<button id="start" class="primary"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 7H7L9 4H15L17 7H21V20H3Z" stroke-linejoin="round"/><circle cx="12" cy="13" r="4"/></svg>전면 카메라 켜기</button>
+<div id="live" hidden><button id="shoot" class="primary">사진 찍기</button>
+<div class="row"><label><input type="checkbox" id="timer"> 3초 타이머</label><button id="stop" class="text">카메라 끄기</button></div></div>
+<div id="still" hidden>
+<button class="file" id="widthMark" hidden>얼굴 양끝 직접 표시</button><button class="file" id="ruler">사진 속 자로 보정</button>
+<div id="cal" hidden><label>기준 길이 <input id="mm" type="number" value="50" min="10" max="200" step="any" inputmode="decimal"> mm</label>
+<p>얼굴 옆에 댄 자의 두 눈금을 누르세요. 측정할 부위와 같은 거리에서 자를 카메라와 평행하게 놓아야 합니다.</p></div>
+<button id="next" class="primary">왼쪽 촬영으로</button><button id="retry" class="file">다시 찍기</button><div class="row"><button class="text" id="mark">홍채 직접 표시</button><button class="text" id="erase">사진 지우기</button></div></div>
+<label id="gallery" class="file">기본 카메라로 찍거나 사진 선택<input type="file" id="picker" accept="image/*"></label>
+<div class="footnote"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="9" width="12" height="9" rx="1"/><path d="M6 9V6a4 4 0 0 1 8 0V9M10 12V15"/></svg><span>사진은 이 기기에서만 분석해요. 매장에 자동 전송되지 않아요.</span></div>
+</div></div>
+<section id="recap" hidden><div class="row"><h2>세 방향 비교</h2><button id="wipe" class="text">얼굴과 3D 기록 지우기</button></div><div id="strip"></div>
+<p id="statusNote"></p></section>
+</div>
+<section id="modelPanel" hidden>
+<h1>3D 스캔 불러오기</h1>
+<p>아이폰으로 스캔한 얼굴 파일을 이 기기에서 열어 두 점 사이 직선거리를 비교합니다. 웹 카메라에서는 깊이를 읽지 않습니다.</p>
+<label class="file">OBJ 또는 PLY 파일 선택<input type="file" id="cloudFile" accept=".obj,.ply"></label>
+<p id="cloudState" role="status">압축을 푼 파일 한 개 · 최대 45 MB</p>
+<div id="viewer" hidden>
+<canvas id="modelCanvas" width="720" height="720" aria-label="3D 얼굴 표면에서 측정할 두 점을 누르세요"></canvas>
+<div class="row"><label>회전 <input id="yaw" type="range" min="-180" max="180" value="0"></label><label>기울기 <input id="pitch" type="range" min="-180" max="180" value="0"></label></div>
+<div class="row"><label>원본 단위 <select id="units"><option value="">확인 후 선택</option><option value="1">mm</option><option value="10">cm</option><option value="1000">m</option></select></label><button class="text" id="clearPins">두 점 초기화</button></div>
+<output id="dist3"></output>
+<label>비교할 부위<select id="cloudLabel"><option>얼굴 양옆</option><option>코 접촉부 폭</option><option>왼쪽 눈꼬리에서 귀 위</option><option>오른쪽 눈꼬리에서 귀 위</option><option>광대 폭</option></select></label>
+<button id="keep3" class="primary">두 점 거리 기록</button><output id="cloudNotes"></output><button id="delete3" class="file">모델과 3D 기록 지우기</button>
+<p>보이는 표면의 두 점을 누르세요. 회전해서 반대쪽 점을 찍을 수 있습니다. 원본 단위를 모르면 mm 값은 사용할 수 없습니다. 표면을 따르는 길이나 실제 템플 길이가 아닙니다.</p></div>
+<details><summary>BVDepth 앱에서 복사한 값 읽기</summary>
+<p>개발용 앱의 ‘한 번에 측정’에서 복사한 수치만 붙여넣으세요. 이 기능은 휴대폰 센서를 직접 켜지 않습니다.</p>
+<textarea id="packet" rows="2" aria-label="BVDepth 결과 붙여넣기" placeholder="BVDepth 결과 붙여넣기" autocomplete="off" spellcheck="false"></textarea>
+<button id="parse" class="primary">수치 확인</button><output id="nativeOut"></output><button id="clearFit" class="text">수치 지우기</button></details>
+</section>
+<details><summary>어떤 값을 확인할 수 있나요?</summary>
+<p>정면 사진에서 두 홍채 중심과 얼굴 양옆을 찾습니다. 표시한 두 중심 사이 거리를 홍채 지름 기준으로 환산합니다. 촬영 거리와 시선에 따라 값이 달라집니다. TrueDepth 깊이 측정 기능은 포함하지 않습니다.</p>
+<p>자동 인식이 어려우면 화면에서 홍채의 양 끝을 직접 표시할 수 있습니다. 얼굴 양끝을 직접 짚을 때는 좌우 같은 높이의 윤곽을 선택하세요. 정면과 좌우 사진은 각각 별도의 2D 영상입니다. 측면에서는 눈 바깥쪽 끝과 귀 위쪽이 얼굴과 만나는 점을 직접 짚어 사진에서의 직선거리를 비교합니다. 자가 없으면 픽셀로만 표시합니다. 세 장을 합친 3D 실측이 아닙니다.</p>
+<p>모든 수치는 시험용입니다. 조제·제조용으로 사용하지 마세요. 자동 인식용 파일은 외부에서 내려받습니다. 사진과 결과는 고객 기록에 저장하거나 서버로 전송하지 않습니다. 기본 카메라나 사진 보관함을 사용하면 기기에 원본이 남을 수 있습니다.</p></details>
+<div class="nextline"><button data-go="1" class="primary">안경 쓴 사진과 비교하기 →</button></div></div>
+<section class="lab" id="wear" hidden>
+<h1>안경을 쓴 위치를 비교합니다</h1>
+<p>같은 안경을 쓰고 조정 전과 후를 찍으세요. 정면과 옆모습은 따로 비교합니다.</p>
+<div class="duo"><label>시점<select id="phase"><option>조정 전</option><option>조정 후</option></select></label><label>방향<select id="direction"><option>정면</option><option>왼쪽 귀</option><option>오른쪽 귀</option></select></label></div>
+<div class="workgrid">
+<div><div class="fitpic" id="fitpic">
+<div id="fitBlank"><span id="wearGuide"></span></div>
+<video id="wearVideo" hidden muted autoplay playsinline></video><canvas id="wearImg" hidden></canvas><span id="tick" hidden></span></div>
+<div class="actions">
+<button id="wearStart" class="primary">전면 카메라 켜기</button><button id="wearTake" class="primary" hidden>3초 뒤 촬영</button>
+<label class="file" id="wearGallery">사진 선택<input id="wearFile" type="file" accept="image/*"></label><button id="wearClose" hidden>중단</button></div></div>
+<div>
+<p id="wearHint" role="status"></p><label>사진 속 세로 자의 두 눈금 간격 (mm)<input id="refMM" type="number" inputmode="decimal" value="50" min="10" max="150"></label>
+<div class="row"><button id="undoWear" class="text">한 점 취소</button><button id="delWear" class="text">현재 사진 지우기</button></div>
+<output id="wearRead"></output>
+<p>세로 자는 측정 부위와 같은 깊이에서 화면과 평행하게 두세요. 가려진 점은 추측하지 마세요. 사진 속 투영값은 렌즈 주문에 쓸 수 없습니다.</p>
+</div></div>
+<h2>같은 방향 비교</h2><div id="wearCompare" class="triptych"></div><output id="wearDelta"></output>
+<button data-go="2" class="primary">프런트와 템플 비교하기 →</button></section>
+<section class="lab" id="chooseFrame" hidden>
+<h1>프런트와 템플을 따로 고릅니다</h1>
+<p>직접 착용한 조합별로 기록하세요. 얼굴 폭만으로 프런트와 템플을 지정하지 않습니다.</p>
+<details><summary>편한 안경과 샘플 치수로 첫 조합 찾기</summary>
+<p>프런트는 테 양끝의 전체 외폭, 템플은 표시된 길이입니다. 코는 새들 접촉부의 같은 높이에서 잰 안쪽 폭입니다. 단위는 mm입니다.</p>
+<div id="dimensions"></div><button id="matchParts" class="primary">가까운 샘플 찾기</button><output id="suggest"></output></details>
+<div class="workgrid"><div><h2>가로는 템플, 세로는 프런트</h2><div id="pairs"></div><p>체크 표시는 기록된 조합입니다. 같은 조합의 착용감은 다시 기록하면 바뀝니다.</p></div>
+<div><h2 id="pairName"></h2><div id="ratings" class="duo"></div><button class="primary" id="savePair">착용감 기록</button><output id="pairStatus"></output><div id="altPair" class="actions"></div></div></div>
+<h2>착용 기록</h2><div id="trials"></div>
+<details id="post" hidden><summary>선호 조합의 피팅 후 착용감</summary><div class="duo" id="afterRatings"></div><button class="primary" id="saveAfter">조정 후 기록</button><output id="afterMsg"></output></details>
+<button data-go="3" class="primary">측정 결과 확인 →</button>
+</section>
+<section class="lab" id="report" hidden>
+<h1>측정 결과</h1><p>이 기기에서만 정리한 시험값입니다. 안경 제작용 수치는 매장에서 다시 확인해 주세요.</p>
+<div id="summaryBody"></div>
+<div class="noPrint"><button class="primary" id="printVisit">결과 인쇄 · PDF로 저장</button>
+<p>이 화면을 안경사에게 보여주세요. 결과는 손님 기록에 자동 저장되지 않아요.</p>
+</div></section>
+<div class="endline"><button class="text" id="endVisit">측정 종료 · 전체 삭제</button><span>새로고침하면 기록이 사라집니다.</span></div>
+<footer>BETTERVISION OS &nbsp; / &nbsp; 모바일 피팅</footer>
+</main><script src="/assets/scan/measure.js"></script><script src="/assets/scan/cloud.js"></script><script src="/assets/scan/app.js"></script><script src="/assets/scan/fit-core.js"></script><script src="/assets/scan/lab.js"></script></body></html>

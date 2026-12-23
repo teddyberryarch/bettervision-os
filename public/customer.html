@@ -141,12 +141,13 @@
 
           <!-- HOME -->
           <div class="pscreen active" id="s-home">
+            <a class="btn" href="scan.html" style="display:block;width:100%;text-align:center;text-decoration:none;margin-top:12px;padding:15px 8px">카메라로 얼굴 측정</a>
             <div class="vip">
               <div><div class="vt">멤버십 포인트</div><div class="vp" id="myPoints">- P</div><div class="vg">적립률과 등급은 1호점에서 정해요</div></div>
               <span class="vbadge" id="mySeg">회원</span>
             </div>
             <div class="appcard">
-              <h4>내 안경 정보</h4>
+              <h4>내 안경 정보 <span class="label">예시</span></h4>
               <div class="label" style="margin:6px 0 10px">측정한 사이즈와 시력만 보여드려요. 상세 처방·구매 이력은 매장에서 확인하실 수 있어요.</div>
               <div class="kv"><span class="label">내 사이즈 (프론트 × 템플)</span><span id="mySize">F2 × T2</span></div>
               <div class="kv"><span class="label">안면 폭</span><span id="myFace">142 mm</span></div>
@@ -207,18 +208,14 @@
           <!-- MEASURE -->
           <div class="pscreen" id="s-measure">
             <div class="appcard">
-              <h4>얼굴 측정 <span class="phaseflag">Phase 1 · 핵심</span></h4>
-              <div class="label" style="margin:6px 0 0">카메라로 재거나 아래에서 직접 조절해요. 값을 바꾸면 추천도 바로 바뀌어요.</div>
-              <div class="scanwrap" id="scanwrap">
-                <video id="camVid" playsinline muted style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none"></video>
-                <div class="face"></div>
-                <div class="scanline"></div>
-                <div class="dotpd l"></div><div class="dotpd r"></div>
-                <div class="scanstat" id="scanstat">카메라를 정면으로 바라보세요</div>
+              <h4>얼굴 측정</h4>
+              <div id="scanwrap">
+                <div class="label" style="margin-top:6px">정면과 양옆을 찍고, 안경을 쓴 위치도 비교해 보세요.</div>
+                <a class="btn" href="scan.html" style="display:block;width:100%;text-align:center;text-decoration:none;margin-top:12px;padding:15px 8px">카메라로 얼굴 측정</a>
+                <div id="scanstat" class="label" style="margin-top:10px" role="status">사진과 측정값은 손님 기록에 자동으로 저장되지 않아요.</div>
               </div>
-              <button class="btn" style="width:100%;margin-top:12px" id="scanbtn" onclick="measureCamera()">카메라로 측정</button>
               <button class="btn small ghost" style="width:100%;margin-top:6px" onclick="runDemo()">예시값 넣기</button>
-              <div class="label" style="margin-top:6px;font-size:13px">카메라 권한이 필요해요. 집에서 잰 값은 참고용이고, 정확한 값은 매장에서 다시 재요.</div>
+              <div class="label" style="margin-top:6px;font-size:13px">아래에서 치수를 조절해 추천 예시를 볼 수 있어요.</div>
 
               <div class="divider"></div>
               <div class="label" style="margin-bottom:8px">측정값 조절</div>
@@ -309,7 +306,7 @@
               <button class="btn" style="width:100%;margin-top:11px" onclick="ordConfirm()">주문 확정</button>
               <div id="ordMsg" class="bookmsg"></div>
             </div>
-            <div class="note" style="font-size:15px">측정값은 저장돼서 다른 매장에 가도 다시 잴 필요가 없어요.</div>
+            <div class="note" style="font-size:15px">휴대폰 측정값은 참고용이에요. 안경을 맞출 때 매장에서 다시 확인해요.</div>
           </div>
 
           <!-- CARE -->
@@ -423,7 +420,7 @@
       <div class="card pad">
         <div class="eyebrow">손님이 다시 오는 이유</div>
         <div class="feat-list">
-          <div class="feat"><div class="ic">①</div><div><div class="ft">한 번 재면 계속 써요</div><div class="fd">얼굴 크기와 눈 사이 거리가 저장돼서 어느 매장에서든 이어서 써요.</div></div></div>
+          <div class="feat"><div class="ic">①</div><div><div class="ft">내 폰으로 먼저 재요</div><div class="fd">얼굴 폭과 눈 사이 거리를 확인하고, 매장에서 결과를 보여주세요.</div></div></div>
           <div class="feat"><div class="ic">②</div><div><div class="ft">맞는 사이즈로 골라요</div><div class="fd">9개 사이즈 중 얼굴에 맞는 걸 추천해요.</div></div></div>
           <div class="feat"><div class="ic">③</div><div><div class="ft">바꿀 때 알려드려요</div><div class="fd">렌즈와 콘택트렌즈 교체 시기에 맞춰 알림이 가요.</div></div></div>
           <div class="feat"><div class="ic">④</div><div><div class="ft">7일째 다시 물어봐요</div><div class="fd">잘 보이는지, 흘러내리는지, 가까운 게 보이는지 물어봐요. 불편하면 적응 중인지 다시 맞출지 매장이 보고 연락드려요.</div></div></div>
@@ -442,14 +439,13 @@
 
 <script>
 window.__bvGuide={title:'손님 앱 가이드',sub:'안경 사는 불확실성을 없애는 게 목표.',points:[
-{click:'.ptab[data-s="measure"]',sel:'#scanwrap',t:'얼굴 측정',d:'카메라로 얼굴 폭과 PD를 재면 맞는 사이즈를 바로 찾아요.'},
+{click:'.ptab[data-s="measure"]',sel:'#scanwrap',t:'얼굴 측정',d:'카메라로 얼굴 폭과 눈 사이 거리를 확인해요.'},
 {click:'.ptab[data-s="measure"]',sel:'#tryonCard',t:'가상 피팅',d:'카메라 얼굴 위에 안경을 얹어 미리 써봐요.'},
 {click:'.ptab[data-s="products"]',sel:'#csub',t:'상품·견적',d:'투명 가격 시뮬레이터, 렌즈 굴절률·코팅, PB 안내.'},
 {click:'.ptab[data-s="care"]',sel:'#remindCard',t:'재구매·위시',d:'교체주기 알림(도수=방문/소모품=바로구매)·위시리스트.'}
 ]};
 </script>
 <script src="/assets/app.js"></script>
-<script src="/assets/bv-measure.js"></script>
 <script type="module">
 import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3";
 let landmarker=null;
@@ -461,7 +457,7 @@ let landmarker=null;
   }catch(e){ window.__bvFaceReady=false; console.warn("FaceLandmarker init fail",e); }
 })();
 function D(a,b,W,H){return Math.hypot((a.x-b.x)*W,(a.y-b.y)*H);}
-/* [09.24] 측정은 BV-Measure 엔진 v0.3(/assets/bv-measure.js)이 맡는다. 이 모듈의 landmarker는 가상 피팅용 */
+/* 가상 피팅 전용. 손님 측정은 scan.html에서 기기 안에서만 처리. */
 
 /* ===== 가상 피팅 (간이) ===== */
 window.__tryStyle="round"; window.__tryColor="#1a1a1a";
@@ -630,31 +626,6 @@ function renderRecsLocal(faceW,templeLen,nose){
   document.getElementById('recList').innerHTML = html || '<div class="rd" style="color:var(--muted)">측정값에 맞는 프레임이 없어요. 값을 조절해 보세요.</div>';
 }
 var DEMO_CUSTOMER_ID=1; // 데모 손님(윤서진). 손님 로그인이 생기면 세션의 손님으로 바꾼다
-/* 카메라 자동 측정(데모): 애니메이션 후 측정값 채우고 재계산 */
-function measureCamera(){
-  var btn=document.getElementById('scanbtn'), w=document.getElementById('scanwrap'), st=document.getElementById('scanstat');
-  if(!window.bvFaceMeasure || !window.__bvFaceReady){ toast('카메라를 준비하고 있어요. 예시 값으로 보여드릴게요'); runDemo(); return; }
-  w.classList.remove('done'); w.classList.add('scanning'); btn.disabled=true; btn.textContent='측정 중…';
-  window.bvFaceMeasure(function(res){
-    var fw=Math.max(120,Math.min(155,res.faceWidth));
-    document.getElementById('inW').value=fw;
-    document.getElementById('inL').value=Math.max(130,Math.min(155,Math.round(fw*0.98+4)));
-    document.getElementById('inN').value=0;
-    var sz=recompute();
-    w.classList.remove('scanning'); w.classList.add('done');
-    st.textContent='측정 완료 · PD '+res.pd+'mm · '+sz+' (관자=추정)';
-    btn.disabled=false; btn.textContent='다시 측정';
-    // [09.24] 결과를 본사 측정 기록에 저장 (수치만, 영상 없음). 집에서 잰 값은 임시값 → 매장에서 정밀 측정으로 확정
-    if(window.BVMeasure && window.__bvLastResult){
-      BVMeasure.submit(DEMO_CUSTOMER_ID, window.__bvLastResult, {}).then(function(){
-        st.textContent+=' · 임시값으로 저장됨, 매장에서 정밀 측정';
-      }).catch(function(){ st.textContent+=' · 저장 실패(다음에 다시)'; });
-    }
-  }, function(err){
-    w.classList.remove('scanning'); btn.disabled=false; btn.textContent='카메라로 측정';
-    st.textContent=err; toast(err);
-  }, function(stat){ st.textContent=stat; });
-}
 function runDemo(){
   document.getElementById('inW').value=142; document.getElementById('inL').value=143; document.getElementById('inN').value=0;
   var sz=recompute();

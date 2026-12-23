@@ -1,0 +1,21 @@
+/* Only the customer scanner imports this. Shared OS styles are unchanged. */
+:root{--bronze:var(--t-navy);--sans:"Pretendard Variable",Pretendard,-apple-system,"Malgun Gothic",sans-serif}
+main{max-width:990px}
+header{height:68px}.brand{gap:8px;font-size:18px;letter-spacing:0}
+#backToApp{font-size:15px;color:var(--t-navy);text-decoration:none;padding:12px 0}
+.rail{background:white;border-radius:12px;padding:4px;margin:20px 0 8px}
+.rail button,.rail button:nth-child(2){flex:1;color:var(--t-600);font-weight:600}
+.rail button[aria-pressed=true]{background:var(--t-navy-soft);color:var(--t-navy)}
+nav button[aria-pressed=true]{color:var(--t-navy)}
+.grid.ready{background:white;padding:32px;border-radius:18px;max-width:538px;margin:32px auto}
+h1,.lab h1{font-weight:600;font-size:clamp(24px,4vw,32px);letter-spacing:-.025em;color:var(--t-900)}
+.primary,.lab button[aria-pressed=true]{background:var(--t-navy);color:white}
+.file,.lab .file{color:var(--t-navy);background:var(--t-navy-soft);border:none}
+.primary,.file{border-radius:12px;font-size:16px;font-weight:600}
+.lab .text,.lab output,#summaryBody h2{color:var(--t-navy)}
+.lab input:not([type=file]),.lab select,.lab .actions>*{border-color:var(--t-200)}
+.stage,.fitpic,#strip .placeholder{background:var(--t-200)}
+.endline button{color:var(--t-navy)}
+@media(max-width:760px){header{height:56px}.grid.ready{padding:22px 18px;margin:20px auto}.rail{margin-top:14px}main{padding-inline:16px}.brand{font-size:16px}.rail button{font-size:14px}nav button{padding-inline:6px}.grid.ready .title{margin-bottom:18px}}
+@media(max-width:370px){.rail button,nav button{font-size:13px}nav button{padding-inline:3px}.grid.ready{padding-inline:14px}.numbers{gap:12px}.numbers output{font-size:22px}}
+@media print{header{height:34px}body{background:#fff}}

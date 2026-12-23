@@ -1,0 +1,256 @@
+'use strict';
+const $=key=>document.getElementById(key);
+const video=$('video'),canvas=$('photo'),ctx=canvas.getContext('2d');
+let stream=null,frame=null,turn=0,modelPromise=null,taps=[],manual=false,view='home',timerId;
+const slots=['front','left','right'],labels=['정면','왼쪽','오른쪽'],photos=[null,null,null];
+let side=0,action='';
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const nameOf=()=>labels[side];
+const photo=()=>photos[side];
+function summary(){
+ const strip=$('strip');strip.replaceChildren();show('recap',photos.some(Boolean));
+ photos.forEach((f,i)=>{
+  $(slots[i]).classList.toggle('done',!!f);
+  const b=document.createElement('button'), img=document.createElement(f?'canvas':'span');
+  if(f){
+   img.width=img.height=192;
+   const k=192/Math.max(f.raw.width,f.raw.height);
+   img.getContext('2d').drawImage(f.raw,(192-f.raw.width*k)/2,(192-f.raw.height*k)/2,f.raw.width*k,f.raw.height*k);
+  }else{img.className='placeholder';img.textContent='+'}
+  b.append(img,labels[i]+(f?.summary?'\n'+f.summary:''));b.onclick=()=>choose(i);strip.append(b);
+ });
+ $('statusNote').textContent='각도별 별도 사진입니다. 같은 기준자로 보정한 경우에만 좌우 길이를 비교하세요. 새로고침하면 모두 사라집니다.';
+}
+function choose(i){
+ if(i===side&&view==='live')return;
+ turn++;clearTimeout(timerId);release();taps=[];manual=false;action='';frame=null;canvas.width=canvas.height=1;
+ $('picker').value='';$('metric').textContent=$('pd').textContent=$('fw').textContent='';side=i;
+ [...slots,'depth'].forEach((k,n)=>$(k).setAttribute('aria-pressed',String(i===n)));
+ show('shootPanel',i!==3);show('modelPanel',i===3);
+ if(i===3){view='depth';return}
+ $('timer').checked=!!side;
+ const f=photo();
+ if(!f){layout('home');message(side?'측면은 3초 타이머가 켜져 있습니다.':'전면 카메라 · 일반 영상')}
+ else{
+  frame=f.raw;canvas.width=frame.width;canvas.height=frame.height;layout('still');draw();
+  if(side){if(f.sidePts)sideResult();else begin('side')}
+  else if(f.auto)present(f.auto);else analyse(turn);
+ }
+ summary();
+}
+function wipe(){view='off';photos.forEach((p,i)=>{if(p)p.raw.width=p.raw.height=1;photos[i]=null});clearCloud();choose(0)}
+const MP='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+function model(){
+ if(!modelPromise)modelPromise=(async()=>{
+  const {FaceLandmarker,FilesetResolver}=await import(MP+'/vision_bundle.mjs');
+  const wasm=await FilesetResolver.forVisionTasks(MP+'/wasm');
+  return FaceLandmarker.createFromOptions(wasm,{runningMode:'IMAGE',numFaces:2,
+    baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',delegate:'CPU'}});
+ })().catch(err=>{modelPromise=null;throw err});
+ return modelPromise;
+}
+function message(text,error=false){$('state').textContent=text;$('state').classList.toggle('error',error)}
+function show(key,yes){$(key).hidden=!yes}
+function layout(next){
+ view=next;
+ const live=next==='live',still=next==='still';
+ show('stage',still||live);$('stage').parentElement?.classList.toggle('ready',!still&&!live);show('video',live);show('guide',live);show('photo',still);
+ show('live',live);show('still',still);show('start',next==='home');show('gallery',next==='home'||next==='opening');
+ for(const name of ['manual','counter','result'])show(name,false);
+ $('shoot').disabled=false;show('mark',true);
+ show('widthMark',false);show('metric',false);show('cal',false);show('ruler',false);show('next',false);
+ $('guide').classList.toggle('side',!!side);
+ $('mark').textContent=side?'두 점 다시 표시':'홍채 직접 표시';
+ $('next').textContent=side===2?'세 방향 비교':labels[side+1]+' 촬영으로';
+ $('title').textContent=still?'촬영 결과':live?'정면을 봐 주세요':'정면을 촬영해 보세요';
+ $('desc').textContent=still?'두 눈이 선명하게 찍혔는지 확인하세요.':live?'얼굴을 타원 안에 맞추고 사진을 찍으세요.':'안경을 벗고 휴대폰을 눈높이에 맞춰 주세요. 자로 보정할 때는 눈 옆에 자를 대세요.';
+ if(side){
+  $('title').textContent=nameOf()+' 옆모습'+(still?' 확인':' 촬영');
+  $('desc').textContent=still?'눈꼬리부터 귀 위쪽까지 한 화면에 보여야 합니다.':nameOf()+' 귀가 보이게 완전히 옆으로 돌아보세요. 자를 쓰면 관자놀이 옆에 나란히 대세요.';
+ }
+}
+function release(){
+ if(stream)stream.getTracks().forEach(t=>t.stop());
+ stream=null;video.pause();video.srcObject=null;
+}
+function reset(){
+ turn++;clearTimeout(timerId);release();
+ if(photo())photo().raw.width=photo().raw.height=1;
+ photos[side]=null;action='';summary();
+ frame=null;taps=[];manual=false;canvas.width=canvas.height=1;
+ $('picker').value='';$('pd').textContent=$('fw').textContent='';
+ layout('home');message('전면 카메라 · 일반 영상');
+}
+async function start(){
+ reset();
+ if(!navigator.mediaDevices?.getUserMedia||!window.isSecureContext){
+  message('사파리에서 열거나 아래에서 촬영한 사진을 선택하세요.',true);return;
+ }
+ const id=turn;
+ layout('opening');message('카메라 접근을 허용해 주세요.');
+ try{
+  const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'user'},width:{ideal:1280},height:{ideal:1280}},audio:false});
+  if(id!==turn){s.getTracks().forEach(t=>t.stop());return}
+  stream=s;video.muted=true;video.srcObject=s;
+  layout('live');$('shoot').disabled=true;message('카메라를 준비하고 있습니다.');
+  await video.play();
+  if(id!==turn)return;
+  $('shoot').disabled=false;message('촬영하면 카메라가 꺼집니다.');
+  stream.getVideoTracks()[0]?.addEventListener('ended',()=>{if(turn===id&&view==='live'){reset();message('카메라가 종료됐습니다. 다시 켜 주세요.',true)}});
+  if(!side)model().catch(()=>{});
+ }catch(e){
+  if(id!==turn)return;
+  reset();message(e.name==='NotAllowedError'?'카메라 접근이 차단됐습니다. 사파리의 웹사이트 설정에서 카메라를 허용하거나 아래에서 사진을 선택하세요.':'카메라를 열지 못했습니다. 사파리에서 다시 열거나 아래에서 사진을 선택하세요.',true);
+ }
+}
+function still(source,w,h,mirror){
+ if(!w||!h)throw Error('사진을 확인할 수 없습니다.');
+ const size=Math.min(w,h),scale=Math.min(1,1440/(mirror?size:Math.max(w,h)));
+ frame=document.createElement('canvas');
+ frame.width=Math.max(1,Math.round((mirror?size:w)*scale));frame.height=Math.max(1,Math.round((mirror?size:h)*scale));
+ const c=frame.getContext('2d');
+ if(mirror){c.translate(frame.width,0);c.scale(-1,1);c.drawImage(source,(w-size)/2,(h-size)/2,size,size,0,0,frame.width,frame.height)}
+ else c.drawImage(source,0,0,frame.width,frame.height);
+ release();turn++;layout('still');canvas.width=frame.width;canvas.height=frame.height;
+ photos[side]={raw:frame};summary();draw();if(side)begin('side');else analyse(turn);
+}
+function shoot(){
+ if(!video.videoWidth){message('영상이 보이면 다시 눌러 주세요.',true);return}
+ const id=turn;
+ let n=$('timer').checked?3:0;
+ $('shoot').disabled=true;
+ function snap(){
+  if(turn!==id)return;
+  if(n){$('counter').textContent=n--;show('counter',true);timerId=setTimeout(snap,1000);return}
+  try{still(video,video.videoWidth,video.videoHeight,true)}
+  catch{reset();message('촬영하지 못했습니다. 다시 시도해 주세요.',true)}
+ }
+ snap();
+}
+async function analyse(id){
+ message('이 기기에서 눈 위치를 찾습니다. 처음에는 조금 걸릴 수 있습니다.');
+ let timer;
+ try{
+  const engine=await Promise.race([model(),new Promise((_,reject)=>timer=setTimeout(reject,18000))]);
+  if(id!==turn)return;
+  const result=engine.detect(frame);
+  if(id===turn)present(Optics.read(result.faceLandmarks,frame.width,frame.height));
+ }catch(e){
+  if(id!==turn)return;
+  message(e?.message&&/^[가-힣]/.test(e.message)?e.message:'자동 인식을 시작하지 못했습니다. 아래에서 홍채 위치를 직접 표시할 수 있습니다.',true);
+ }finally{clearTimeout(timer)}
+}
+function draw(data=null){
+ if(!frame)return;
+ ctx.drawImage(frame,0,0);
+ const unit=Math.max(canvas.width,canvas.height)/355;
+ function line(a,b){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.strokeStyle='#2229';ctx.lineWidth=3*unit;ctx.stroke();ctx.strokeStyle='#fff';ctx.lineWidth=1.4*unit;ctx.stroke()}
+ function dot(p){ctx.beginPath();ctx.arc(p.x,p.y,3*unit,0,2*Math.PI);ctx.fillStyle='#8f652a';ctx.fill();ctx.strokeStyle='white';ctx.lineWidth=1.4*unit;ctx.stroke()}
+ if(photo()?.scalePoints && action!=='ruler'){const [a,b]=photo().scalePoints;line(a,b);dot(a);dot(b)}
+ if(data){line(data.l,data.r);dot(data.l);dot(data.r);if(data.edges)data.edges.forEach(dot)}
+ else taps.forEach(dot);
+}
+
+function finish(){
+ action='';manual=false;taps=[];show('manual',false);show('cal',false);show('mark',true);show('ruler',true);show('widthMark',!side);show('next',true);
+ $('ruler').textContent=photo().scale?'자 기준 다시 지정':'사진 속 자로 보정';
+}
+function present(result){
+ const f=photo();f.auto=result;
+ if(action==='iris')f.hand=true;
+ finish();draw(result);
+ const w=result.edges?dist(...result.edges):null;
+ const frac=w/Math.min(frame.width,frame.height);
+ if(w&&(frac<.36||frac>.6)){
+  show('result',false);show('next',false);show('ruler',false);
+  f.summary='거리 조정 필요';summary();
+  message(frac<.36?'얼굴이 너무 작습니다. 조금 더 가까이에서 찍으세요.':'얼굴이 너무 큽니다. 조금 더 멀리서 찍으세요.',true);return
+ }
+ const pd=f.scale?dist(result.l,result.r)*f.scale:result.pd;
+ const fw=f.scale?(w?w*f.scale:null):result.fw;
+ if(pd<35||pd>95||(fw!=null&&(fw<75||fw>240))){
+  show('result',false);show('next',false);f.summary='눈금 확인';summary();message('자 길이와 두 눈금 위치를 확인하세요.',true);return
+ }
+ show('result',true);show('fwBox',!!fw);
+ $('pd').textContent=pd.toFixed(1)+' mm';$('fw').textContent=fw?fw.toFixed(0)+' mm':'';
+ $('desc').textContent='두 점이 홍채 중심에 놓였는지 확인하세요.';
+ $('caution').textContent=(f.scale?'사진 속 자로 환산한 2D 추정치입니다.':'홍채 지름 11.7 mm를 가정했습니다.')+' 원거리 PD나 제작용으로 사용하지 마세요.';
+ message((f.hand?'직접 표시':'홍채 자동 인식')+(f.scale?' · 자 기준':' · 홍채 기준'));
+ f.summary='PD '+pd.toFixed(1)+(fw?' / 폭 '+fw.toFixed(0):'')+' mm'+(f.scale?' (자)':' (추정)');summary();
+}
+function sideResult(){
+ finish();const f=photo(),[a,b]=f.sidePts;
+ const d=dist(a,b), v=f.scale?(d*f.scale).toFixed(1)+' mm':Math.round(d)+' px';
+ draw({l:a,r:b});show('metric',true);
+ $('metric').textContent='눈꼬리 → 귀 위쪽  '+v;
+ message(f.scale?'자로 환산한 2D 직선거리 · 실제 템플 길이와 다릅니다.':'사진상 거리입니다. mm 환산에는 사진 속 자가 필요합니다.');
+ f.summary=v+(f.scale?' (자)':'');summary();
+}
+const prompts={
+ width:['화면 왼쪽 얼굴 윤곽점','같은 높이의 오른쪽 윤곽점'],
+ iris:['화면 왼쪽 홍채의 왼쪽 끝','화면 왼쪽 홍채의 오른쪽 끝','화면 오른쪽 홍채의 왼쪽 끝','화면 오른쪽 홍채의 오른쪽 끝'],
+ side:['눈 바깥쪽 눈꼬리','귀 위쪽이 머리와 만나는 점'],
+ ruler:['자의 시작 눈금','입력한 길이만큼 떨어진 끝 눈금']
+};
+function updatePrompt(){
+ $('undo').disabled=!taps.length;
+ const a=prompts[action];$('step').textContent=(taps.length+1)+'/'+a.length+'   '+a[taps.length]+'을 누르세요.';draw();
+}
+function begin(kind){
+ if(!frame)return;
+ turn++;action=kind;manual=true;taps=[];
+ for(const k of ['result','metric','mark','ruler','next','widthMark'])show(k,false);
+ show('manual',true);show('cancelMark',kind!=='side'||!!photo().sidePts);show('cal',kind==='ruler');
+ $('desc').textContent='사진을 두 손가락으로 확대할 수 있습니다.';
+ message(kind==='width'?'눈높이 근처에서 양쪽 얼굴 윤곽을 짚으세요.':kind==='iris'?'각 홍채와 흰자의 경계를 표시하세요.':kind==='side'?'옆모습에서 두 점을 표시하세요.':'입력한 기준 길이와 실제 눈금 간격을 맞추세요.');
+ updatePrompt();
+}
+$('mark').onclick=()=>begin(side?'side':'iris');
+$('widthMark').onclick=()=>begin('width');
+$('ruler').onclick=()=>begin('ruler');
+$('undo').onclick=()=>{taps.pop();updatePrompt()};
+$('next').onclick=()=>side===2?$('recap').scrollIntoView({block:'center'}):choose(side+1);
+$('wipe').onclick=wipe;
+[...slots,'depth'].forEach((k,i)=>$(k).onclick=()=>choose(i));
+canvas.addEventListener('click',e=>{
+ if(!manual||!frame)return;
+ const rect=canvas.getBoundingClientRect(),k=Math.min(rect.width/canvas.width,rect.height/canvas.height);
+ const x=(e.clientX-rect.left-rect.width/2)/k+canvas.width/2,y=(e.clientY-rect.top-rect.height/2)/k+canvas.height/2;
+ if(x<0||y<0||x>canvas.width||y>canvas.height)return;
+ taps.push({x,y});
+ if(taps.length<prompts[action].length){updatePrompt();return}
+ try{
+  if(action==='iris') {present(Optics.estimate(taps));return}
+  const d=dist(...taps);
+  if(d<Math.min(frame.width,frame.height)*.06)throw Error('두 점이 너무 가깝습니다. 다시 표시하세요.');
+  const f=photo();
+  if(action==='width'){
+   if(taps[0].x>=taps[1].x||Math.abs(taps[0].y-taps[1].y)>.12*d)throw Error('왼쪽부터 두 점을 수평으로 짚어 주세요.');
+   present(Optics.estimate(f.auto.pts,taps));return
+  }
+  if(action==='ruler'){
+   const n=Number($('mm').value);if(!(n>=10&&n<=200))throw Error('기준 길이를 10~200 mm 사이로 입력하세요.');
+   f.scale=n/d;f.scalePoints=taps;
+  }else f.sidePts=taps;
+  if(side)sideResult();else present(f.auto)
+ }catch(err){taps=[];message(err.message,true);updatePrompt()}
+});
+$('picker').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ reset();const id=turn;
+ const url=URL.createObjectURL(file),img=new Image();
+ message('사진을 열고 있습니다.');
+ try{
+  await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=url});
+  if(turn===id)still(img,img.naturalWidth,img.naturalHeight,false);
+ }catch{if(turn===id){reset();message('사진을 열지 못했습니다. 다른 사진을 선택하세요.',true)}}
+ finally{URL.revokeObjectURL(url)}
+};
+$('start').onclick=$('retry').onclick=start;$('shoot').onclick=shoot;$('stop').onclick=$('erase').onclick=reset;
+window.addEventListener('pagehide',wipe);
+$('cancelMark').onclick=()=>{
+ if(side&&!photo().sidePts){message('두 점을 표시하거나 다시 찍기를 누르세요.');taps=[];updatePrompt();return}
+ choose(side);
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&(view==='live'||view==='opening'))reset()});
+choose(0);
