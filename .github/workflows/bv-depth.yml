@@ -1,0 +1,16 @@
+name: BVDepth iPhone build
+on:
+  push:
+    branches: [bv/measurement-precision-20261223]
+    paths: ['ios/**', '.github/workflows/bv-depth.yml']
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash ios/verify.sh
