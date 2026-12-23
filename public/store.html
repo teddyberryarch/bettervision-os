@@ -601,7 +601,7 @@ function crmSel(i){
     fetch('/api/customers/'+cust.id+'/measurements').then(function(r){return r.json();}).then(function(m){
       var box=document.getElementById('measBox'); if(!box) return; var it=(m.items||[]).slice(0,4);
       box.innerHTML = it.length ? it.map(function(x){ var d=String(x.measured_at||'').slice(0,10);
-        return '<div class="hist"><span>PD '+(x.pd!=null?x.pd+'mm':'-')+' · 얼굴폭 '+(x.face_width!=null?Math.round(x.face_width)+'mm':'-')+(x.provisional?' <span class="pill warn">임시</span>':'')+'</span><span class="muted">'+d+' · '+(x.source||'')+' · 신뢰도 '+Math.round((x.confidence||0)*100)+'%</span></div>'; }).join('')
+        return '<div class="hist"><span>PD '+(x.pd!=null?x.pd+'mm':'-')+' · 얼굴폭 '+(x.face_width!=null?Math.round(x.face_width)+'mm':'-')+(x.provisional?' <span class="pill warn">임시</span>':'')+'</span><span class="muted">'+d+' · '+(x.source||'')+(x.method==='manual'?' · 직접 입력':' · 촬영 품질 '+Math.round((x.confidence||0)*100)+'/100')+'</span></div>'; }).join('')
         : '측정 기록 없음 (손님 앱 자가측정·매장 정밀 측정 시 누적)';
     }).catch(function(){});
     var histHtml = hist.length? hist.map(function(h){return '<div class="hist"><span>'+h.name+' <span class="muted">×'+h.qty+'</span></span><span class="muted">'+h.date+' · '+('₩'+h.amount.toLocaleString('ko-KR'))+'</span></div>';}).join('')

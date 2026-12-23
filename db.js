@@ -1006,17 +1006,20 @@ const JUDGE_RULE={version:'v0.4', face:[4,8], temple:[0,5], blank:[70,75]};
 function _num1(v){ var m=String(v||'').match(/-?\d+(\.\d+)?/); return m?parseFloat(m[0]):null; }
 function _rxFromText(t){ var m=String(t||'').match(/OD\s*([+-]?\d+(\.\d+)?).*OS\s*([+-]?\d+(\.\d+)?)/); return m?{R:{S:+m[1],C:0,A:0},L:{S:+m[3],C:0,A:0},ADD:0}:null; }
 function _idx(se){ var m=Math.abs(se); return m>=6?1.74:(m>=4?1.67:(m>=2?1.60:1.56)); }
-function _eyeCalc(e, monoPD, sp){
+function _eyeCalc(e, monoPD, sp, height){
   var se=e.S+(e.C||0)/2, dec=Math.round(((sp.a+sp.dbl)/2-monoPD)*10)/10, ED=Math.round(sp.a*1.1*10)/10; // 유효경은 입고 측정값으로 바꿔요
   var mbs=Math.round((ED+2*Math.abs(dec)+2)*10)/10, n=_idx(se);
   var r=ED/2+Math.abs(dec), edge= se<0 ? Math.round((1.2+Math.abs(se)*r*r/(2*(n-1)*1000))*10)/10 : 1.2;
-  return {S:e.S,C:e.C||0,A:e.A||0,se:Math.round(se*100)/100,pd:monoPD,dec:dec,ocH:Math.round(sp.B/2*10)/10,ed:ED,mbs:mbs,idx:n.toFixed(2),edge:edge};
+  return {S:e.S,C:e.C||0,A:e.A||0,se:Math.round(se*100)/100,pd:monoPD,dec:dec,ocH:height,ed:ED,mbs:mbs,idx:n.toFixed(2),edge:edge};
 }
-function judgeFrame(c, rx, sp, pb){
-  var face=_num1(c.face), pd=_num1(c.pd)||63, t=(String(c.size||'').match(/T(\d)/)||[])[1], need=c.templeLen?Math.round(+c.templeLen/5)*5:[140,145,150][(+t||2)-1];
+function judgeFrame(c, rx, sp, pb, cent){
+  var face=_num1(c.face), t=(String(c.size||'').match(/T(\d)/)||[])[1], need=c.templeLen?Math.round(+c.templeLen/5)*5:[140,145,150][(+t||2)-1];
   if(c.templeLen && !t) t=need<=140?1:(need>=150?3:2);
   var frameW=2*sp.a+sp.dbl+14, fd=face!=null?Math.round(frameW-face):0, td=sp.temple-need;
-  var R=rx?_eyeCalc(rx.R,pd/2,sp):null, L=rx?_eyeCalc(rx.L,pd/2,sp):null, mbs=rx?Math.max(R.mbs,L.mbs):0;
+  // 테를 고르기 전에는 양안 PD를 반으로 나누거나 임의의 높이를 사용하지 않는다.
+  var R=rx&&cent?_eyeCalc(rx.R,cent.pdR,sp,cent.hR):null;
+  var L=rx&&cent?_eyeCalc(rx.L,cent.pdL,sp,cent.hL):null;
+  var mbs=R&&L?Math.max(R.mbs,L.mbs):0;
   var lv=0, why=[];
   function mark(l,t){ if(l>lv) lv=l; if(l>0) why.push(t); }
   var af=Math.abs(fd);
@@ -1024,8 +1027,13 @@ function judgeFrame(c, rx, sp, pb){
   var at=Math.abs(td);
   if(pb && at>0){ why.push('PB라 템플을 T'+(+t||2)+' 길이로 바꿔 조립해요'); at=0; td=0; }
   mark(at<=JUDGE_RULE.temple[0]?0:(at<=JUDGE_RULE.temple[1]?1:2), '템플이 '+at+'mm '+(td>0?'길어요':'짧아요')+(at<=JUDGE_RULE.temple[1]?'. 템플 끝 굽힘으로 맞춰요':''));
-  if(rx) mark(mbs<=JUDGE_RULE.blank[0]?0:(mbs<=JUDGE_RULE.blank[1]?1:2), '최소 블랭크 '+mbs+'mm'+(mbs<=JUDGE_RULE.blank[1]?'. 큰 블랭크로 주문해요':'. 가공할 수 없어요'));
+  if(R&&L) mark(mbs<=JUDGE_RULE.blank[0]?0:(mbs<=JUDGE_RULE.blank[1]?1:2), '최소 블랭크 '+mbs+'mm'+(mbs<=JUDGE_RULE.blank[1]?'. 큰 블랭크로 주문해요':'. 가공할 수 없어요'));
   var score=Math.max(0,Math.min(100,Math.round(100-2.5*af-1.5*at-Math.max(0,mbs-65)*1.5)));
+  if(rx && !cent){
+    // 사전 견적용 굴절률만 제공한다. 중심 위치는 해당 테 실측 후 산출한다.
+    R={idx:_idx(rx.R.S+(rx.R.C||0)/2).toFixed(2)};
+    L={idx:_idx(rx.L.S+(rx.L.C||0)/2).toFixed(2)};
+  }
   return {level:['가능','조정 필요','불가'][lv], lv:lv, why:why, score:score, frameW:frameW, faceDiff:fd, templeDiff:td, R:R, L:L, spec:sp};
 }
 async function _custRx(customerId){
@@ -1043,10 +1051,10 @@ async function judgeFrames(customerId, store){
 }
 // 손님 앱: 측정값만으로 판정 (처방이 있으면 블랭크까지). 쓸 수 없는 테는 빼고 보여줘요
 async function judgeByMeasure(q){
-  var face=+q.face, temple=+q.temple, pd=+q.pd||63; if(!(face>100&&face<180)) return {ok:false,error:'얼굴 폭 값이 이상해요'};
-  var rx=null; if(q.customer_id){ var o=await _custRx(q.customer_id); rx=o.rx||null; }
+  var face=+q.face, temple=+q.temple; if(!(face>100&&face<180)) return {ok:false,error:'얼굴 폭 값이 이상해요'};
+  var rx=null; // 테 선택 전이라 단안 PD와 높이를 알 수 없다.
   var store=q.store||'성수점', inv=(await getInventory(store)).filter(function(i){return i.cat==='테'&&FRAME_SPECS[i.sku];});
-  var c={face:face+'mm', pd:pd+'mm', templeLen:temple||145};
+  var c={face:face+'mm', templeLen:temple||145};
   var items=inv.map(function(i){ var j=judgeFrame(c,rx,FRAME_SPECS[i.sku],isPBFrame(i.sku)); return {sku:i.sku,name:i.name,price:i.price,pb:isPBFrame(i.sku),level:j.level,lv:j.lv,score:j.score,why:j.why,spec:j.spec,faceDiff:j.faceDiff}; });
   items.sort(function(a,b){ return a.lv-b.lv || b.score-a.score; });
   return {ok:true, store:store, withRx:!!rx, items:items.filter(function(x){return x.lv<2;}), hidden:items.filter(function(x){return x.lv===2;}).length};
@@ -1054,7 +1062,14 @@ async function judgeByMeasure(q){
 async function createWorkorder(b){
   var o=await _custRx(b.customer_id); if(!o.c||!o.rx) return {ok:false,error:'손님이나 처방 기록이 없어요'};
   var sp=FRAME_SPECS[b.sku]; if(!sp) return {ok:false,error:'치수를 모르는 테예요'};
-  var j=judgeFrame(o.c,o.rx,sp,isPBFrame(b.sku)); if(j.lv===2) return {ok:false,error:'가공할 수 없는 조합이에요: '+j.why.filter(function(w){return w.indexOf('PB라')<0;}).join(' / ')};
+  const cent=b.centration;
+  if(!cent || !['pdR','pdL','hR','hL'].every(k=>Number.isFinite(cent[k]) && cent[k]>0))
+    return {ok:false,error:'선택한 테에서 좌우 단안 PD와 높이를 모두 입력해 주세요'};
+  if([cent.pdR,cent.pdL].some(p=>p<=sp.dbl/2 || p>=sp.dbl/2+sp.a) || cent.hR>=sp.B || cent.hL>=sp.B)
+    return {ok:false,error:'중심 위치가 테 치수 밖에 있어요. 테와 입력값을 다시 확인해 주세요'};
+  var j=judgeFrame(o.c,o.rx,sp,isPBFrame(b.sku),cent);
+  j.centrationSource='manual-v1';
+  if(j.lv===2) return {ok:false,error:'가공할 수 없는 조합이에요: '+j.why.filter(function(w){return w.indexOf('PB라')<0;}).join(' / ')};
   var item=CATALOG.find(function(x){return x.sku===b.sku;})||{name:b.sku};
   var row={store:b.store||o.c.store, customer_id:o.c.id, sku:b.sku, frame:item.name, lens:String(b.lens||'').slice(0,60), rx:JSON.stringify(o.rx), calc:JSON.stringify(j), status:'발행', created_at:new Date().toISOString()};
   if(ready){ const r=await pool.query('INSERT INTO workorders(store,customer_id,sku,frame,lens,rx,calc,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,created_at',[row.store,row.customer_id,row.sku,row.frame,row.lens,row.rx,row.calc,row.status]); row.id=r.rows[0].id; row.created_at=r.rows[0].created_at; }
@@ -1207,12 +1222,23 @@ function templeCurveFor(m, code){
     missing:[m.temple_w==null?'관자놀이 폭':null, m.head_back==null?'귀 뒤 머리 폭':null, m.ear_depth==null?'귀 앞뒤 거리':null].filter(Boolean)};
 }
 async function saveMeasurement(sessionId, b, who){
-  // 원칙: 영상·프레임은 받지 않는다(수치+메타만) / confidence<0.7 → provisional / 확정값만 고객 캐시 갱신
+  // 직접 실측 확인한 건만 고객 캐시 갱신. 카메라 품질 점수는 정확도와 구분한다.
   var sess=null; if(sessionId && sessionId!=='adhoc'){ sess=await getMeasureSession(sessionId); if(!sess) return {ok:false,error:'세션이 없어요'}; }
   var cid=sess?sess.customer_id:(b.customer_id||null); if(!cid || !/^\d+$/.test(String(cid))) return {ok:false,error:'customer_id 필요'};
   var conf=Math.max(0,Math.min(1,parseFloat(b.confidence)||0));
   var anon=!who; // 로그인 안 한 고객 자가측정 → 항상 임시값
-  var provisional = anon ? true : (conf<0.7 || b.provisional===true);
+  var consent=await getConsent(+cid);
+  if(!consent || !consent.required) return {ok:false,error:'측정 기록 저장 동의를 먼저 확인해 주세요'};
+  // 검증 전에는 모든 카메라 방식과 구버전 입력을 참고용으로만 저장한다.
+  var manual=b.method==='manual' && b.manual_checked===true && !anon;
+  if(manual){
+    const fields={pd:[48,80],face_width:[110,175],ear_depth:[88,125],ear_left:[72,90],ear_right:[72,90],nose_height:[6,20],wrap_angle:[0,20]};
+    for (const [key,[lo,hi]] of Object.entries(fields)){
+      if(!Number.isFinite(b[key]) || b[key]<lo || b[key]>hi) return {ok:false,error:'직접 잰 값의 단위와 범위를 확인해 주세요 ('+key+')'};
+    }
+  }
+  var provisional = !manual || b.provisional!==false;
+  if(manual) conf=null;
   var row={customer_id:+cid, session_id:sess?sess.id:null, store:sess?sess.store:(b.store||null), device:anon?'phone':(sess?sess.device:(['phone','ipad','rig'].indexOf(b.device)>=0?b.device:'ipad')),
     pd:_num(b.pd), face_width:_num(b.face_width), nose_height:_num(b.nose_height), nose_angle:_num(b.nose_angle),
     ear_l:_num(b.ear_left), ear_r:_num(b.ear_right), wrap_angle:_num(b.wrap_angle), ear_depth:_num(b.ear_depth), head_back:_num(b.head_back), temple_w:_num(b.temple_w),
@@ -1220,9 +1246,11 @@ async function saveMeasurement(sessionId, b, who){
     method:['truedepth','iris_scale','rig_stereo','manual'].indexOf(b.method)>=0?b.method:'iris_scale',
     operator:who?who.username:null, source:anon?'고객 자가측정':'매장'};
   if(row.pd==null && row.face_width==null) return {ok:false,error:'측정값이 없어요'};
-  var cust=await getCustomer(row.customer_id), sz=sizeFromMeasure(row.face_width,row.ear_depth,_num(b.vd),cust?cust.size:null);
+  var cust=await getCustomer(row.customer_id);
+  if(!cust) return {ok:false,error:'손님이 없어요'};
+  var sz=sizeFromMeasure(row.face_width,row.ear_depth,_num(b.vd),cust?cust.size:null);
   row.size_code=sz.code;
-  var tcv=templeCurveFor(row, sz.code); row.temple_curve=tcv?JSON.stringify(tcv):null;
+  var tcv=provisional?null:templeCurveFor(row, sz.code); row.temple_curve=tcv?JSON.stringify(tcv):null;
   if(!row.store && cust) row.store=cust.store||null;
   var id;
   if(ready){ const r=await pool.query('INSERT INTO measurements(customer_id,session_id,store,device,pd,face_width,nose_height,nose_angle,ear_l,ear_r,wrap_angle,pow_json,confidence,provisional,method,operator,source,ear_depth,size_code,head_back,temple_w,temple_curve) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING id',
@@ -1242,8 +1270,14 @@ async function saveMeasurement(sessionId, b, who){
   return {ok:true, id:id, provisional:provisional, cache_updated:cacheUpdated, size:sz.code, prev_size:cust?cust.size:null, temple_need:sz.need, temple_curve:row.temple_curve?JSON.parse(row.temple_curve):null};
 }
 async function listMeasurements(customerId){
-  if(ready){ const r=await pool.query('SELECT id,session_id,store,device,measured_at,pd,face_width,nose_height,nose_angle,ear_l,ear_r,wrap_angle,ear_depth,head_back,temple_w,temple_curve,size_code,confidence,provisional,method,operator,source FROM measurements WHERE customer_id=$1 ORDER BY id DESC',[customerId]); return r.rows; }
-  return mem.measurements.filter(function(m){return m.customer_id===+customerId;}).slice().reverse();
+  // 이전 자동 환산값도 읽을 때 구분. 이전 고객 캐시 원본은 지우지 않는다.
+  // 구버전 수동/예시 입력은 고정 점수를 저장했다. 새 수동 입력에는 점수가 없다.
+  function mark(m){
+    const checked=m.method==='manual' && m.confidence===null && m.provisional===false;
+    return checked?m:Object.assign({},m,{provisional:true});
+  }
+  if(ready){ const r=await pool.query('SELECT id,session_id,store,device,measured_at,pd,face_width,nose_height,nose_angle,ear_l,ear_r,wrap_angle,ear_depth,head_back,temple_w,temple_curve,size_code,confidence,provisional,method,operator,source FROM measurements WHERE customer_id=$1 ORDER BY id DESC',[customerId]); return r.rows.map(mark); }
+  return mem.measurements.filter(function(m){return m.customer_id===+customerId;}).slice().reverse().map(mark);
 }
 async function measurementsForCustomer(customerId){
   // 손님 앱용(검안 신뢰): 누가·어떻게 쟀는지. 직원 계정 이름은 빼고 출처만
@@ -1251,7 +1285,7 @@ async function measurementsForCustomer(customerId){
   var rows=await listMeasurements(customerId);
   var M={truedepth:'아이패드 깊이 카메라',iris_scale:'카메라(홍채 기준 환산)',rig_stereo:'측정 장비',manual:'자·캘리퍼'};
   return rows.slice(0,10).map(function(m){ return {date:String(m.measured_at instanceof Date?m.measured_at.toISOString():m.measured_at).slice(0,10), where:m.source==='고객 자가측정'?'손님 휴대폰':(m.store||'매장'),
-    how:M[m.method]||m.method, checked:m.source!=='고객 자가측정'&&!m.provisional, provisional:!!m.provisional, confidence:m.confidence!=null?Math.round(m.confidence*100):null,
+    how:M[m.method]||m.method, checked:m.source!=='고객 자가측정'&&!m.provisional, provisional:!!m.provisional, confidence:m.method!=='manual' && m.confidence!=null?Math.round(m.confidence*100):null,
     pd:m.pd, face_width:m.face_width, ear_depth:m.ear_depth, size:m.size_code||null}; });
 }
 async function logMeasureAccess(username, customerId, action){
@@ -1371,7 +1405,7 @@ async function addExam(b, who){
 /* [09.24] 피팅 자동 입력: 손님 최신 측정값·처방, 가공 지시서에서 고른 테 치수 */
 async function fitPrefill(customerId, frameDbId){
   var c=await getCustomer(customerId); if(!c) return {ok:false,error:'손님이 없어요'};
-  var ms=await listMeasurements(c.id), m=ms[0]||null;
+  var ms=await listMeasurements(c.id), m=ms.find(x=>x.provisional===false && x.method==='manual')||null;
   var o=await _custRx(c.id), rx=o.rx||null;
   var wos=(await _all('workorders')).filter(function(w){return +w.customer_id===+c.id;}).sort(function(a,b){return b.id-a.id;}), wo=wos[0]||null, spec=null, fname=null, fsrc=null;
   if(frameDbId){ var fd=(await _all('frame_db')).filter(function(x){return +x.id===+frameDbId;})[0];
@@ -1380,9 +1414,12 @@ async function fitPrefill(customerId, frameDbId){
   var MATK={'티타늄':'titan','금속':'metal','메탈':'metal','TR':'tr','울템':'tr','아세테이트':'acet'};
   var out={ok:true, customer:{id:c.id,name:c.name,store:c.store,size:c.size}, filled:[], missing:[]};
   var f={name:c.name};
-  var faceTxt=_num1(c.face), pdTxt=_num1(c.pd);
+  var faceTxt=ms.length?null:_num1(c.face), pdTxt=ms.length?null:_num1(c.pd);
   f.faceW=m&&m.face_width||faceTxt||null; f.pd=m&&m.pd||pdTxt||null;
-  if(f.pd){ f.pdR=Math.round(f.pd/2*10)/10; f.pdL=f.pdR; }
+  if(!frameDbId && calc && calc.centrationSource==='manual-v1' && (!m || new Date(wo.created_at)>=new Date(m.measured_at))){
+    f.pdR=calc.R.pd; f.pdL=calc.L.pd;
+    f.pd=Math.round((f.pdR+f.pdL)*10)/10;
+  }
   f.earGap=(m&&m.ear_l&&m.ear_r)?Math.round((+m.ear_l+ +m.ear_r)*10)/10:null;
   f.earDepth=m&&m.ear_depth||null; f.noseH=m&&m.nose_height||null; f.faceWrap=(m&&m.wrap_angle!=null)?m.wrap_angle:null;
   if(rx){ f.sphMax=Math.max(Math.abs(rx.R.S||0),Math.abs(rx.L.S||0)); f.rxR=rx.R; f.rxL=rx.L; f.rxAdd=rx.ADD||''; }
@@ -1391,7 +1428,7 @@ async function fitPrefill(customerId, frameDbId){
     out.frame={sku:wo&&!frameDbId?wo.sku:null,name:fname,source:fsrc,workorder:wo&&!frameDbId?wo.id:null}; }
   f.headBack=m&&m.head_back||null; f.templeW=m&&m.temple_w||null;
   Object.keys(f).forEach(function(k){ if(f[k]!=null&&f[k]!=='') out.filled.push(k); });
-  ['faceW','pd','earGap','earDepth','noseH','faceWrap','sphMax','frontA','templeLen','material'].forEach(function(k){ if(f[k]==null||f[k]==='') out.missing.push(k); });
+  ['faceW','pd','pdR','pdL','earGap','earDepth','noseH','faceWrap','sphMax','frontA','templeLen','material'].forEach(function(k){ if(f[k]==null||f[k]==='') out.missing.push(k); });
   out.missing.push('frameSpread'); // 테의 지금 템플 간격은 실제로 재야 함
   if(!f.headBack) out.missing.push('headBack'); if(!f.templeW) out.missing.push('templeW');
   out.values=f; out.measuredAt=m?String(m.measured_at instanceof Date?m.measured_at.toISOString():m.measured_at).slice(0,10):null; out.rxDate=o.rxDate||null;

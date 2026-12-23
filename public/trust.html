@@ -42,27 +42,31 @@
       <div class="stp"><b>기록이 남아요</b><span>언제 어디서 쟀는지 남아서 다음에 어느 매장을 가도 이어서 봐요.</span></div>
     </div></div>
   <div class="card pad sec"><div class="ctitle">측정 기록</div><div id="meas" class="empty">불러오는 중이에요</div>
-    <div class="note">임시값은 손님 휴대폰으로 쟀거나 신뢰도가 70%보다 낮은 값이에요. 안경을 맞출 때는 매장에서 다시 재요.</div></div>
+    <div class="note">카메라 추정값은 참고용입니다. 촬영 품질 점수는 측정 정확도가 아닙니다. 안경을 맞출 때는 매장에서 직접 확인합니다.</div></div>
   <div class="card pad sec"><div class="ctitle">검안(처방) 기록</div><div id="exam" class="empty">불러오는 중이에요</div>
     <div class="note">평균 도수는 구면 도수에 난시 도수의 절반을 더한 값이에요. 숫자가 작아질수록(마이너스가 커질수록) 근시가 진행된 거예요.</div></div>
 </section></div>
 <script>
-var CID=new URLSearchParams(location.search).get('customer_id')||1; // 데모 손님. 손님 로그인이 생기면 세션 손님으로
+var CID=new URLSearchParams(location.search).get('customer_id');
 function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 function fx(v){return v==null?'-':(v>0?'+':'')+Number(v).toFixed(2);}
-fetch('/api/measurements/mine?customer_id='+CID).then(function(r){return r.json();}).then(function(j){
+if(!/^[1-9][0-9]*$/.test(CID||'')){
+  ['meas','exam'].forEach(function(k){document.getElementById(k).textContent='매장에서 본인 확인 후 조회해 주세요.';});
+} else {
+fetch('/api/measurements/mine?customer_id='+CID).then(function(r){if(!r.ok) throw Error('조회 실패');return r.json();}).then(function(j){
   var it=j.items||[], b=document.getElementById('meas');
   b.innerHTML=it.length?it.map(function(m){
     var tag=m.provisional?'<span class="pill2 warn">임시값</span>':(m.checked?'<span class="pill2 good">매장 확인</span>':'');
-    return '<div class="li"><span>'+esc(m.date)+' · '+esc(m.where)+tag+'<div class="s">'+esc(m.how)+(m.confidence!=null?' · 신뢰도 '+m.confidence+'%':'')+'</div></span><span class="s" style="text-align:right">PD '+(m.pd!=null?m.pd:'-')+' · 얼굴 '+(m.face_width!=null?m.face_width:'-')+(m.ear_depth!=null?' · 귀까지 '+m.ear_depth:'')+(m.size?'<br><b style="color:var(--ink)">'+esc(m.size)+'</b>':'')+'</span></div>';
-  }).join(''):'아직 측정 기록이 없어요. 매장이나 손님 앱에서 재면 여기 남아요.';
+    return '<div class="li"><span>'+esc(m.date)+' · '+esc(m.where)+tag+'<div class="s">'+esc(m.how)+(m.confidence!=null?' · 촬영 품질 '+m.confidence+'/100':'')+'</div></span><span class="s" style="text-align:right">PD '+(m.pd!=null?m.pd:'-')+' · 얼굴 '+(m.face_width!=null?m.face_width:'-')+(m.ear_depth!=null?' · 귀까지 '+m.ear_depth:'')+(m.size?'<br><b style="color:var(--ink)">'+esc(m.size)+'</b>':'')+'</span></div>';
+  }).join(''):'아직 측정 기록이 없어요. 매장에서 저장한 기록을 보여드립니다.';
 }).catch(function(){ document.getElementById('meas').textContent='기록을 불러오지 못했어요.'; });
-fetch('/api/customers/'+CID+'/vision').then(function(r){return r.json();}).then(function(j){
+fetch('/api/customers/'+CID+'/vision').then(function(r){if(!r.ok) throw Error('조회 실패');return r.json();}).then(function(j){
   var me=(j.members||[]).filter(function(m){return m.member==='본인';})[0], b=document.getElementById('exam');
   if(!me){ b.textContent='아직 검안 기록이 없어요.'; return; }
   b.innerHTML=me.exams.slice().reverse().map(function(e){return '<div class="li"><span>'+esc(e.date)+'<div class="s">오른쪽 '+fx(e.R.S)+' / '+fx(e.R.C)+' · 왼쪽 '+fx(e.L.S)+' / '+fx(e.L.C)+(e.ADD?' · 가까운 곳 +'+e.ADD:'')+'</div></span><span class="s">평균 '+fx(e.se)+'</span></div>';}).join('')+
     '<div class="note">다음 검사 권장일 '+esc(me.next)+(me.due?' (지났어요)':'')+'</div>';
 }).catch(function(){ document.getElementById('exam').textContent='기록을 불러오지 못했어요.'; });
+}
 </script>
 <script src="/assets/app.js"></script>
 <script src="/assets/bv-nav.js"></script>

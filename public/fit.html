@@ -100,15 +100,19 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
 <script src="/assets/bv-record.js"></script>
 <script>
 var F, idx;
-function resetAll(){
-  F={ // 검안·측정 입력
+function blankFit(){
+  return { // 검안·측정 입력
     name:'', faceW:'', earGap:'', earDepth:'', noseH:'', faceWrap:'', pd:'', pdR:'', pdL:'', oh:'', ph:'', sphMax:'', vd:'12',
     // 프레임 선택
     material:'titan', frontA:'', dbl:'', templeLen:'', frameSpread:'', bridge:'adj',
     // 산출
   };
+}
+function resetAll(){
+  F=blankFit();
+  PF.seq=(PF.seq||0)+1; PF.loaded=false; PF.missing=[]; PF.filled=[]; PF.note='';
   var _r=(window.BVRecord&&BVRecord.load)?BVRecord.load():null;
-  if(_r){ F.name=_r.name||F.name; if(_r.faceWidth)F.faceW=_r.faceWidth; if(_r.earGap)F.earGap=_r.earGap; if(_r.earDepth)F.earDepth=_r.earDepth; if(_r.noseH)F.noseH=_r.noseH; if(_r.faceWrap!=null)F.faceWrap=_r.faceWrap; if(_r.pd)F.pd=_r.pd; if(_r.pdR)F.pdR=_r.pdR; if(_r.pdL)F.pdL=_r.pdL; if(_r.oh)F.oh=_r.oh; if(_r.rx&&_r.rx.vd)F.vd=_r.rx.vd; if(_r.sphMax!=null&&_r.sphMax!=="")F.sphMax=_r.sphMax; if(_r.rx){F.rxR=_r.rx.R;F.rxL=_r.rx.L;F.rxAdd=_r.rx.add;} }
+  if(_r){ F.name=_r.name||F.name; if(_r.faceWidth)F.faceW=_r.faceWidth; if(_r.earGap)F.earGap=_r.earGap; if(_r.earDepth)F.earDepth=_r.earDepth; if(_r.noseH)F.noseH=_r.noseH; if(_r.faceWrap!=null)F.faceWrap=_r.faceWrap; if(_r.pd)F.pd=_r.pd; if(_r.rx&&_r.rx.vd)F.vd=_r.rx.vd; if(_r.sphMax!=null&&_r.sphMax!=="")F.sphMax=_r.sphMax; if(_r.rx){F.rxR=_r.rx.R;F.rxL=_r.rx.L;F.rxAdd=_r.rx.add;} }
   var _b=document.getElementById("fitbanner"); if(_b)_b.innerHTML=_r?BVRecord.banner(_r,"피팅"):"";
   idx=0; render();
 }
@@ -136,7 +140,7 @@ function view(id){
     '<div class="sdesc">손님을 고르면 측정값·처방, 가공 지시서에서 고른 테 치수를 불러와요. 노란 칸만 채우면 돼요.</div>'+
     '<div class="frow"><div class="fld"><label>손님 불러오기</label><select id="f_cust" onchange="fitPick(this.value)">'+custOpts()+'</select></div></div>'+
     '<div id="pfNote">'+(PF.note||'')+'</div>'+
-    '<div class="frow"><div class="fld"><label>손님</label><input id="f_name" value="'+F.name+'" placeholder="이름"></div>'+
+    '<div class="frow"><div class="fld"><label>손님</label><input id="f_name" value="'+sheetEsc(F.name)+'" placeholder="이름"></div>'+
       '<div class="fld"><label>PD (mm)</label><input id="f_pd" value="'+F.pd+'" placeholder="63"></div></div>'+
     '<div class="frow"><div class="fld"><label>단안 PD R</label><input id="f_pdR" value="'+F.pdR+'" placeholder="31.5"></div>'+
       '<div class="fld"><label>단안 PD L</label><input id="f_pdL" value="'+F.pdL+'" placeholder="31.5"></div>'+
@@ -219,15 +223,28 @@ var FDB=null; fetch('/api/framedb').then(function(r){return r.json();}).then(fun
 function frameOpts(){ return '<option value="">가공 지시서 테 (자동)</option>'+(FDB||[]).map(function(f){return '<option value="'+f.id+'"'+(String(F.frameDb||'')===String(f.id)?' selected':'')+'>'+sheetEsc(f.brand+' '+f.model+' · '+f.eng)+'</option>';}).join(''); }
 function fitFrame(v){ collect('intake'); F.frameDb=v||''; if(F.custId) fitPick(F.custId); }
 function fitPick(id){
-  if(!id) return; collect('intake'); F.custId=id; PF.loaded=true;
+  var seq=PF.seq=(PF.seq||0)+1;
+  if(!id || String(id)!==String(F.custId||'')){
+    F=blankFit();
+    BVRecord.clear();
+    document.getElementById('fitbanner').innerHTML='';
+  } else {
+    collect('intake');
+    F.pdR=F.pdL=F.oh='';
+  }
+  F.custId=id; PF.loaded=!!id;
+  PF.missing=[]; PF.filled=[]; PF.note='';
+  render();
+  if(!id) return;
   fetch('/api/fit/prefill?customer_id='+encodeURIComponent(id)+(F.frameDb?'&frame_db='+encodeURIComponent(F.frameDb):'')).then(function(r){return r.json();}).then(function(j){
+    if(seq!==PF.seq) return;
     if(!j.ok){ PF.note='<div class="warn">'+sheetEsc(j.error||'불러오지 못함')+'</div>'; render(); return; }
     var v=j.values; Object.keys(v).forEach(function(k){ if(v[k]!=null&&v[k]!=='') F[k]=(typeof v[k]==='number')?String(v[k]):v[k]; });
     if(j.frame) F.frameName=j.frame.name;
     PF.missing=j.missing; PF.filled=j.filled;
     PF.note='<div class="hint">불러옴: 측정 '+(j.measuredAt||'기록 없음')+' · 처방 '+(j.rxDate||'기록 없음')+' · 테 '+(j.frame?sheetEsc(j.frame.name)+' ('+sheetEsc(j.frame.source)+')':'없음')+'. 노란 칸 '+j.missing.length+'개만 채우면 됨.</div>';
     if(cur()==='intake') render();
-  }).catch(function(){ PF.note='<div class="warn">연결이 안 됨</div>'; render(); });
+  }).catch(function(){ if(seq!==PF.seq)return; PF.note='<div class="warn">연결이 안 됨</div>'; render(); });
 }
 function markIntake(){ (PF.missing||[]).forEach(function(k){ var e=document.getElementById(PF_ID[k]); if(e&&!e.value) e.style.cssText+=';background:#fff6d6;border-color:#d9a400'; });
   (PF.filled||[]).forEach(function(k){ var e=document.getElementById(PF_ID[k]); if(e&&e.previousElementSibling&&e.previousElementSibling.tagName==='LABEL'&&!/자동/.test(e.previousElementSibling.textContent)) e.previousElementSibling.insertAdjacentHTML('beforeend',' <span style="color:var(--muted)">· 자동</span>'); }); }
@@ -320,7 +337,7 @@ function checkRow(y,k,tgt){ return T(2,y,k,{s:3.1})+T(62,y,tgt,{s:3.1,w:600})+L(
 
 function buildSheet(){
   var sp=splayCalc(), sz=sizeCalc(), M=MAT[F.material]||MAT.titan;
-  var pdT=num(F.pd)||63, monoR=num(F.pdR)||pdT/2, monoL=num(F.pdL)||pdT/2, oh=num(F.oh)||22;
+
   var fw=num(F.frontA)||138, base=num(F.frameSpread)||fw, target=(sp.target==='-')?fw:num(sp.target), tlen=num(F.templeLen)||145;
   var panto=num(F._panto)||10, vd=num(F.vd)||12, wrap=num(F.faceWrap)||0;
   var dbl=num(F.dbl)||18, a=Math.round(Math.max(40,(fw-dbl-10)/2)), lensH=num(F.lensH)||40;

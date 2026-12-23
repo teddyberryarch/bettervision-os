@@ -98,9 +98,11 @@
     a.sort(function (x, y) {
       return x - y;
     });
-    return a[Math.floor(a.length / 2)];
+    var i = Math.floor(a.length / 2);
+    return a.length % 2 ? a[i] : (a[i - 1] + a[i]) / 2;
   }
-  function stdev(a, m) {
+  function stdev(a) {
+    var m = a.reduce(function (t,v) { return t + v; }, 0) / a.length;
     if (a.length < 2) return 0;
     var s = a.reduce(function (t, v) {
       return t + (v - m) * (v - m);
@@ -152,6 +154,10 @@
     // TrueDepth 경로는 별도 브릿지에서 주입(iOS). 여기선 RGB 홍채환산.
     var method = "iris_scale";
 
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !document.getElementById("camVid")) {
+      if (onErr) onErr("카메라와 보안 연결을 확인해 주세요.");
+      return;
+    }
     ensureModel().then(function (ok) {
       if (!ok || !landmarker) {
         onErr && onErr("모델 로딩 전이에요. 잠시 후 다시.");
@@ -174,13 +180,17 @@
           var lastPose = { yaw: 0, pitch: 0 };
           var t0 = performance.now();
 
+          var lastFrameTime = -1;
           function loop() {
             var now = performance.now();
             var W = vid.videoWidth || 640,
               H = vid.videoHeight || 480;
             var r = null;
             try {
-              r = landmarker.detectForVideo(vid, now);
+              if (vid.readyState >= 2 && vid.currentTime !== lastFrameTime) {
+                lastFrameTime = vid.currentTime;
+                r = landmarker.detectForVideo(vid, now);
+              }
             } catch (e) {}
             if (r && r.faceLandmarks && r.faceLandmarks[0]) {
               var L = r.faceLandmarks[0];
@@ -244,7 +254,7 @@
             });
             var pd = med(pdArr.slice());
             var fw = med(fwArr.slice());
-            var pdStd = stdev(pdArr, pd);
+            var pdStd = stdev(pdArr);
 
             // 상식 범위 벗어나면 반려
             if (pd < QC.pdMin || pd > QC.pdMax) reasons.push("PD 범위 이상");
@@ -261,20 +271,25 @@
             });
 
             out.pd = Math.round(pd * 10) / 10;
-            out.face_width = Math.round(fw);
+            out.face_width = Math.round(fw * 10) / 10;
             // 정면 RGB로는 귀 위치·랩각·코 각도 확정 불가 → null 유지(측면/리그에서 채움)
             out.confidence = reasons.length ? Math.min(conf, 0.5) : conf;
-            out.provisional = out.confidence < CONF_PROVISIONAL;
+            // 영상의 반복성은 실제 길이의 정확도를 보증하지 않는다.
+            out.provisional = method === "iris_scale" || out.confidence < CONF_PROVISIONAL;
             out.qc = { passed: reasons.length === 0, reasons: reasons };
+            if (reasons.length) {
+              onErr && onErr("다시 측정해 주세요. " + reasons.join(", "));
+              return;
+            }
             out.pd_std = Math.round(pdStd * 100) / 100;
 
             onStat &&
               onStat(
                 "측정 완료 · PD " +
                   out.pd +
-                  "mm · 신뢰도 " +
+                  "mm · 촬영 품질 점수 " +
                   Math.round(out.confidence * 100) +
-                  "%" +
+                  "/100" +
                   (out.provisional ? " (임시)" : "")
               );
             onDone && onDone(out);

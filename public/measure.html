@@ -10,7 +10,7 @@
 .scan{border:1px solid var(--line);border-radius:12px;background:#fff;margin:8px 0}.scan svg{display:block;width:100%;height:auto}
 .bigout{display:flex;gap:14px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0}.bigout .code{font-size:30px;font-weight:700;color:var(--ink);min-width:74px}.bigout .sm{font-size:13px;color:var(--muted)}
 .links{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.links a{font-size:13px;font-weight:600;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px;text-decoration:none}
-.note{font-size:13px;color:var(--muted);font-style:italic}</style></head><body>
+.note{font-size:13px;color:var(--muted);font-style:italic}.fld input[type=number]{border:1px solid var(--line);border-radius:8px;padding:10px;font-size:17px;box-sizing:border-box;width:100%}</style></head><body>
 <script>fetch('/api/me').then(function(r){return r.json();}).then(function(j){if(j&&j.authOn&&!j.user){var pg=location.pathname.split('/').pop()||'index.html';location.href='login.html?next='+encodeURIComponent(pg);}}).catch(function(){});</script>
 <div class="topbar"><div class="topbar-in"><div class="brand"><span class="mark">BETTER<b>VISION</b><sup>™</sup></span><span class="tag" style="background:none;color:inherit;font-weight:inherit;padding:0">OS</span></div>
 <div class="nav-links">
@@ -23,7 +23,7 @@
   </div></div></div>
 <div class="wrap"><section class="view active">
 <div class="lead"><div><div class="eyebrow">① · 안면 측정</div><h2>측정값 6개로 9사이즈를 정해요</h2>
-<div class="sub">PD와 얼굴 폭은 카메라로 재고, 귀까지 앞뒤 거리·귀 간격·코 높이·안면각은 자나 캘리퍼로 재서 넣어요. 저장하면 손님 기록의 9사이즈가 새 측정으로 바뀌고, 검안·테 판정·피팅이 같은 값을 불러와요.</div></div><span class="pill good">● 측정 엔진 v0.3</span></div>
+<div class="sub">카메라 추정값은 화면에서만 확인합니다. 고객 기록과 사이즈는 직접 잰 값을 확인한 뒤 저장하세요.</div></div><span class="pill good">● 측정 엔진 v0.3</span></div>
 <div class="card pad sec">
 <div class="ctitle">0 · 손님</div>
 <div class="fld" style="margin-bottom:6px"><label>손님 선택</label><select id="cust" onchange="pickCust()" style="width:100%;font-size:17px;border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:#fff"><option value="">불러오는 중…</option></select></div>
@@ -31,21 +31,21 @@
 <div class="fld" id="newNameWrap" style="margin-top:8px;display:none"><label>새 손님 이름</label><input id="cname" placeholder="이름" style="width:100%;font-size:17px;border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:#fff"></div>
 </div>
 <div class="card pad sec">
-<div class="ctitle">1 · 카메라로 PD · 얼굴 폭</div>
-<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"><button class="btn small" onclick="camMeasure()">카메라로 재기</button><button class="btn small ghost" onclick="autoScan()">예시 값 넣기</button></div>
+<div class="ctitle">1 · 카메라 비교 실험 (선택)</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"><button id="cameraButton" class="btn small" onclick="camMeasure()">카메라로 재기</button></div>
 <video id="camVid" autoplay playsinline muted style="width:100%;max-width:320px;border-radius:10px;margin:6px 0;display:none;background:#000"></video>
-<div id="camStat" style="font-size:15px;color:var(--muted);margin-bottom:6px">정면을 보고 3초 정도 가만히 있으면 재져요. 신뢰도 70% 미만이면 임시값으로만 저장돼요.</div>
-<div class="fld" style="margin-top:6px"><label>PD <b id="vPD">63</b>mm</label><input id="PD" type="range" min="54" max="74" step="0.5" value="63" oninput="manual('cam');upd()"></div>
-<div class="fld"><label>얼굴 가로폭 <b id="vFW">152</b>mm</label><input id="FW" type="range" min="132" max="170" step="0.5" value="152" oninput="manual('cam');upd()"></div>
+<div id="camStat" style="font-size:15px;color:var(--muted);margin-bottom:6px">홍채 지름을 11.7mm로 가정한 영상 추정값입니다. 촬영 품질 점수는 정확도를 뜻하지 않습니다.</div>
 </div>
 <div class="card pad sec">
-<div class="ctitle">2 · 자로 재는 값</div>
-<div class="fld"><label>각막에서 귀 윗부분까지 (앞뒤) <b id="vED">105</b>mm</label><input id="ED" type="range" min="88" max="125" step="0.5" value="105" oninput="upd()"></div>
-<div class="fld"><label>귀 윗부분 간격 (좌우) <b id="vEG">160</b>mm</label><input id="EG" type="range" min="144" max="180" step="0.5" value="160" oninput="upd()"></div>
-<div class="fld"><label>코 높이 <b id="vNH">12</b>mm</label><input id="NH" type="range" min="6" max="20" step="0.5" value="12" oninput="upd()"></div>
-<div class="fld"><label>안면각 <b id="vWR">5</b>°</label><input id="WR" type="range" min="0" max="20" step="0.5" value="5" oninput="upd()"></div>
-<div class="fld"><label>관자놀이 폭 (좌우, 귀 앞 2~3cm) mm</label><input id="TW" type="number" step="0.5" min="100" max="175" placeholder="재면 입력"></div>
-<div class="fld"><label>귀 뒤 머리 폭 (좌우, 귀 뒤 2~3cm) mm</label><input id="HB" type="number" step="0.5" min="100" max="185" placeholder="재면 입력"></div>
+<div class="ctitle">2 · 직접 잰 치수</div>
+<div class="fld"><label>양안 PD <b id="vPD"></b>mm</label><input id="PD" type="number" min="48" max="80" step="0.1" placeholder="직접 측정 (48~80)" required oninput="upd()"></div>
+<div class="fld"><label>얼굴 가로폭 <b id="vFW"></b>mm</label><input id="FW" type="number" min="110" max="175" step="0.1" placeholder="직접 측정 (110~175)" required oninput="upd()"></div>
+<div class="fld"><label>각막에서 귀 윗부분까지 (앞뒤) <b id="vED">105</b>mm</label><input id="ED" type="number" min="88" max="125" step="0.1" placeholder="직접 측정 (88~125)" required oninput="upd()"></div>
+<div class="fld"><label>귀 윗부분 간격 (좌우) <b id="vEG">160</b>mm</label><input id="EG" type="number" min="144" max="180" step="0.1" placeholder="직접 측정 (144~180)" required oninput="upd()"></div>
+<div class="fld"><label>코 높이 <b id="vNH">12</b>mm</label><input id="NH" type="number" min="6" max="20" step="0.1" placeholder="직접 측정 (6~20)" required oninput="upd()"></div>
+<div class="fld"><label>안면각 <b id="vWR">5</b>°</label><input id="WR" type="number" min="0" max="20" step="0.1" placeholder="직접 측정 (0~20)" required oninput="upd()"></div>
+<div class="fld"><label>관자놀이 폭 (좌우, 귀 앞 2~3cm) mm</label><input id="TW" oninput="upd()" type="number" step="0.5" min="100" max="175" placeholder="재면 입력"></div>
+<div class="fld"><label>귀 뒤 머리 폭 (좌우, 귀 뒤 2~3cm) mm</label><input id="HB" oninput="upd()" type="number" step="0.5" min="100" max="185" placeholder="재면 입력"></div>
 <div style="font-size:15px;color:var(--muted)">템플 길이는 각막~귀 앞뒤 거리로 정해요. 귀 간격은 템플 벌림에, 관자놀이 폭·귀 뒤 머리 폭은 템플을 휠 양에 써요.</div>
 </div>
 <div class="card pad sec"><div class="ctitle">3 · 사진 (가상 피팅용, 선택)</div>
@@ -57,7 +57,8 @@
 <div class="card pad sec"><div class="ctitle">4 · 9사이즈</div>
 <div class="scan" id="scan"></div>
 <div class="bigout"><div class="code" id="code">F2×T2</div><div class="sm" id="sm"></div></div>
-<div id="consentBox" style="display:none;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:4px 0 10px;font-size:15px;line-height:1.6"></div><button class="btn" onclick="proceed()" style="margin:4px 0 10px">이 측정으로 저장</button><div id="savemsg" style="font-size:15px;font-weight:600;margin-bottom:8px"></div>
+<label style="display:block;margin:14px 0"><input type="checkbox" id="measured"> 직접 측정한 값과 대상 손님을 확인했습니다.</label>
+<div id="consentBox" style="display:none;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:4px 0 10px;font-size:15px;line-height:1.6"></div><button class="btn" id="saveMeasure" onclick="proceed()" style="margin:4px 0 10px">이 측정으로 저장</button><div id="savemsg" style="font-size:15px;font-weight:600;margin-bottom:8px"></div>
 <div id="hist"></div>
 <div class="links"><a href="exam.html">검안으로</a><a href="workorder.html">테 판정으로</a><a href="fit.html">피팅으로</a></div>
 <div class="note">측정 원래 값과 9사이즈가 함께 본사에 쌓여요. 영상은 보내지 않고 숫자만 보내요. 규칙 경계값(얼굴 폭 146·158mm, 귀 뒤 25mm, 템플 140·145·150mm)은 1호점에서 확인해요.</div></div>
@@ -67,7 +68,9 @@
 <script src="/assets/bv-record.js"></script>
 <script src="/assets/bv-measure.js"></script>
 <script>
-var E=window.BVSizeEngine, CUSTS=[], _cam=null; // _cam: 카메라 측정 결과(v0.3 스키마)
+var E=window.BVSizeEngine, CUSTS=[], visit=0, recording=false;
+var fields=['PD','FW','ED','EG','NH','WR','TW','HB'];
+function el(k){return document.getElementById(k);}
 function gv(id){return parseFloat(document.getElementById(id).value);}
 function numv(id){var v=parseFloat(document.getElementById(id).value);return isFinite(v)?v:null;}
 function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -75,33 +78,47 @@ function loadCusts(){
   fetch('/api/customers').then(function(r){return r.json();}).then(function(j){
     CUSTS=j.customers||[];
     document.getElementById('cust').innerHTML='<option value="">새 손님 (기록만, 저장 안 함)</option>'+CUSTS.map(function(c){return '<option value="'+c.id+'">'+esc(c.name)+' · '+esc(c.store||'')+' · '+esc(c.size||'사이즈 없음')+'</option>';}).join('');
-    var rec=BVRecord.load(); if(rec&&rec.customerId){ document.getElementById('cust').value=rec.customerId; }
+    var rec=BVRecord.load(); if(rec&&rec.customerId && CUSTS.some(c=>String(c.id)===String(rec.customerId))){ el('cust').value=rec.customerId; }
     pickCust();
   }).catch(function(){ document.getElementById('cust').innerHTML='<option value="">새 손님 (기록만, 저장 안 함)</option>'; pickCust(); });
 }
 function curCust(){ var id=document.getElementById('cust').value; return CUSTS.filter(function(c){return String(c.id)===id;})[0]||null; }
 var CONSENT=null;
 function loadConsent(c){
-  var box=document.getElementById('consentBox'); CONSENT=null; if(!c){ box.style.display='none'; return; }
+  var seq=visit, box=el('consentBox'); CONSENT=null; box.innerHTML=''; if(!c){ box.style.display='none'; return; }
   fetch('/api/consent?customer_id='+c.id).then(function(r){return r.json();}).then(function(j){
+    if(seq!==visit) return;
     CONSENT=j.consent||null;
     if(CONSENT&&CONSENT.required){ box.style.display='block'; box.innerHTML='개인정보 동의 받음 · 알림 수신 '+(CONSENT.marketing?'동의':'안 함')+' <span style="color:var(--muted)">('+esc(String(CONSENT.created_at||'').slice(0,10))+')</span>'; return; }
     box.style.display='block';
     box.innerHTML='<div style="font-weight:600;margin-bottom:4px">개인정보 동의 필요 (처음 1번)</div>'+
       '<label style="display:flex;gap:8px;font-size:17px"><input type="checkbox" id="cReq"> '+esc(j.text.required)+'</label>'+
       '<label style="display:flex;gap:8px;font-size:17px;margin-top:4px"><input type="checkbox" id="cMkt"> '+esc(j.text.marketing)+'</label>'+
-      '<div style="color:var(--muted);margin-top:4px">동의 문구 '+esc(j.version)+' · 법률 검토 뒤 확정. 필수 동의 없으면 이 기기에만 기록</div>';
+      '<div style="color:var(--muted);margin-top:4px">동의 문구 '+esc(j.version)+' · 법률 검토 뒤 확정. 필수 동의 없이는 저장할 수 없어요</div>';
   }).catch(function(){});
 }
 function pickCust(){
+  visit++;
+  fields.concat(['cname']).forEach(function(k){ el(k).value=''; });
+  _photo=_photoW=_photoH=null;
+  el('shot').removeAttribute('src'); el('shot').style.display='none';
+  el('cap').width=0;
+  if(el('cam').srcObject) el('cam').srcObject.getTracks().forEach(t=>t.stop());
+  el('cam').srcObject=null; el('cam').style.display='none';
+  el('cammsg').textContent=''; el('camStat').textContent='홍채 기준 추정값입니다. 직접 잰 값과 비교해 주세요.';
+  el('savemsg').textContent=''; el('hist').innerHTML='';
+  var last=BVRecord.load();
+  if(last && (!curCust() || String(last.customerId)!==String(curCust().id))) BVRecord.clear();
+  upd();
   var c=curCust(); loadConsent(c);
   document.getElementById('newNameWrap').style.display=c?'none':'block';
   document.getElementById('custInfo').innerHTML=c?('지금 사이즈 <b style="color:var(--ink)">'+esc(c.size||'없음')+'</b> · PD '+esc(c.pd||'-')+' · 얼굴 '+esc(c.face||'-')):'';
   loadHist();
 }
 function loadHist(){
-  var c=curCust(), h=document.getElementById('hist'); if(!c){h.innerHTML='';return;}
+  var seq=visit,c=curCust(), h=document.getElementById('hist'); if(!c){h.innerHTML='';return;}
   fetch('/api/customers/'+c.id+'/measurements').then(function(r){return r.json();}).then(function(j){
+    if(seq!==visit) return;
     var it=(j.items||[]).slice(0,5); if(!it.length){h.innerHTML='<div style="font-size:15px;color:var(--muted);margin-bottom:8px">이전 측정 없음</div>';return;}
     h.innerHTML='<div style="font-size:15px;color:var(--muted);margin:4px 0">최근 측정</div>'+it.map(function(m){
       var d=String(m.measured_at||'').slice(0,10);
@@ -109,55 +126,88 @@ function loadHist(){
     }).join('');
   }).catch(function(){ h.innerHTML=''; });
 }
-function manual(k){ if(k==='cam' && _cam){ _cam=null; document.getElementById('camStat').textContent='카메라 값을 손으로 고쳤어요. 직접 잰 값으로 저장돼요.'; } }
 function camMeasure(){
-  var st=document.getElementById('camStat');
-  if(!window.BVMeasure){ st.textContent='측정 엔진을 불러오지 못했어요. 예시 값이나 직접 입력을 써 주세요.'; return; }
+  var seq=visit, st=el('camStat'), btn=el('cameraButton');
+  if(!window.BVMeasure || btn.disabled) return;
+  btn.disabled=true;
   st.textContent='카메라와 얼굴 인식 모델을 준비하고 있어요…';
   BVMeasure.measure({device:"ipad"}, function(res){
-    if(!res || res.pd==null || res.face_width==null) return;
-    _cam=res; set('PD',res.pd); set('FW',res.face_width); upd();
-    st.textContent='카메라 측정 · 신뢰도 '+Math.round((res.confidence||0)*100)+'%'+(res.provisional?' (임시값, 다시 재는 걸 권해요)':'');
-  }, function(e){ st.textContent=String(e||'측정하지 못했어요. 정면·조명을 확인해 주세요.'); }, function(t){ st.textContent=t; });
+    btn.disabled=false;
+    if(seq!==visit || !res || res.pd==null || res.face_width==null) return;
+    st.textContent='홍채 기준 추정 · PD '+res.pd+' mm / 얼굴 폭 '+res.face_width+
+      ' mm · 촬영 품질 '+Math.round(res.confidence*100)+'/100 (정확도 아님). 고객 기록에 자동 반영되지 않습니다.';
+  }, function(e){ btn.disabled=false; if(seq===visit) st.textContent=String(e||'다시 측정해 주세요.'); },
+     function(t){ if(seq===visit) st.textContent=t; });
 }
 var _photo=null,_photoW=null,_photoH=null;
-function startCam(){var v=document.getElementById("cam");if(!navigator.mediaDevices){document.getElementById("cammsg").textContent="이 환경에서는 카메라를 쓸 수 없어요. https 서버에서 작동해요.";return;}navigator.mediaDevices.getUserMedia({video:{facingMode:"user"}}).then(function(s){v.srcObject=s;v.style.display="block";document.getElementById("cammsg").textContent="촬영 버튼을 눌러 주세요.";}).catch(function(e){document.getElementById("cammsg").textContent="카메라를 쓸 수 없어요("+e.name+"). https 연결과 권한을 확인해 주세요.";});}
+function startCam(){var seq=visit; var v=document.getElementById("cam");if(!navigator.mediaDevices){document.getElementById("cammsg").textContent="이 환경에서는 카메라를 쓸 수 없어요. https 서버에서 작동해요.";return;}navigator.mediaDevices.getUserMedia({video:{facingMode:"user"}}).then(function(s){if(seq!==visit){s.getTracks().forEach(t=>t.stop());return;} v.srcObject=s;v.style.display="block";document.getElementById("cammsg").textContent="촬영 버튼을 눌러 주세요.";}).catch(function(e){document.getElementById("cammsg").textContent="카메라를 쓸 수 없어요("+e.name+"). https 연결과 권한을 확인해 주세요.";});}
 function capture(){var v=document.getElementById("cam"),c=document.getElementById("cap");if(!v.videoWidth){document.getElementById("cammsg").textContent="먼저 카메라를 켜 주세요.";return;}var w=320,h=Math.round(v.videoHeight/v.videoWidth*320);c.width=w;c.height=h;c.getContext("2d").drawImage(v,0,0,w,h);_photo=c.toDataURL("image/jpeg",0.7);_photoW=w;_photoH=h;var img=document.getElementById("shot");img.src=_photo;img.style.display="block";if(v.srcObject){v.srcObject.getTracks().forEach(function(t){t.stop();});}v.style.display="none";document.getElementById("cammsg").textContent="촬영했어요. 사진은 이 기기 안에서만 쓰고 서버로 보내지 않아요.";}
 function result(){ return E.toCode({faceWidth:gv('FW'), earDepth:gv('ED'), vd:12}); }
 function tcText(t){ if(!t) return ''; var f=function(v,out){ return v==null?'?':(Math.abs(v)<0.5?'곧게':((v>0?out:(out==='바깥 '?'안 ':'바깥 '))+Math.abs(v)+'mm')); };
   return ' 템플 곡선('+t.frame+' 기준, 시스템 계산): 귀 굽힘 '+t.bend_at+'mm · 관자놀이 '+f(t.temple_out,'바깥 ')+' · 끝 '+f(t.tip_in,'안 ')+(t.missing&&t.missing.length?' · 비어 있음: '+t.missing.join(', '):'')+'.'; }
-function proceed(){
-  var c=curCust(), pd=gv('PD'), r=result(), msg=document.getElementById('savemsg');
-  BVRecord.save({customerId:c?c.id:null, name:c?c.name:(document.getElementById('cname').value||'측정 손님'), faceWidth:gv('FW'), earGap:gv('EG'), earDepth:gv('ED'), noseH:gv('NH'), faceWrap:gv('WR'), templeW:numv('TW'), headBack:numv('HB'), templeW:numv('TW'), headBack:numv('HB'),
-    pd:pd, pdR:Math.round(pd/2*10)/10, pdL:Math.round(pd/2*10)/10, oh:22, size:r.nine, photo:_photo, photoW:_photoW, photoH:_photoH});
-  if(!c){ msg.style.color='var(--good)'; msg.textContent='이 기기에만 기록했어요. 검안·테 판정·피팅이 이 값을 불러와요. 손님 기록에 남기려면 손님을 골라 주세요.'; return; }
-  if(!(CONSENT&&CONSENT.required)){
-    var cr=document.getElementById('cReq'), cm=document.getElementById('cMkt');
-    if(!cr||!cr.checked){ msg.style.color='var(--warn)'; msg.textContent='필수 동의가 없어 이 기기에만 기록했어요. 손님께 설명하고 동의 칸을 체크한 뒤 다시 저장해 주세요.'; return; }
-    fetch('/api/consent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({customer_id:c.id,required:true,marketing:!!(cm&&cm.checked),source:'측정'})})
-      .then(function(r){return r.json();}).then(function(j){ if(j.ok){ CONSENT=j.consent; proceed(); } else { msg.style.color='var(--warn)'; msg.textContent='동의 저장 실패: '+(j.error||''); } });
-    return;
+async function proceed(){
+  if(recording) return;
+  var seq=visit, c=curCust(), msg=el('savemsg');
+  msg.style.color='var(--warn)';
+  for(const key of fields) if(!el(key).reportValidity()) return;
+  if(!el('measured').checked){msg.textContent='직접 측정 여부와 손님을 확인해 주세요.';return;}
+  var pd=gv('PD'), r=result();
+  var record={customerId:c?c.id:null, name:c?c.name:el('cname').value||'측정 손님',
+    faceWidth:gv('FW'),earGap:gv('EG'),earDepth:gv('ED'),noseH:gv('NH'),faceWrap:gv('WR'),
+    templeW:numv('TW'),headBack:numv('HB'),pd:pd,size:r.nine,photo:_photo,photoW:_photoW,photoH:_photoH};
+  if(!c){
+    BVRecord.save(record); msg.textContent='이 탭에서만 사용합니다. 서버에는 저장하지 않았습니다.';return;
   }
-  var body={customer_id:c.id, device:'ipad', pd:pd, face_width:gv('FW'), nose_height:gv('NH'), wrap_angle:gv('WR'), ear_depth:gv('ED'), temple_w:numv('TW'), head_back:numv('HB'), ear_left:gv('EG')/2, ear_right:gv('EG')/2, vd:12,
-    method:_cam?(_cam.method||'iris_scale'):'manual', confidence:_cam?(_cam.confidence||0):0.9, provisional:_cam?!!_cam.provisional:false, pow:null};
-  msg.style.color='var(--muted)'; msg.textContent='저장하고 있어요…';
-  fetch('/api/measure/sessions/adhoc/result',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-    .then(function(r){return r.json().then(function(j){return {s:r.status,j:j};});}).then(function(o){
-      var j=o.j; if(!j.ok){ msg.style.color='var(--warn)'; msg.textContent='저장하지 못했어요: '+(j.error||o.s); return; }
-      if(j.provisional){ msg.style.color='var(--warn)'; msg.textContent='임시값으로 저장했어요(신뢰도 낮음). 손님 사이즈는 '+(j.prev_size||'그대로')+' 유지. 다시 재 주세요.'; }
-      else { msg.style.color='var(--good)'; msg.textContent='저장했어요. 9사이즈 '+(j.prev_size&&j.prev_size!==j.size?(j.prev_size+' → '):'')+(j.size||'-')+(j.temple_need?' (필요한 템플 '+j.temple_need+'mm)':'')+'. 검안·테 판정·피팅에 자동 적용돼요.'+tcText(j.temple_curve); loadCusts(); }
-      loadHist();
-    }).catch(function(){ msg.style.color='var(--warn)'; msg.textContent='서버에 연결하지 못했어요. 이 기기 기록에는 남았어요.'; });
+  var body={customer_id:c.id, device:'ipad', pd:pd, face_width:record.faceWidth, nose_height:record.noseH,
+    wrap_angle:record.faceWrap,ear_depth:record.earDepth,temple_w:record.templeW,head_back:record.headBack,
+    ear_left:record.earGap/2, ear_right:record.earGap/2, method:'manual',manual_checked:true, provisional:false};
+  recording=true; el('saveMeasure').disabled=true; el('cust').disabled=true;
+  fields.concat(['measured']).forEach(function(k){el(k).disabled=true;});
+  try{
+    if(!CONSENT || !CONSENT.required){
+      if(!el('cReq') || !el('cReq').checked){msg.textContent='저장 동의를 먼저 확인해 주세요.';return;}
+      var consent=await post('/api/consent',{customer_id:c.id,required:true,marketing:el('cMkt').checked,source:'측정'});
+      if(seq!==visit) return;
+      CONSENT=consent.consent;
+    }
+    msg.textContent='저장하고 있어요…';
+    var j=await post('/api/measure/sessions/adhoc/result',body);
+    if(seq!==visit) return;
+    if(j.provisional){msg.textContent='임시 기록입니다. 사이즈는 유지합니다.';}
+    else {
+      BVRecord.save(record);
+      msg.style.color='var(--good)';
+      msg.textContent='직접 잰 값 저장 완료 · '+(j.size||'-')+tcText(j.temple_curve);
+      c.pd=pd+'mm'; c.face=record.faceWidth+'mm'; c.size=j.size;
+      el('custInfo').textContent='사이즈 '+c.size+' · PD '+c.pd+' · 얼굴 '+c.face;
+      el('cust').selectedOptions[0].textContent=c.name+' · '+c.store+' · '+c.size;
+      el('measured').checked=false;
+    }
+    loadHist(); loadConsent(c);
+  }catch(e){ if(seq===visit) msg.textContent=e.message||'저장 여부를 확인해 주세요.'; }
+  finally{
+    recording=false; el('saveMeasure').disabled=false; el('cust').disabled=false;
+    fields.concat(['measured']).forEach(function(k){el(k).disabled=false;});
+  }
 }
-function autoScan(){function r(a,b){return Math.round((a+Math.random()*(b-a))*2)/2;}
- _cam=null; set('PD',r(58,68));set('FW',r(142,160));set('ED',r(98,114));set('NH',r(9,15));set('EG',r(152,168));set('WR',r(2,12));upd();
- document.getElementById('camStat').textContent='예시 값이에요. 실제 손님에게는 카메라나 자로 재 주세요.';}
-function set(id,v){document.getElementById(id).value=v;}
+async function post(url,data){
+  const reply=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const j=await reply.json();
+  if(!reply.ok||!j.ok) throw Error(j.error||'저장 실패');
+  return j;
+}
 function upd(){
+ el('measured').checked=false; el('savemsg').textContent='';
+ if(fields.some(function(k){return !el(k).validity.valid;})){
+   el('code').textContent='—'; el('sm').textContent='직접 잰 값을 입력하면 후보 사이즈가 표시됩니다.';
+   el('scan').innerHTML='';
+   fields.slice(0,6).forEach(k=>el('v'+k).textContent='');
+   return;
+ }
  ['PD','FW','ED','NH','EG','WR'].forEach(function(k){document.getElementById('v'+k).textContent=gv(k);});
  var fw=gv('FW'),eg=gv('EG'),r=result();
  document.getElementById('code').textContent=r.nine||'-';
- document.getElementById('sm').innerHTML='적합도 <b>'+r.fit+'%</b> · 프론트 '+r.front+' / 템플 '+r.temple+(r.templeNeed?' · 필요한 템플 '+r.templeNeed+'mm → '+r.templeLen+'mm':'')+'<br>PD '+gv('PD')+' · 코 '+gv('NH')+' · 안면각 '+gv('WR')+'°';
+ document.getElementById('sm').innerHTML='얼굴 도식은 좌우 대칭 예시입니다.<br>후보 · 프론트 '+r.front+' / 템플 '+r.temple+(r.templeNeed?' · 필요한 템플 '+r.templeNeed+'mm → '+r.templeLen+'mm':'')+'<br>PD '+gv('PD')+' · 코 '+gv('NH')+' · 안면각 '+gv('WR')+'°';
  var cx=100,cy=72,W=fw*0.62,H=W*1.28,pd=gv('PD')*0.62;
  document.getElementById('scan').innerHTML='<svg viewBox="0 0 200 150" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;max-width:300px;margin:0 auto;font-family:inherit">'+
   '<ellipse cx="'+cx+'" cy="'+cy+'" rx="'+(W/2)+'" ry="'+(H/2)+'" fill="#f3efe9" stroke="#cbc7bb" stroke-width="0.8"/>'+

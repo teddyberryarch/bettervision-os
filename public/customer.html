@@ -223,7 +223,7 @@
               <div class="divider"></div>
               <div class="label" style="margin-bottom:8px">측정값 조절</div>
               <div class="mfield"><div class="mlabrow"><span>안면 폭</span><b id="vW">142 mm</b></div>
-                <input type="range" id="inW" min="120" max="155" value="142" oninput="recompute()"></div>
+                <input type="range" id="inW" min="110" max="175" step="0.1" value="142" oninput="recompute()"></div>
               <div class="mfield"><div class="mlabrow"><span>템플 길이</span><b id="vL">143 mm</b></div>
                 <input type="range" id="inL" min="130" max="155" value="143" oninput="recompute()"></div>
               <div class="mfield"><div class="mlabrow"><span>코받침 높이</span><b id="vN">낮음</b></div>
@@ -598,8 +598,8 @@ function reasonOf(diffF, fr, templeLen){
 var REC_T=null;
 function renderRecs(faceW,templeLen,nose){ clearTimeout(REC_T); REC_T=setTimeout(function(){ renderRecsServer(faceW,templeLen,nose); },250); }
 function renderRecsServer(faceW,templeLen,nose){
-  var pdEl=document.getElementById('myPD'), pd=parseFloat(pdEl&&pdEl.textContent)||63;
-  fetch('/api/frames/match?face='+faceW+'&temple='+templeLen+'&pd='+pd+'&customer_id='+DEMO_CUSTOMER_ID)
+  // 익명 추천에 데모 손님의 도수와 PD를 섞지 않는다.
+  fetch('/api/frames/match?face='+faceW+'&temple='+templeLen)
     .then(function(r){return r.json();}).then(function(j){
       if(!j.ok) throw new Error(j.error);
       document.getElementById('recCount').textContent='· '+j.items.length+'개'+(j.hidden?' (안 맞는 '+j.hidden+'개는 뺐어요)':'');
@@ -633,23 +633,18 @@ var DEMO_CUSTOMER_ID=1; // 데모 손님(윤서진). 손님 로그인이 생기�
 /* 카메라 자동 측정(데모): 애니메이션 후 측정값 채우고 재계산 */
 function measureCamera(){
   var btn=document.getElementById('scanbtn'), w=document.getElementById('scanwrap'), st=document.getElementById('scanstat');
-  if(!window.bvFaceMeasure || !window.__bvFaceReady){ toast('카메라를 준비하고 있어요. 예시 값으로 보여드릴게요'); runDemo(); return; }
+  if(!window.bvFaceMeasure){ st.textContent='측정기를 불러오지 못했어요. 페이지를 새로 열어 주세요.'; return; }
   w.classList.remove('done'); w.classList.add('scanning'); btn.disabled=true; btn.textContent='측정 중…';
   window.bvFaceMeasure(function(res){
-    var fw=Math.max(120,Math.min(155,res.faceWidth));
+    var fw=res.faceWidth;
     document.getElementById('inW').value=fw;
     document.getElementById('inL').value=Math.max(130,Math.min(155,Math.round(fw*0.98+4)));
     document.getElementById('inN').value=0;
     var sz=recompute();
     w.classList.remove('scanning'); w.classList.add('done');
-    st.textContent='측정 완료 · PD '+res.pd+'mm · '+sz+' (관자=추정)';
+    // 본인 식별 전에는 측정 세션을 어떤 고객에게도 연결하지 않는다.
+    st.textContent='카메라 추정 PD '+res.pd+'mm · '+sz+' (임시 추천). 매장에서 다시 확인해 주세요.';
     btn.disabled=false; btn.textContent='다시 측정';
-    // [09.24] 결과를 본사 측정 기록에 저장 (수치만, 영상 없음). 집에서 잰 값은 임시값 → 매장에서 정밀 측정으로 확정
-    if(window.BVMeasure && window.__bvLastResult){
-      BVMeasure.submit(DEMO_CUSTOMER_ID, window.__bvLastResult, {}).then(function(){
-        st.textContent+=' · 임시값으로 저장됨, 매장에서 정밀 측정';
-      }).catch(function(){ st.textContent+=' · 저장 실패(다음에 다시)'; });
-    }
   }, function(err){
     w.classList.remove('scanning'); btn.disabled=false; btn.textContent='카메라로 측정';
     st.textContent=err; toast(err);

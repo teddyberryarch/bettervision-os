@@ -22,6 +22,10 @@
 .chk{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;font-size:15px}@media(max-width:700px){.chk{grid-template-columns:1fr}}
 .chk div{border:1px solid var(--line);border-radius:10px;padding:10px}
 @media print{ .topbar,.subnav,.sn-gate,.lead,.noprint,.foot{display:none!important} body,html{background:#fff!important} #woCard{box-shadow:none!important;border:1px solid #999!important} .wrap{max-width:none;padding:0} }
+#centForm[hidden]{display:none}
+#centForm .fld{flex:1;min-width:135px}
+#centForm input{display:block;width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--line);border-radius:8px;font-size:18px}
+#centNote{color:var(--warn)}
 </style>
 </head>
 <body>
@@ -40,8 +44,8 @@
 <div class="wrap"><section class="view active">
   <div class="lead"><div>
     <div class="eyebrow">가맹점 · 3 테 판정 · 가공</div>
-    <h2>측정값에 맞는 테 선택, 가공 지시서 작성</h2>
-    <div class="sub">손님 얼굴 폭·PD·처방을 매장 재고 테 치수와 비교해 가능, 조정 필요, 불가로 분류. 고른 테로 편심·블랭크·두께 계산. 안 되는 조합은 지시서 생성 안 함.</div>
+    <h2>테 후보 선택과 가공 지시서 작성</h2>
+    <div class="sub">테와 얼굴 치수로 후보를 고릅니다. 선택한 테를 착용한 상태에서 양쪽 단안 PD와 높이를 각각 확인한 뒤 지시서를 만드세요.</div>
   </div></div>
 
   <div class="card pad sec noprint">
@@ -59,6 +63,20 @@
     <div class="label" style="margin-top:8px">판정 기준은 시작값. 1호점 안경사와 자문 안경사가 확정, 착용 결과로 수정. 테 치수는 입고 시 실측값으로 교체.</div>
   </div>
 
+  <form class="card pad sec noprint" id="centForm" hidden>
+    <h3 id="centTitle"></h3>
+    <p>안경사가 확인한 가공 기준점을 입력하세요. 높이는 박싱 하단 기준입니다. 누진 렌즈는 제조사 피팅 기준을 별도로 확인하세요.</p>
+    <div class="row">
+      <label class="fld">우안 단안 PD (mm)<input type="number" step="0.1" id="pdR" required min="0.1"></label>
+      <label class="fld">좌안 단안 PD (mm)<input type="number" step="0.1" id="pdL" required min="0.1"></label>
+    </div>
+    <div class="row">
+      <label class="fld">우안 높이 (mm)<input type="number" step="0.1" id="hR" required min="0.1"></label>
+      <label class="fld">좌안 높이 (mm)<input type="number" step="0.1" id="hL" required min="0.1"></label>
+    </div>
+    <p id="centNote" role="status"></p>
+    <button class="btn" id="issue" type="submit">좌우 실측값으로 지시서 만들기</button>
+  </form>
   <div class="card pad sec" id="woCard" style="display:none"></div>
 
   <div class="card pad sec noprint">
@@ -67,39 +85,79 @@
   </div>
 </section></div>
 <div class="foot"><span>BETTERVISION OS · 테 판정 · 가공 지시서</span><span>판정 규칙은 본사 기준 관리에서 배포</span></div>
+<script src="/assets/bv-record.js"></script>
 <script>
-var J=null;
+var J=null, selected=null, rev=0;
+function invalidate(){
+  rev++; J=null; selected=null;
+  $('centForm').reset(); $('centForm').hidden=true;
+  $('woCard').style.display='none'; $('woCard').innerHTML='';
+  $('wJudge').innerHTML=''; $('wInfo').innerHTML='';
+}
 function $(id){return document.getElementById(id);}
 function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function sgn(v){v=+v||0; return (v>0?'+':'')+v.toFixed(2);}
 function loadCust(){
+  invalidate(); var token=rev; $('wCust').innerHTML='';
   fetch('/api/customers?store='+encodeURIComponent($('wStore').value)).then(function(r){return r.json();}).then(function(j){
+    if(token!==rev) return;
     $('wCust').innerHTML=(j.customers||[]).map(function(c){return '<option value="'+c.id+'">'+esc(c.name)+' ('+esc(c.size||'-')+')</option>';}).join('');
+    var last=window.BVRecord && BVRecord.load();
+    if(last && (j.customers||[]).some(c=>String(c.id)===String(last.customerId))) $('wCust').value=last.customerId;
     judge(); listLoad();
   });
 }
 function judge(){
+  invalidate(); var token=rev;
   var cid=$('wCust').value; $('woCard').style.display='none'; if(!cid){ $('wJudge').innerHTML='<div class="muted">손님 없음</div>'; return; }
   fetch('/api/frames/judge?customer_id='+cid+'&store='+encodeURIComponent($('wStore').value)).then(function(r){return r.json();}).then(function(j){
+    if(token!==rev) return;
     if(!j.ok){ $('wJudge').innerHTML='<div class="muted">'+esc(j.error)+'</div>'; $('wInfo').innerHTML=''; return; }
     J=j; var c=j.customer, rx=j.rx;
-    $('wInfo').innerHTML='<div><span>사이즈</span>'+esc(c.size)+'</div><div><span>얼굴</span>'+esc(c.face)+'</div><div><span>PD</span>'+esc(c.pd)+'</div><div><span>처방</span>R '+sgn(rx.R.S)+(rx.R.C?' '+sgn(rx.R.C):'')+' / L '+sgn(rx.L.S)+(rx.L.C?' '+sgn(rx.L.C):'')+(j.rxDate?' ('+j.rxDate.slice(0,7)+')':'')+'</div>';
+    $('wInfo').innerHTML='<div><span>기존 사이즈</span>'+esc(c.size)+'</div><div><span>기록된 얼굴 폭</span>'+esc(c.face)+'</div><div><span>기존 PD (참고)</span>'+esc(c.pd)+'</div><div><span>처방</span>R '+sgn(rx.R.S)+(rx.R.C?' '+sgn(rx.R.C):'')+' / L '+sgn(rx.L.S)+(rx.L.C?' '+sgn(rx.L.C):'')+(j.rxDate?' ('+j.rxDate.slice(0,7)+')':'')+'</div>';
     $('wRule').textContent='· 판정 규칙 '+j.rule.version;
     var cols=['가능','조정 필요','불가'], pill={'가능':'good','조정 필요':'warn','불가':'bad'};
     $('wJudge').innerHTML=cols.map(function(lv){
       var its=j.items.filter(function(x){return x.level===lv;});
-      return '<div class="jcol"><h4>'+lv+' <span class="pill '+pill[lv]+'">'+its.length+'</span></h4>'+its.map(function(x){
+      return '<div class="jcol"><h4>'+(lv==='가능'?'후보':lv)+' <span class="pill '+pill[lv]+'">'+its.length+'</span></h4>'+its.map(function(x){
         return '<div class="fr"><div class="t"><b>'+esc(x.name)+(x.pb?' <span class="pill">PB</span>':'')+'</b><span>적합도 '+x.score+'</span></div>'+
-          (x.why.length?'<div class="w">'+x.why.map(esc).join('<br>')+'</div>':'<div class="w">바로 맞음</div>')+
-          (x.lv<2?'<button class="btn small'+(x.lv?' ghost':'')+'" onclick="makeWO(\''+x.sku+'\')">가공 지시서 만들기</button>':'')+'</div>';
+          (x.why.length?'<div class="w">'+x.why.map(esc).join('<br>')+'</div>':'<div class="w">치수상 후보</div>')+
+          (x.lv<2?'<button class="btn small'+(x.lv?' ghost':'')+'" onclick="makeWO(\''+x.sku+'\')">이 테로 실측값 입력</button>':'')+'</div>';
       }).join('')+'</div>';
     }).join('');
   });
 }
 function makeWO(sku){
-  fetch('/api/workorders',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({customer_id:+$('wCust').value,store:$('wStore').value,sku:sku,lens:$('wLens').value})})
-    .then(function(r){return r.json();}).then(function(j){ if(!j.ok){ toast(j.error||'생성 실패'); return; } showWO(j.workorder); listLoad(); });
+  if(!J || String(J.customer.id)!==$('wCust').value) return;
+  var item=J.items.find(function(x){return x.sku===sku;});
+  if(!item || item.lv===2) return;
+  selected=sku; rev++; $('issue').disabled=false;
+  $('woCard').style.display='none';
+  $('centForm').reset(); $('centForm').hidden=false;
+  $('centTitle').textContent=J.customer.name+' · '+item.name+' · '+$('wLens').value;
+  $('centNote').textContent='테 세로 '+item.spec.B+' mm. 좌우를 각각 재세요.';
+  $('pdR').focus();
 }
+$('wLens').addEventListener('change',judge);
+$('centForm').addEventListener('submit', async function(event){
+  event.preventDefault();
+  if(!J || !selected || $('issue').disabled || String(J.customer.id)!==$('wCust').value) return;
+  var token=rev, cent={};
+  ['pdR','pdL','hR','hL'].forEach(function(k){cent[k]=$(k).valueAsNumber;});
+  var order={customer_id:J.customer.id,store:$('wStore').value,sku:selected,lens:$('wLens').value,centration:cent};
+  $('issue').disabled=true;
+  try{
+    var response=await fetch('/api/workorders',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(order)});
+    var j=await response.json();
+    if(token!==rev) return;
+    if(!j.ok){ $('centNote').textContent=j.error||'발행 실패'; return; }
+    selected=null; $('centForm').hidden=true;
+    if(window.BVRecord) BVRecord.save({customerId:J.customer.id,name:J.customer.name});
+    showWO(j.workorder); listLoad();
+  } catch(e){
+    if(token===rev) $('centNote').textContent='결과를 받지 못했어요. 다시 요청하기 전에 지시서 목록을 확인하세요.';
+  } finally{ if(token===rev) $('issue').disabled=false; }
+});
 function showWO(w){
   var c=w.calc, R=c.R, L=c.L, sp=c.spec, d=new Date(w.created_at);
   var row=function(k,a,b){return '<tr><td>'+k+'</td><td>'+a+'</td><td>'+b+'</td></tr>';};
@@ -111,9 +169,9 @@ function showWO(w){
     row('처방 S / C / A', sgn(R.S)+' / '+sgn(R.C)+' / '+R.A, sgn(L.S)+' / '+sgn(L.C)+' / '+L.A)+
     row('단안 PD', R.pd+'mm', L.pd+'mm')+
     row('편심 (안쪽으로)', R.dec+'mm', L.dec+'mm')+
-    row('광학중심 높이', R.ocH+'mm (피팅에서 확정)', L.ocH+'mm (피팅에서 확정)')+
-    row('유효경', R.ed+'mm', L.ed+'mm')+
-    row('최소 블랭크', '<b>'+R.mbs+'mm</b>', '<b>'+L.mbs+'mm</b>')+
+    row('가공 기준점 높이 (실측)', R.ocH+'mm', L.ocH+'mm')+
+    row('예상 유효경', R.ed+'mm', L.ed+'mm')+
+    row('예상 블랭크 (수평 편심 기준)', '<b>'+R.mbs+'mm</b>', '<b>'+L.mbs+'mm</b>')+
     row('권하는 굴절률', R.idx, L.idx)+
     row('예상 가장자리 두께', R.edge+'mm', L.edge+'mm')+'</tbody></table>'+
     '<table class="wt" style="margin-top:12px"><thead><tr><th>테</th><th>렌즈 가로 · 세로</th><th>브리지</th><th>템플</th><th>코받침 · 소재</th></tr></thead><tbody><tr><td>'+esc(w.frame)+'</td><td>'+sp.a+' · '+sp.B+'mm</td><td>'+sp.dbl+'mm</td><td>'+sp.temple+'mm</td><td>'+sp.pad+' · '+sp.mat+'</td></tr></tbody></table>'+
@@ -129,12 +187,12 @@ function ocSvg(sp,R,L){
   var tx=function(x,y,t,s,c,an,w){return '<text x="'+x.toFixed(2)+'" y="'+y.toFixed(2)+'" font-size="'+s+'" fill="'+(c||'#111')+'"'+(an?' text-anchor="'+an+'"':'')+(w?' font-weight="'+w+'"':'')+'>'+t+'</text>';};
   var lens=function(x){return '<rect x="'+x.toFixed(2)+'" y="'+top+'" width="'+a+'" height="'+B+'" rx="6" fill="none" stroke="#111" stroke-width="0.45"/>';};
   var oc=function(x,y,lab){return '<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="1" fill="none" stroke="#111" stroke-width="0.3"/>'+ln(x-3.5,y,x+3.5,y,0.25)+ln(x,y-3.5,x,y+3.5,0.25)+tx(x,y-5,lab,2.6,'#111','middle','600');};
-  var y=bot-(+R.ocH||B/2), g='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+H+'" width="'+W+'mm" height="'+H+'mm" font-family="Pretendard Variable,Pretendard,sans-serif" style="display:block">';
+  var g='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+H+'" width="'+W+'mm" height="'+H+'mm" font-family="Pretendard Variable,Pretendard,sans-serif" style="display:block">';
   g+=lens(cx-dbl/2-a)+lens(cx+dbl/2)+ln(cx,top-5,cx,bot+5,0.2,'#c9c9c9','1.2 1.2')+
-     oc(cx-R.pd,y,'R '+R.pd)+oc(cx+L.pd,y,'L '+L.pd);
+     oc(cx-R.pd,bot-R.ocH,'R '+R.pd)+oc(cx+L.pd,bot-L.ocH,'L '+L.pd);
   for(var m=-50;m<=50;m++){ var am=Math.abs(m), h=am%10===0?2.2:(am%5===0?1.4:0.8); g+=ln(cx+m,bot+8,cx+m,bot+8+h,am%10===0?0.22:0.1); if(am%10===0) g+=tx(cx+m,bot+13,String(am),1.9,'#8a8a8a','middle'); }
-  g+=ln(cx-50,bot+8,cx+50,bot+8,0.2)+tx(0,bot+19,'브리지 가운데를 세로 점선에 맞춤. 렌즈에 찍은 점이 원(지름 2mm) 안이면 통과. 아래 자 100mm 확인',2.3,'#555')+'</svg>';
-  return '<div style="margin-top:14px"><div class="eyebrow" style="margin-bottom:6px">광학중심 확인 · 실제 크기 (인쇄 100%)</div>'+g+'</div>';
+  g+=ln(cx-50,bot+8,cx+50,bot+8,0.2)+tx(0,bot+19,'아래 눈금 100mm 확인. 실제 테 형상과 렌즈 제조사 기준으로 별도 검수하세요.',2.3,'#555')+'</svg>';
+  return '<div style="margin-top:14px"><div class="eyebrow" style="margin-bottom:6px">가공 기준점 참고도 · 정면 기준 (인쇄 100%)</div>'+g+'</div>';
 }
 function listLoad(){
   fetch('/api/workorders?store='+encodeURIComponent($('wStore').value)).then(function(r){return r.json();}).then(function(j){

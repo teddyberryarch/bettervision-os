@@ -335,7 +335,6 @@ function buildResult(){
     '<div class="eyebrow" style="margin:16px 0 4px">넘겨줄 값 (조제·피팅·9사이즈)</div>'+
     '<div class="dump">'+JSON.stringify(bundle,null,2)+'</div>'+
     '<div class="hint">이 값들은 조제(굴절률, 정점보정), 피팅(A4 시트), 9사이즈 매칭으로 그대로 전달. 모든 값은 원본값(1층)과 본사 코드(2층)로 본사 귀속.</div>';
-  try{BVRecord.save({rx:{R:S.subj.R,L:S.subj.L,add:(S.presby?S.add:''),vd:S.subj.vd}, sphMax:Math.max(Math.abs(parseFloat(S.subj.R.S)||0),Math.abs(parseFloat(S.subj.L.S)||0)), pd:(S.hasGlasses==='yes'?S.lm.R.PD:'')});}catch(e){}
   document.getElementById('resbox').innerHTML='<div class="eyebrow" style="margin:0 0 4px">지난 처방과 비교 · 저장</div><div id="rxCmp"></div><div style="height:14px"></div>'+html;
   rxCompare();
 }
@@ -380,8 +379,13 @@ function rxSave(btn){
   var id=document.getElementById('exCust').value, out=document.getElementById('exCmpOut');
   if(!id){ out.insertAdjacentHTML('afterbegin','<div class="flagline" style="color:var(--warn)">손님을 먼저 골라 주세요</div>'); return; }
   var add=S.presby?parseFloat(S.add)||0:0;
+  var chosen=EX_CUSTS.find(c=>String(c.id)===String(id));
+  var rxSnapshot=JSON.parse(JSON.stringify({R:S.subj.R,L:S.subj.L,add:add,vd:S.subj.vd}));
   fetch('/api/exams',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({customer_id:id,R:S.subj.R,L:S.subj.L,ADD:add})}).then(function(r){return r.json();}).then(function(j){
     if(!j.ok){ out.insertAdjacentHTML('afterbegin','<div class="flagline" style="color:var(--bad)">'+(j.error||'저장하지 못함')+'</div>'); return; }
+    if(document.getElementById('exCust').value!==id) return;
+    if(chosen && window.BVRecord) BVRecord.save({customerId:chosen.id,name:chosen.name,rx:rxSnapshot,
+      sphMax:Math.max(Math.abs(parseFloat(rxSnapshot.R.S)||0),Math.abs(parseFloat(rxSnapshot.L.S)||0))});
     btn.textContent='저장함 · '+j.date; btn.disabled=true;
   }).catch(function(){ out.insertAdjacentHTML('afterbegin','<div class="flagline" style="color:var(--bad)">연결이 안 됨</div>'); });
 }
