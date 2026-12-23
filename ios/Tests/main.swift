@@ -40,3 +40,13 @@ precondition(FaceProfile.sample(vertices,[0,-1,2],x:0,y:0) == nil)
 precondition(FaceProfile.pack([section]) == nil)
 precondition(FaceProfile.pack(Array(repeating:section,count:5)) == "BF1-1400-1400-300-300-29")
 print("FaceProfile OK")
+let bf = "BF1-1400-1400-300-300-29"
+let pd = "BV1-640-400-000-62"
+precondition(DepthPacket(shape:true,profile:bf,readings:[])?.codes == [bf])
+precondition(DepthPacket(shape:false,profile:"",readings:[pd,pd]) == nil)
+precondition(DepthPacket(shape:false,profile:bf,readings:[pd,pd,pd]) == nil)
+precondition(DepthPacket(shape:false,profile:"",readings:[pd,pd,pd])?.kind == "pd")
+let encoded = try JSONEncoder().encode(DepthPacket(shape:true,profile:bf,readings:[])!)
+let object = try JSONSerialization.jsonObject(with:encoded) as! [String:Any]
+precondition(Set(object.keys) == Set(["kind","codes"]))
+print("DepthPacket OK")

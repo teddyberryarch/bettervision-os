@@ -125,3 +125,20 @@ struct FaceProfile {
         return String(format:"BF1-%04d-%04d-%03d-%03d-%02d",a,b,c,d,check)
     }
 }
+
+// Only the completed result of one mode can cross the handoff boundary.
+struct DepthPacket: Encodable, Equatable {
+    let kind:String
+    let codes:[String]
+    init?(shape:Bool,profile:String,readings:[String]){
+        if shape {
+            guard profile.hasPrefix("BF1-"), readings.isEmpty else {return nil}
+            kind="shape"
+            codes=[profile]
+        } else {
+            guard profile.isEmpty, readings.count==3, readings.allSatisfy({$0.hasPrefix("BV1-")}) else {return nil}
+            kind="pd"
+            codes=readings
+        }
+    }
+}

@@ -33,9 +33,34 @@ function getCookie(req,name){ var c=req.headers.cookie||''; var m=c.match(new Re
 // [09.24] 가맹점 계정이면 body.store 를 본인 지점으로 고정 (다른 지점 쓰기 차단)
 function body(req){ return new Promise(function(resolve){ let d=''; req.on('data',function(c){d+=c; if(d.length>1e6) req.destroy();}); req.on('end',function(){ var o; try{o=d?JSON.parse(d):{};}catch(e){o={};} if(req.bvUser&&req.bvUser.role==='store'&&o&&typeof o==='object') o.store=req.bvUser.store; resolve(o); }); }); }
 
+const depth=require('./depth-relay').relay({access:async(token,customer)=>{
+  const u=await db.userByToken(token);
+  if(!u||!['store','hq'].includes(u.role))return false;
+  if(customer==null)return true;
+  const c=await db.getCustomer(customer);
+  return !!(c&&c.store&&(u.role==='hq'||u.store===c.store)&&(await db.getConsent(customer))?.required);
+}});
+setInterval(depth.sweep,5000).unref();
+async function depthRoute(req,res,url){
+  res.setHeader('Cache-Control','no-store');
+  if(!AUTH_ON||process.env.BV_DEPTH_RELAY!=='1'||!isSecure(req))
+    return send(res,403,{ok:false,error:'로그인과 HTTPS가 설정된 매장 서버에서 연결 기능을 켜 주세요.'});
+  if(req.method!=='POST'||url.search||!/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')||
+    !Number.isInteger(Number(req.headers['content-length']))||Number(req.headers['content-length'])>1024)
+    return send(res,400,{ok:false,error:'요청 형식을 확인하세요.'});
+  const action=url.pathname.slice('/api/depth/'.length);
+  const phone=action==='pair'||action==='push';
+  const owner=phone?null:getCookie(req,'bv_token');
+  if(!phone&&(!owner||!await db.userByToken(owner)))return send(res,401,{ok:false,error:'매장 로그인이 필요합니다.'});
+  const payload=await body(req);
+  const [status,result]=await depth.handle(action,payload,owner);
+  return send(res,status,result);
+}
+
 async function api(req, res, url){
   try{
     // ===== 인증 게이트 (AUTH_ON일 때만) =====
+    if(url.pathname.startsWith('/api/depth/'))return await depthRoute(req,res,url);
     // 로그인/세션
     if(req.method==='POST' && url.pathname==='/api/login'){
       const b=await body(req); const r=await db.login(b.username, b.pass);
@@ -44,6 +69,7 @@ async function api(req, res, url){
         {'Set-Cookie':tokenCookie(req,r.token,86400)});
     }
     if(req.method==='POST' && url.pathname==='/api/logout'){
+      depth.drop(getCookie(req,'bv_token'));
       await db.logout(getCookie(req,'bv_token'));
       return send(res,200,{ok:true},{'Set-Cookie':tokenCookie(req,'',0)});
     }

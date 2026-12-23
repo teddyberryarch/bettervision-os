@@ -5,6 +5,138 @@ import Vision
 import ImageIO
 import UIKit
 
+import WebKit
+
+// Offline reuse of the OS screens. No HTTP, customer identity or shared cookies.
+struct LocalResult: Identifiable {
+    let id = UUID()
+    let packet: DepthPacket
+}
+
+struct LocalOS: UIViewRepresentable {
+    let packet: DepthPacket
+    final class Gate: NSObject, WKNavigationDelegate {
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            decisionHandler(action.request.url?.isFileURL == true && action.navigationType == .other ? .allow : .cancel)
+        }
+    }
+    func makeCoordinator() -> Gate { Gate() }
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let page = packet.kind == "shape" ? "try-on" : "td-lab"
+        let json = String(data:(try? JSONEncoder().encode(packet)) ?? Data(),encoding:.utf8) ?? "null"
+        config.userContentController.addUserScript(WKUserScript(source:"window.BVNativeResult = \(json);",injectionTime:.atDocumentStart,forMainFrameOnly:true))
+        if let scriptURL = Bundle.main.url(forResource:"depth-link",withExtension:"js"),
+           let source = try? String(contentsOf:scriptURL,encoding:.utf8) {
+            config.userContentController.addUserScript(WKUserScript(source:source,injectionTime:.atDocumentEnd,forMainFrameOnly:true))
+        }
+        let web = WKWebView(frame:.zero,configuration:config)
+        web.navigationDelegate = context.coordinator
+        if let file = Bundle.main.url(forResource:page,withExtension:"html") {
+            web.loadFileURL(file,allowingReadAccessTo:file.deletingLastPathComponent())
+        } else {
+            web.loadHTMLString("<p>OS 화면을 찾을 수 없습니다. 앱을 다시 빌드하세요.</p>",baseURL:nil)
+        }
+        return web
+    }
+    func updateUIView(_ webView: WKWebView,context:Context) {}
+}
+
+private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+@MainActor final class Transfer: ObservableObject {
+    @Published var match = ""
+    @Published var status = ""
+    @Published var busy = false
+    private var ticket = ""
+    private var kind = ""
+    private var task: Task<Void,Never>?
+    private var generation = UUID()
+    private let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.urlCache = nil
+        config.timeoutIntervalForRequest = 10
+        return URLSession(configuration:config,delegate:NoRedirect(),delegateQueue:nil)
+    }()
+    var paired: Bool { !ticket.isEmpty }
+    func clear() {
+        generation = UUID()
+        task?.cancel()
+        task = nil
+        match = ""
+        kind = ""
+        ticket = ""
+        busy = false
+        status = ""
+    }
+    private func post(_ path:String, body:[String:Any]) async throws -> [String:Any] {
+        let host = "https://bettervision-os-production.up.railway.app"
+        guard let url = URL(string:host+"/api/depth/"+path) else { throw URLError(.badURL) }
+        var req = URLRequest(url:url)
+        req.httpMethod = "POST"
+        req.setValue("application/json",forHTTPHeaderField:"Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject:body)
+        let (data,response) = try await session.data(for:req)
+        let code = (response as? HTTPURLResponse)?.statusCode
+        if code == 409 { throw URLError(.userAuthenticationRequired) }
+        if code == 410 { throw URLError(.resourceUnavailable) }
+        guard code == 200, let result = try JSONSerialization.jsonObject(with:data) as? [String:Any],
+              result["ok"] as? Bool == true else { throw URLError(.badServerResponse) }
+        return result
+    }
+    func pair(pin:String,shape:Bool) {
+        clear()
+        let id = generation
+        kind = shape ? "shape" : "pd"
+        busy = true
+        status = "매장 연결 중"
+        task = Task {
+            defer { if generation==id { busy=false } }
+            do {
+                let r = try await post("pair",body:["pin":pin,"kind":kind])
+                guard generation==id else { return }
+                guard let key=r["ticket"] as? String,key.count==43,let value=r["match"] as? String,value.count==4 else { throw URLError(.badServerResponse) }
+                ticket=key
+                match=value
+                status="PC에서 같은 번호를 승인한 뒤 측정하세요."
+            } catch {
+                if generation==id {status="매장 연결 실패 · 번호, 모드, 서버 배포 상태를 확인하세요."}
+            }
+        }
+    }
+    func send(_ packet:DepthPacket) {
+        guard paired, kind==packet.kind, !busy else { return }
+        let id = generation
+        busy=true
+        status="측정 코드 전송 중"
+        task = Task {
+            defer { if generation==id { busy=false } }
+            do {
+                _ = try await post("push",body:["ticket":ticket,"codes":packet.codes])
+                guard generation==id else { return }
+                ticket=""
+                match=""
+                status="서버 접수 완료 · PC 수신을 확인하세요."
+            } catch {
+                guard generation==id else { return }
+                if (error as? URLError)?.code == .userAuthenticationRequired {
+                    status="PC에서 번호를 승인하고 다시 전송하세요."
+                } else {
+                    status="수신 여부를 PC에서 확인하세요. 만료 시 다시 연결하세요."
+                }
+            }
+        }
+    }
+}
+
 final class Reader: NSObject, ObservableObject, ARSessionDelegate {
     @Published var message = "안경을 벗고 세로로 들어 주세요."
     @Published var active = false
@@ -161,7 +293,7 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
         message = reason
         if let code = FaceProfile.pack(shapes) {
             shapeCode = code
-            stop("OS의 착용 비교 화면에 코드를 입력하세요.")
+            stop("얼굴 단면을 읽었습니다.")
         }
     }
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
@@ -188,7 +320,7 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
         message = reason
         if let code = code {
             codes.append(code)
-            stop(codes.count == 3 ? "완료 · PC 대조 화면에 코드를 입력하세요." : "폰을 내렸다가 같은 위치에서 다시 측정하세요.")
+            stop(codes.count == 3 ? "동공 간격 세 번을 측정했습니다." : "폰을 내렸다가 같은 위치에서 다시 측정하세요.")
         }
     }
 }
@@ -196,23 +328,56 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
 @main struct BVDepthApp: App {
     @StateObject private var reader = Reader()
     @Environment(\.scenePhase) private var phase
+    @StateObject private var transfer = Transfer()
+    @State private var pin = ""
+    @State private var local: LocalResult?
+    @State private var pairing = false
+    private var packet: DepthPacket? {
+        DepthPacket(shape:reader.shapeMode,profile:reader.shapeCode,readings:reader.codes)
+    }
+    private func resetVisit() {
+        transfer.clear()
+        reader.reset()
+        pin = ""
+        pairing = false
+        local = nil
+    }
+    @ViewBuilder private var connection: some View {
+        if !reader.active {
+            if transfer.paired {
+                Text("확인번호 " + transfer.match).font(.headline)
+                if let result=packet, !transfer.busy {
+                    Button("다시 전송") { transfer.send(result) }
+                }
+                Button("연결 해제") { transfer.clear() }
+            } else if !transfer.busy && packet==nil && reader.codes.isEmpty {
+                Button("매장 PC 연결 (선택)") { pin=""; pairing=true }
+            }
+            if !transfer.status.isEmpty { Text(transfer.status).font(.footnote) }
+            if let result=packet {
+                Button("이 기기에서 OS 결과 보기") { local=LocalResult(packet:result) }
+            }
+        }
+    }
     var body: some Scene {
         WindowGroup {
             ZStack {
                 Color(red:0.98, green:0.97, blue:0.95).ignoresSafeArea()
-                VStack(spacing:12) {
-                    Text("BETTERVISION   /   DEPTH  02").font(.caption).tracking(2)
+                ScrollView {
+                VStack(spacing:8) {
+                    Text("BETTERVISION   /   DEPTH  03").font(.caption).tracking(2)
                     Picker("측정",selection:$reader.shapeMode) {
                         Text("3D 얼굴 단면").tag(true)
                         Text("동공 간격").tag(false)
-                    }.pickerStyle(.segmented).disabled(reader.active)
-                    .onChange(of:reader.shapeMode) { _ in reader.reset() }
+                    }.pickerStyle(.segmented).disabled(reader.active || transfer.busy)
+                    .onChange(of:reader.shapeMode) { _ in resetVisit() }
                     Text("실험 전용 · 원거리 PD 및 주문용 사용 금지").font(.footnote)
                     Text("폰을 눈높이 약 40 cm에 두고 중앙 점을 봐 주세요.").font(.footnote)
                     Text(reader.message).multilineTextAlignment(.center).font(.callout)
                     ProgressView(value:Double(reader.count),total:Double(reader.required))
                     Text("깊이 표본 \(reader.depthFrames)   ·   최대 연속 유효 \(reader.peak) / \(reader.required)").font(.caption)
-                    Spacer()
+                    connection
+                    if reader.active { Color.clear.frame(height:150) }
                     if !reader.active {
                         if !reader.shapeCode.isEmpty {
                             Text(reader.shapeCode).font(.system(.callout,design:.monospaced)).minimumScaleFactor(0.7).lineLimit(1)
@@ -230,28 +395,54 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
                     } else {
                         if reader.shapeMode {
                             if reader.shapeCode.isEmpty {
-                                Button("3D 단면 한 번에 읽기") { reader.start() }.buttonStyle(.borderedProminent)
+                                Button("3D 단면 한 번에 읽기") { reader.start() }.buttonStyle(.borderedProminent).disabled(transfer.busy)
                             } else {
                                 HStack(spacing:20) {
                                     ShareLink(item:reader.shapeCode) { Text("단면 코드 공유") }
-                                    Button("지우기") { reader.reset() }
+                                    Button("지우기") { resetVisit() }
                                 }
                             }
                         } else if reader.codes.count < 3 {
-                            Button("\(reader.codes.count+1)회차 측정") { reader.start() }.buttonStyle(.borderedProminent)
+                            Button("\(reader.codes.count+1)회차 측정") { reader.start() }.buttonStyle(.borderedProminent).disabled(transfer.busy)
                         }
                         if !reader.codes.isEmpty {
                             HStack(spacing:26) {
                                 ShareLink(item:reader.codes.joined(separator:"\n")) { Text("숫자 코드 공유") }
-                                Button("모두 지우기") { reader.reset() }
+                                Button("모두 지우기") { resetVisit() }
                             }
                         }
                     }
                     Text("모드 변경 시 결과 삭제 · 영상은 기기에서만 처리").font(.caption)
-                }.padding(22)
+                }.padding(18)
+                }.scrollDisabled(reader.active)
                 if reader.active { Circle().frame(width:13,height:13).allowsHitTesting(false) }
             }.foregroundColor(.black).tint(Color(red:0.46,green:0.34,blue:0.18))
-            .onChange(of:phase) { p in if p != .active && reader.active { reader.stop("다시 시작해 주세요.") } }
+            .onChange(of:packet) { result in
+                guard let result=result else { return }
+                if transfer.paired { transfer.send(result) }
+                else { local=LocalResult(packet:result) }
+            }
+            .sheet(item:$local) { result in
+                VStack {
+                    Button("측정으로 돌아가기") { local=nil }.padding(.top)
+                    LocalOS(packet:result.packet)
+                }
+            }
+            .sheet(isPresented:$pairing) {
+                VStack(spacing:16) {
+                    Text("매장 PC와 한 번 연결").font(.title2)
+                    Text("같은 측정 모드에서 PC의 12자리 번호를 입력하세요. 연결하면 측정 직후 숫자 코드만 베러비전 서버로 자동 전송합니다.")
+                    TextField("연결번호",text:$pin).keyboardType(.numberPad).textFieldStyle(.roundedBorder)
+                    Button("연결하고 자동 전송 허용") {
+                        let number=pin
+                        pin=""
+                        pairing=false
+                        transfer.pair(pin:number,shape:reader.shapeMode)
+                    }.disabled(pin.count != 12 || !pin.allSatisfy { $0.isNumber })
+                    Button("취소") { pin=""; pairing=false }
+                }.padding()
+            }
+            .onChange(of:phase) { p in if p != .active && reader.active { reader.stop("다시 시작해 주세요.") }; if p == .background { transfer.clear(); pin="" } }
         }
     }
 }

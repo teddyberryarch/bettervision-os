@@ -1,12 +1,15 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; connect-src 'self'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <title>BETTERVISION · TrueDepth 반복 측정</title>
 <style>
 *{box-sizing:border-box}body{background:#f7f6f3;color:#1c1c1a;font:15px/1.65 Pretendard,"Malgun Gothic",sans-serif;margin:0;word-break:keep-all}main{max-width:950px;margin:auto;padding:28px 22px}header,footer,.buttons{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}header{border-bottom:1px solid #cac6bc;padding-bottom:14px;letter-spacing:2px;font-weight:600;font-size:13px}small,footer,p{color:#635e55}small,footer{font-size:13px;letter-spacing:0}h1{font-weight:500;font-size:clamp(26px,5vw,39px);margin:30px 0 0;letter-spacing:-.055em}p{margin:6px 0 20px}article{display:grid;grid-template-columns:1fr 1.18fr;gap:16px}section{background:white;border:1px solid #e4e0d8;border-radius:12px;padding:22px;min-width:0}h2{font-size:18px;font-weight:500;margin:0 0 16px}b{font-size:13px;color:#815d31;font-weight:600;letter-spacing:1px;margin-right:7px}input,textarea,button{font:inherit;border:1px solid #cbc7bf;border-radius:7px;background:#fff;color:inherit;padding:10px 12px}textarea,input{display:block;width:100%;margin:6px 0 12px}textarea{font:16px/1.8 monospace;resize:vertical}button{cursor:pointer;font-size:14px}button:disabled{opacity:.42;cursor:default}button:hover{background:#f6f2ea}button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid #976d38}button.primary{background:#20201d;color:white}label{font-size:14px}table{width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums;font-size:14px}td,th{border-bottom:1px solid #e9e5dc;padding:10px 0}th{font-size:12px;font-weight:400;color:#655e53}th:first-child,td:first-child{text-align:left}output{display:block;font-size:31px;letter-spacing:-1px;margin:12px 0 0;font-variant-numeric:tabular-nums}aside{padding:12px 15px;background:#f6f3ed;color:#664b2e;border-radius:6px;margin-top:18px;font-size:14px}footer{margin-top:20px}#status{margin-bottom:8px;font-size:14px}#warning{font-weight:600;color:#924315}summary{cursor:pointer}details{margin-top:18px;font-size:14px}details p{margin-top:10px}
 @media(max-width:750px){article{display:block}section{margin-top:12px;padding:16px}main{padding:18px 14px}}@media print{button,details{display:none}body{background:white}article{display:block}section{margin-bottom:15px}textarea{height:110px}}
+
+#depthBox{margin:14px 0;border-top:1px solid #dad4cc;padding:12px 0;color:#654f30;font-size:14px}#depthBox button{padding:8px 12px;margin:3px 8px 3px 0}#depthBox [hidden]{display:none}#depthMessage{font-variant-numeric:tabular-nums;margin-top:5px}#depthApprove{background:#242420;color:white}
 </style></head><body><main>
-<header>BETTERVISION <small>측정 실험실 &nbsp; / &nbsp; TrueDepth 0.2</small><a href="try-on.html" style="color:#785a30;letter-spacing:0">3D 단면과 착용 비교</a></header>
+<header>BETTERVISION <small>측정 실험실 &nbsp; / &nbsp; TrueDepth 0.3</small><a href="try-on.html" style="color:#785a30;letter-spacing:0">3D 단면과 착용 비교</a></header>
+<div id="depthBox"><button id="depthStart">아이폰 연결</button><button id="depthApprove" hidden>같은 번호입니다</button><button id="depthCancel" hidden>연결 취소</button><div id="depthMessage" role="status">매장 PC 연결은 선택 사항입니다. 사진 없이 측정 코드만 한 번 받습니다.</div></div>
 <h1>같은 거리에서 세 번 재기</h1>
 <p>아이폰에서 중앙 점을 보며 매번 자세를 다시 잡아 측정하세요. 여기서는 세 번의 추정값이 얼마나 달라지는지 확인합니다.</p>
 <article><section>
@@ -28,7 +31,7 @@
 <aside>회차 내 범위는 한 번 촬영한 12개 표본의 최댓값과 최솟값 차이입니다. 세 번의 결과가 비슷해도 실제값과 일치하는지는 따로 확인해야 합니다.</aside>
 </section></article>
 <details><summary>원거리 PD와 바로 비교하면 안 되는 이유</summary><p>가까운 화면을 볼 때의 눈 위치는 먼 곳을 볼 때와 다를 수 있습니다. 앱은 촬영 순간의 간격을 추정합니다. 원거리 수치와의 차이를 보정값으로 쓰지 마세요. 정확도를 평가하려면 주시 거리를 맞춰 독립적인 기준값과 비교해야 합니다. 거리 차이 15 mm는 실험용 기준입니다.</p></details>
-<footer><span>기기 안에서 계산 · 서버 전송 및 자동 저장 없음</span><span>검안 · 가공 · 주문용 사용 금지</span></footer>
+<footer><span>직접 입력은 기기 안에서 계산 · 연결 시 코드만 전송</span><span>검안 · 가공 · 주문용 사용 금지</span></footer>
 </main><script>
 'use strict';
 function decode(s) {
@@ -84,4 +87,4 @@ $('example').onclick=()=>{
 codes.oninput=ref.oninput=render;
 window.addEventListener('pagehide',reset);
 reset();
-</script></body></html>
+</script><script src="depth-link.js"></script></body></html>

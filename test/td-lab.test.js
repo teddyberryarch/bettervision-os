@@ -8,7 +8,7 @@ function load(){
  const ui=Object.fromEntries([...file.matchAll(/id="([^"]+)"/g)].map(m=>[m[1],el()]));
  const handlers={};
  const sandbox={document:{getElementById:id=>ui[id],createElement:el},window:{addEventListener(k,f){handlers[k]=f}}};
- vm.runInNewContext(file.match(/<script>([\s\S]+)<\/script>/)[1],sandbox);
+ vm.runInNewContext(file.match(/<script>([\s\S]+?)<\/script>/)[1],sandbox);
  return {...sandbox,ui,handlers};
 }
 const code=(g,d,s)=>'BV1-'+g+'-'+d+'-'+String(s).padStart(3,'0')+'-'+String((31*g+17*d+7*s)%97).padStart(2,'0');

@@ -6,11 +6,14 @@
 *{box-sizing:border-box}body{margin:0;background:#f7f6f3;color:#1c1c1a;font:15px/1.55 Pretendard,"Malgun Gothic",sans-serif;word-break:keep-all}main{max-width:1024px;margin:auto;padding:25px 22px 45px}header,.line,footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}header{font-size:13px;letter-spacing:2px;border-bottom:1px solid #c9c5be;padding-bottom:15px}h1,h2{font-weight:500;letter-spacing:-.055em;margin:0}h1{font-size:clamp(27px,4vw,39px);margin-top:26px}h2{font-size:19px;margin-bottom:10px}p{margin:5px 0 16px;color:#615e58}small,footer,.note{font-size:13px;color:#625f59;letter-spacing:0}section{background:white;border:1px solid #e3e0d9;border-radius:12px;padding:22px;min-width:0}article{display:grid;grid-template-columns:1fr 1.17fr;gap:16px;margin:16px 0}button,input,select{font:inherit;color:inherit;background:#fff;border:1px solid #ccc8bf;border-radius:7px;padding:10px 12px;max-width:100%}button,select{cursor:pointer}button:hover{border-color:#87693c}button:focus-visible,input:focus,select:focus{outline:2px solid #ac884b}button[aria-pressed=true],#save{background:#22221e;border-color:#22221e;color:white}button:disabled{cursor:default;opacity:.52}#grid{display:grid;grid-template-columns:26px repeat(3,1fr);gap:7px;text-align:center;align-items:center;font-size:14px}#grid button{min-height:49px}#grid span{color:#755c36}#grid button.recorded{box-shadow:inset 0 -4px #b08d52}#code{font-family:monospace;width:100%;min-width:0;flex:1 1 240px}#profile,#advice{font-size:14px;background:#f8f5ef;color:#674d25;padding:12px 14px;border-radius:6px;white-space:pre-line}#profile{margin-top:12px}#advice{margin:14px 0}label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0;font-size:14px}select{min-width:60%}#save{width:100%}#state{color:#785a30;font-size:14px}table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}th,td{border-bottom:1px solid #e5e2dc;padding:11px 5px}th{font-weight:400;font-size:13px;color:#656057}td button,.line button,header button{font-size:13px;padding:7px 10px}footer{margin-top:18px}#history{overflow-x:auto}#history table{min-width:490px}#demoFlag{color:#894527;font-size:14px}#chosen{color:#745627}#notice{min-height:22px;font-size:14px;margin:10px 0 0}#end{margin-top:14px}#comparison{margin-top:14px;white-space:pre-line}a{color:#785a30}
 @media(max-width:710px){article{grid-template-columns:1fr}main{padding:15px}section{padding:16px}#grid button{padding:7px 3px}select{max-width:68%}#end button{flex:1}}
 [hidden]{display:none!important}#review{margin-top:16px}#review .line{margin-top:14px}#review button,#attach{padding:10px 14px}#attach{color:#fff;background:#22221e}#beforeAfter{white-space:pre-line}#customerBar{margin:12px 0;font-size:14px;color:#765d37}#lastVisit{font-size:14px;padding:8px 0}#commitNote{font-size:14px;color:#654b24}.soft{background:#f6f3ec;padding:14px;border-radius:8px}#answers{display:grid;grid-template-columns:1fr 1fr;column-gap:25px}#answers select{min-width:58%}@media(max-width:680px){#answers{grid-template-columns:1fr}}
+
+#depthBox{margin:14px 0;border-top:1px solid #dad4cc;padding:12px 0;color:#654f30;font-size:14px}#depthBox button{padding:8px 12px;margin:3px 8px 3px 0}#depthBox [hidden]{display:none}#depthMessage{font-variant-numeric:tabular-nums;margin-top:5px}#depthApprove{background:#242420;color:white}
 </style></head>
 <body><main>
 <header>BETTERVISION <small>피팅 상담 &nbsp; / &nbsp; 3D 단면과 착용 비교</small><button id="clear">새 상담</button></header>
+<div id="depthBox"><button id="depthStart">아이폰 연결</button><button id="depthApprove" hidden>같은 번호입니다</button><button id="depthCancel" hidden>연결 취소</button><div id="depthMessage" role="status">매장 PC 연결은 선택 사항입니다. 사진 없이 측정 코드만 한 번 받습니다.</div></div>
 <div class="line"><h1>어느 조합이 더 편한가요?</h1><button id="demo">가상 예시 보기</button></div>
-<p>프런트와 템플을 따로 골라 착용감을 비교합니다. 아이폰 없이도 시작할 수 있습니다. TrueDepth 촬영은 별도 앱에서만 가능합니다.</p>
+<p>프런트와 템플을 따로 골라 착용감을 비교합니다. TrueDepth는 BVDepth 앱에서 촬영합니다. 직접 조합을 선택해도 됩니다.</p>
 <div id="customerBar" class="line"><span id="identity">비교 전용 · 손님 기록에 자동 저장되지 않습니다.</span><a id="desk" href="counter.html">접객 데스크</a><a id="pdlink" href="td-lab.html" target="_blank" rel="noopener">BV1 동공 간격 비교</a></div>
 <div id="demoFlag" role="status"></div>
 <section>
@@ -44,7 +47,7 @@
 <div class="line"><button id="attach" hidden>상담 기록 저장</button><span id="commitNote" role="status"></span></div>
 <div class="line" id="nextLinks" hidden><a id="timeline">손님 이력</a><a id="goFit">피팅으로 이동</a></div>
 </section>
-<footer><span>개발용 · 얼굴 단면은 기기에서만 계산합니다.</span><span>저장 파일에는 얼굴 단면 코드가 들어가지 않습니다.</span></footer>
+<footer><span>개발용 · 단면은 기기에서 계산하며 연결 시 코드만 전송합니다.</span><span>저장 파일에는 얼굴 단면 코드가 들어가지 않습니다.</span></footer>
 </main>
 <script>
 'use strict';
@@ -209,4 +212,4 @@ $('download').onclick=()=>{
 setupReview();
 window.addEventListener('pagehide',reset);
 reset();
-</script><script src="assets/try-visit.js"></script></body></html>
+</script><script src="assets/try-visit.js"></script><script src="depth-link.js"></script></body></html>
