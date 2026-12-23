@@ -459,6 +459,63 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
     }
 }
 
+// No query parameters, URL fragments or shared pasteboard in this path.
+// The only receiver is the production review form in a fresh WebKit session.
+private struct ExamSheet: Identifiable {
+    let id = UUID()
+    let reading: FitSnapshot
+}
+
+private struct ExamView: UIViewRepresentable {
+    let reading: FitSnapshot
+    @Binding var status: String
+    static let endpoint = URL(string: "https://bettervision-os-production.up.railway.app/refraction.html")!
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    @MainActor final class Coordinator: NSObject, WKNavigationDelegate {
+        let owner: ExamView
+        var delivered = false
+        init(_ owner: ExamView) { self.owner = owner }
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            guard action.targetFrame?.isMainFrame == true,
+                  let u = action.request.url, u.scheme == "https", u.host == ExamView.endpoint.host,
+                  u.port == nil, u.user == nil, u.password == nil,
+                  ["/login.html","/refraction.html"].contains(u.path) else {
+                decisionHandler(.cancel); return
+            }
+            decisionHandler(.allow)
+        }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            guard let u = webView.url else { return }
+            if u.path == "/login.html" { owner.status = "매장 계정으로 로그인하세요."; return }
+            guard u == ExamView.endpoint, !delivered else { return }
+            webView.callAsyncJavaScript("return window.receiveBVFit ? window.receiveBVFit(packet) : false",
+                                        arguments: ["packet":owner.reading.json],
+                                        in: nil, contentWorld: .page) { [weak self] result in
+                guard let self = self else { return }
+                if case .success(let ok) = result, ok as? Bool == true {
+                    self.delivered = true
+                    self.owner.status = "측정값을 불러왔습니다. 저장 전 손님을 확인하세요."
+                } else {
+                    self.owner.status = "연동 화면을 열지 못했습니다. 닫고 수치 복사를 이용하세요."
+                }
+            }
+        }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            owner.status = "연결을 확인하고 다시 여세요."
+        }
+    }
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame:.zero,configuration:config)
+        web.navigationDelegate = context.coordinator
+        web.load(URLRequest(url:Self.endpoint,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:25))
+        return web
+    }
+    func updateUIView(_ webView: WKWebView,context:Context) {}
+}
+
 @main struct BVDepthApp: App {
     @StateObject private var reader = Reader()
     @Environment(\.scenePhase) private var phase
@@ -466,6 +523,8 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
     @State private var pin = ""
     @State private var local: LocalResult?
     @State private var pairing = false
+    @State private var exam: ExamSheet?
+    @State private var examStatus = ""
     @State private var copied = false
     @State private var mode = 0
     private var packet: DepthPacket? {
@@ -539,6 +598,11 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
                     } else if reader.combined {
                         if let fit = reader.snapshot {
                             FitSummary(fit:fit)
+                            Button("측정값으로 OS 검안 기록 열기") {
+                                examStatus = "베러비전 OS에 연결 중입니다."
+                                exam = ExamSheet(reading:fit)
+                            }.buttonStyle(.borderedProminent)
+                            Text("수치만 검안 화면에 표시합니다. 서버에 저장하려면 직원 확인이 필요합니다.").font(.caption)
                             Button(copied ? "복사됨 · 모바일 데모에 붙여넣기" : "모바일 데모용 수치 복사") {
                                 UIPasteboard.general.setItems([["public.utf8-plain-text":fit.json]],
                                     options:[.localOnly:true,.expirationDate:Date().addingTimeInterval(120)])
@@ -583,6 +647,16 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
                 VStack {
                     Button("측정으로 돌아가기") { local=nil }.padding(.top)
                     LocalOS(packet:result.packet)
+                }
+            }
+            .sheet(item:$exam) { entry in
+                VStack(spacing:8) {
+                    HStack {
+                        Text(examStatus).font(.footnote)
+                        Spacer()
+                        Button("닫기") { exam=nil }
+                    }.padding(.horizontal).padding(.top)
+                    ExamView(reading:entry.reading,status:$examStatus)
                 }
             }
             .sheet(isPresented:$pairing) {
