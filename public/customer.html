@@ -317,7 +317,7 @@
             <!-- [09.24] 판 다음까지 확인: 7일째 착용 확인 -->
             <div class="appcard" id="careCheckCard" style="display:none">
               <h4>착용 7일째 확인</h4>
-              <div class="label" id="ccLead" style="margin:6px 0 10px">새 안경을 쓴 지 7일째예요. 세 가지만 답해 주세요.</div>
+              <div class="label" id="ccLead" style="margin:6px 0 10px">새 안경을 쓴 지 7일째예요. 착용감에 답해 주세요.</div>
               <div id="ccBody">
                 <div id="ccQs"></div>
                 <input id="ccNote" class="finput" placeholder="더 적을 게 있으면 한 줄로 (선택)" style="width:100%;margin-top:10px;font-size:15px;padding:10px">
@@ -689,7 +689,7 @@ function ccPick(el){
 }
 function ccSend(){
   if(!CC_ITEM) return;
-  if(Object.keys(CC_ANS).length<CC_QS.length){ toast('세 가지 모두 답해 주세요'); return; }
+  if(Object.keys(CC_ANS).length<CC_QS.length){ toast('모든 항목에 답해 주세요'); return; }
   var issues=CC_QS.filter(function(q,i){return CC_ANS[i]==='n';}).map(function(q){return q.k;});
   var note=(document.getElementById('ccNote')||{}).value||'';
   if(!issues.length && note.trim()) issues=['기타'];

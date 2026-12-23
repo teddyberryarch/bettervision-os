@@ -5,7 +5,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/app.css">
 <link rel="stylesheet" href="/assets/bv-toss.css">
-<style>.sec .ctitle{font-size:18px;font-weight:600;color:var(--ink);margin:2px 0 4px}.sec .sdesc{font-size:14px;color:var(--muted);margin-bottom:10px}
+<style>[hidden]{display:none!important}.sec .ctitle{font-size:18px;font-weight:600;color:var(--ink);margin:2px 0 4px}.sec .sdesc{font-size:14px;color:var(--muted);margin-bottom:10px}
 .fld{margin:8px 0}.fld label{display:flex;justify-content:space-between;font-size:14px;color:var(--ink);font-weight:600;margin-bottom:4px}.fld label b{color:var(--ink)}.fld input[type=range]{width:100%}
 .scan{border:1px solid var(--line);border-radius:12px;background:#fff;margin:8px 0}.scan svg{display:block;width:100%;height:auto}
 .bigout{display:flex;gap:14px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:10px 0}.bigout .code{font-size:30px;font-weight:700;color:var(--ink);min-width:74px}.bigout .sm{font-size:13px;color:var(--muted)}
@@ -23,7 +23,7 @@
   </div></div></div>
 <div class="wrap"><section class="view active">
 <div class="lead"><div><div class="eyebrow">① · 안면 측정</div><h2>측정값 6개로 9사이즈를 정해요</h2>
-<div class="sub">카메라 추정값은 화면에서만 확인합니다. 고객 기록과 사이즈는 직접 잰 값을 확인한 뒤 저장하세요.</div></div><span class="pill good">● 측정 엔진 v0.3</span></div>
+<div class="sub">카메라 추정값은 화면에서만 확인합니다. 고객 기록과 사이즈는 직접 잰 값을 확인한 뒤 저장하세요.</div></div><span class="pill good">● 영상 비교 v0.4</span></div>
 <div class="card pad sec">
 <div class="ctitle">0 · 손님</div>
 <div class="fld" style="margin-bottom:6px"><label>손님 선택</label><select id="cust" onchange="pickCust()" style="width:100%;font-size:17px;border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:#fff"><option value="">불러오는 중…</option></select></div>
@@ -32,7 +32,7 @@
 </div>
 <div class="card pad sec">
 <div class="ctitle">1 · 카메라 비교 실험 (선택)</div>
-<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"><button id="cameraButton" class="btn small" onclick="camMeasure()">카메라로 재기</button></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px"><button id="cameraButton" class="btn small" onclick="camMeasure()">카메라로 재기</button><button class="btn small ghost" id="camStop" hidden onclick="BVMeasure.cancel()">촬영 취소</button><a class="btn small ghost" href="pd-lab.html" target="_blank" rel="noopener">반복 측정 · 동공계 대조 ↗</a></div>
 <video id="camVid" autoplay playsinline muted style="width:100%;max-width:320px;border-radius:10px;margin:6px 0;display:none;background:#000"></video>
 <div id="camStat" style="font-size:15px;color:var(--muted);margin-bottom:6px">홍채 지름을 11.7mm로 가정한 영상 추정값입니다. 촬영 품질 점수는 정확도를 뜻하지 않습니다.</div>
 </div>
@@ -49,7 +49,7 @@
 <div style="font-size:15px;color:var(--muted)">템플 길이는 각막~귀 앞뒤 거리로 정해요. 귀 간격은 템플 벌림에, 관자놀이 폭·귀 뒤 머리 폭은 템플을 휠 양에 써요.</div>
 </div>
 <div class="card pad sec"><div class="ctitle">3 · 사진 (가상 피팅용, 선택)</div>
-<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small ghost" onclick="startCam()">카메라 켜기</button><button class="btn small ghost" onclick="capture()">촬영</button></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small ghost" onclick="startCam()">카메라 켜기</button><button class="btn small ghost" onclick="stopPhoto()">카메라 끄기</button><button class="btn small ghost" onclick="capture()">촬영</button></div>
 <video id="cam" autoplay playsinline muted style="width:100%;max-width:320px;border-radius:10px;margin:8px 0;display:none;background:#000"></video>
 <canvas id="cap" style="display:none"></canvas>
 <img id="shot" style="width:100%;max-width:320px;border-radius:10px;margin:8px 0;display:none" alt="">
@@ -99,6 +99,7 @@ function loadConsent(c){
 }
 function pickCust(){
   visit++;
+  if(window.BVMeasure && BVMeasure.cancel) BVMeasure.cancel();
   fields.concat(['cname']).forEach(function(k){ el(k).value=''; });
   _photo=_photoW=_photoH=null;
   el('shot').removeAttribute('src'); el('shot').style.display='none';
@@ -129,19 +130,23 @@ function loadHist(){
 function camMeasure(){
   var seq=visit, st=el('camStat'), btn=el('cameraButton');
   if(!window.BVMeasure || btn.disabled) return;
-  btn.disabled=true;
+  if(el('cam').srcObject){st.textContent='사진 촬영을 마치고 다시 시도하세요.'; return;}
+  btn.disabled=true; el("camStop").hidden=false;
   st.textContent='카메라와 얼굴 인식 모델을 준비하고 있어요…';
-  BVMeasure.measure({device:"ipad"}, function(res){
-    btn.disabled=false;
+  BVMeasure.measure({device:"web"}, function(res){
+    btn.disabled=false; el("camStop").hidden=true;
     if(seq!==visit || !res || res.pd==null || res.face_width==null) return;
     st.textContent='홍채 기준 추정 · PD '+res.pd+' mm / 얼굴 폭 '+res.face_width+
       ' mm · 촬영 품질 '+Math.round(res.confidence*100)+'/100 (정확도 아님). 고객 기록에 자동 반영되지 않습니다.';
-  }, function(e){ btn.disabled=false; if(seq===visit) st.textContent=String(e||'다시 측정해 주세요.'); },
+  }, function(e){ btn.disabled=false; el("camStop").hidden=true; if(seq===visit) st.textContent=String(e||'다시 측정해 주세요.'); },
      function(t){ if(seq===visit) st.textContent=t; });
 }
 var _photo=null,_photoW=null,_photoH=null;
-function startCam(){var seq=visit; var v=document.getElementById("cam");if(!navigator.mediaDevices){document.getElementById("cammsg").textContent="이 환경에서는 카메라를 쓸 수 없어요. https 서버에서 작동해요.";return;}navigator.mediaDevices.getUserMedia({video:{facingMode:"user"}}).then(function(s){if(seq!==visit){s.getTracks().forEach(t=>t.stop());return;} v.srcObject=s;v.style.display="block";document.getElementById("cammsg").textContent="촬영 버튼을 눌러 주세요.";}).catch(function(e){document.getElementById("cammsg").textContent="카메라를 쓸 수 없어요("+e.name+"). https 연결과 권한을 확인해 주세요.";});}
-function capture(){var v=document.getElementById("cam"),c=document.getElementById("cap");if(!v.videoWidth){document.getElementById("cammsg").textContent="먼저 카메라를 켜 주세요.";return;}var w=320,h=Math.round(v.videoHeight/v.videoWidth*320);c.width=w;c.height=h;c.getContext("2d").drawImage(v,0,0,w,h);_photo=c.toDataURL("image/jpeg",0.7);_photoW=w;_photoH=h;var img=document.getElementById("shot");img.src=_photo;img.style.display="block";if(v.srcObject){v.srcObject.getTracks().forEach(function(t){t.stop();});}v.style.display="none";document.getElementById("cammsg").textContent="촬영했어요. 사진은 이 기기 안에서만 쓰고 서버로 보내지 않아요.";}
+var photoSeq=0;
+function stopPhoto(){photoSeq++;var v=el('cam');if(v.srcObject)v.srcObject.getTracks().forEach(t=>t.stop());v.srcObject=null;v.style.display='none';el('cammsg').textContent='';}
+if(window.addEventListener)window.addEventListener('pagehide',stopPhoto);
+function startCam(){var request=++photoSeq;if(el('cameraButton').disabled || el('cam').srcObject)return;var seq=visit; var v=document.getElementById("cam");if(!navigator.mediaDevices){document.getElementById("cammsg").textContent="이 환경에서는 카메라를 쓸 수 없어요. https 서버에서 작동해요.";return;}navigator.mediaDevices.getUserMedia({video:{facingMode:"user"}}).then(function(s){if(seq!==visit||el("cameraButton").disabled||v.srcObject){s.getTracks().forEach(t=>t.stop());return;} v.srcObject=s;v.style.display="block";document.getElementById("cammsg").textContent="촬영 버튼을 눌러 주세요.";}).catch(function(e){document.getElementById("cammsg").textContent="카메라를 쓸 수 없어요("+e.name+"). https 연결과 권한을 확인해 주세요.";});}
+function capture(){var v=document.getElementById("cam"),c=document.getElementById("cap");if(!v.srcObject||!v.videoWidth){document.getElementById("cammsg").textContent="먼저 카메라를 켜 주세요.";return;}var w=320,h=Math.round(v.videoHeight/v.videoWidth*320);c.width=w;c.height=h;c.getContext("2d").drawImage(v,0,0,w,h);_photo=c.toDataURL("image/jpeg",0.7);_photoW=w;_photoH=h;var img=document.getElementById("shot");img.src=_photo;img.style.display="block";if(v.srcObject){v.srcObject.getTracks().forEach(function(t){t.stop();});}v.srcObject=null;v.style.display="none";document.getElementById("cammsg").textContent="촬영했어요. 사진은 이 기기 안에서만 쓰고 서버로 보내지 않아요.";}
 function result(){ return E.toCode({faceWidth:gv('FW'), earDepth:gv('ED'), vd:12}); }
 function tcText(t){ if(!t) return ''; var f=function(v,out){ return v==null?'?':(Math.abs(v)<0.5?'곧게':((v>0?out:(out==='바깥 '?'안 ':'바깥 '))+Math.abs(v)+'mm')); };
   return ' 템플 곡선('+t.frame+' 기준, 시스템 계산): 귀 굽힘 '+t.bend_at+'mm · 관자놀이 '+f(t.temple_out,'바깥 ')+' · 끝 '+f(t.tip_in,'안 ')+(t.missing&&t.missing.length?' · 비어 있음: '+t.missing.join(', '):'')+'.'; }

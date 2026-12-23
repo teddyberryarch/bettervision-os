@@ -114,6 +114,7 @@ function seedStock(sku, store){
 }
 
 async function init(){
+  if(!pool && process.env.DATABASE_URL)throw Error('데이터베이스 연결 설정을 확인하세요.');
   if(!pool){ ready=false; seedMem(); return; }
   await pool.query(`CREATE TABLE IF NOT EXISTS bookings(
     id SERIAL PRIMARY KEY, store TEXT, date TEXT, time TEXT, name TEXT, phone TEXT, created_at TIMESTAMPTZ DEFAULT now())`);
@@ -244,12 +245,7 @@ async function init(){
   if(ac.rows[0].c===0 && DEMO_SEED){ const d=_demoCare();
     for(const x of d.care){ await pool.query('INSERT INTO aftercare(customer_id,store,sale_date,due_date,status,comfort,issues,note,source,done_at,fit,judge) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',[x.customer_id,x.store,x.sale_date,x.due_date,x.status,x.comfort,x.issues,x.note,x.source,x.done_at,x.fit,x.judge]); }
     for(const a of d.as){ await pool.query('INSERT INTO as_cases(customer_id,store,symptom,cause,action,status,closed_at) VALUES($1,$2,$3,$4,$5,$6,$7)',[a.customer_id,a.store,a.symptom,a.cause,a.action,a.status,a.closed_at]); } }
-  // [09.24] 예전 7일 확인 항목(코·귀·어지러움·흐림)을 새 질문 3개로 옮긴다. 기준 보정 데모 기록이 없으면 채운다
-  const oldc=await pool.query("SELECT COUNT(*)::int AS c FROM aftercare WHERE issues ~ '(코|귀|어지러움|흐림)'");
-  if(oldc.rows[0].c>0){
-    await pool.query("UPDATE aftercare SET issues=REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(issues,'어지러움','가까운 곳','g'),'흐림','먼 곳','g'),'코','흘러내림','g'),'귀','흘러내림','g')");
-    await pool.query("UPDATE aftercare SET judge='다시 맞춤' WHERE comfort='불편' AND judge IS NULL");
-    await pool.query("UPDATE as_cases SET symptom=REPLACE(REPLACE(symptom,'코 (7일 확인)','흘러내림 (7일째 확인)'),'어지러움 (7일 확인)','가까운 곳 (7일째 확인)')"); }
+  // 원래 불편 사유와 직원 판별을 재기동 시 덮어쓰지 않는다.
   await pool.query("UPDATE aftercare SET source='손님 앱' WHERE source='고객 앱'");
   await pool.query("UPDATE as_cases SET action=REPLACE(action,'다리 끝','템플 끝') WHERE action LIKE '%다리 끝%'");
   await pool.query("UPDATE as_cases SET symptom=REPLACE(symptom,'다리 흘러내림','안경 흘러내림') WHERE symptom LIKE '%다리 흘러내림%'");
@@ -281,6 +277,11 @@ async function init(){
   // [09.29] P0: 개인정보 동의 기록(CM-PRV-01) · 피팅 결과(ST-FIT-02) · 리콜 연락 기록(ST-CRM-03)
   await pool.query(`CREATE TABLE IF NOT EXISTS consents(id SERIAL PRIMARY KEY, customer_id INT, required BOOLEAN, marketing BOOLEAN, version TEXT, source TEXT, created_by TEXT, created_at TIMESTAMPTZ DEFAULT now())`);
   await pool.query(`CREATE TABLE IF NOT EXISTS fit_results(id SERIAL PRIMARY KEY, customer_id INT, workorder_id INT, store TEXT, frame TEXT, target TEXT, actual TEXT, off BOOLEAN, reason TEXT, created_by TEXT, created_at TIMESTAMPTZ DEFAULT now())`);
+  await pool.query('ALTER TABLE fit_results ADD COLUMN IF NOT EXISTS delivered_on TEXT');
+  await pool.query('ALTER TABLE aftercare ADD COLUMN IF NOT EXISTS fit_result_id INT REFERENCES fit_results(id)');
+  await pool.query('ALTER TABLE aftercare ADD COLUMN IF NOT EXISTS check_day INT CHECK(check_day IN (7,30))');
+  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS fit_one_delivery ON fit_results(workorder_id) WHERE delivered_on IS NOT NULL');
+  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS care_one_followup ON aftercare(fit_result_id,check_day) WHERE fit_result_id IS NOT NULL');
   await pool.query(`CREATE TABLE IF NOT EXISTS recall_log(id SERIAL PRIMARY KEY, customer_id INT, store TEXT, reason TEXT, how TEXT, result TEXT, created_by TEXT, created_at TIMESTAMPTZ DEFAULT now())`);
   ready=true;
 }
@@ -875,8 +876,8 @@ async function logout(token){
 /* ===================== [09.24] 판 다음 확인 · A/S · 측정 ===================== */
 const AS_CAUSES=['검안','가공','피팅','추천'];
 // [09.24] 7일째 질문 3개 (사업계획서 v2.1 §5.2): 잘 보이는지 / 흘러내리는지 / 가까운 게 보이는지
-const CARE_ISSUES=['먼 곳','흘러내림','가까운 곳','기타'];
-const CARE_QUESTIONS=[{k:'먼 곳',q:'멀리 있는 게 잘 보여요?'},{k:'흘러내림',q:'안경이 흘러내리지 않아요?'},{k:'가까운 곳',q:'가까운 게 잘 보여요?'}];
+const CARE_ISSUES=['먼 곳','흘러내림','가까운 곳','코 눌림','귀 뒤 압박','기타'];
+const CARE_QUESTIONS=[{k:'먼 곳',q:'멀리 있는 게 잘 보여요?'},{k:'흘러내림',q:'안경이 흘러내리지 않아요?'},{k:'가까운 곳',q:'가까운 게 잘 보여요?'},{k:'코 눌림',q:'코가 눌리지 않고 편한가요?'},{k:'귀 뒤 압박',q:'귀 뒤가 편한가요?'}];
 const CARE_JUDGE=['적응 중','다시 맞춤'];
 function _iso(d){ var p=function(n){return (n<10?'0':'')+n;}; return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); }
 function _addDays(iso,n){ var d=new Date(iso+'T00:00:00'); d.setDate(d.getDate()+n); return _iso(d); }
@@ -918,10 +919,13 @@ async function _afterSale(store, customerId, date, lines, fit){
 async function _custNames(){ var m={}; if(ready){ const r=await pool.query('SELECT id,name,phone FROM customers'); r.rows.forEach(function(c){m[c.id]=c;}); } else mem.customers.forEach(function(c){m[c.id]=c;}); return m; }
 async function listAftercare(store, status){
   var rows;
-  if(ready){ const r=await pool.query('SELECT id,customer_id,store,sale_date,due_date,status,comfort,issues,note,source,done_at,judge,fit FROM aftercare WHERE ($1::text IS NULL OR store=$1) AND ($2::text IS NULL OR status=$2) ORDER BY due_date DESC, id DESC',[store||null,status||null]); rows=r.rows; }
+  if(ready){ const r=await pool.query('SELECT id,customer_id,store,sale_date,due_date,status,comfort,issues,note,source,done_at,judge,fit,fit_result_id,check_day FROM aftercare WHERE ($1::text IS NULL OR store=$1) AND ($2::text IS NULL OR status=$2) ORDER BY due_date DESC, id DESC',[store||null,status||null]); rows=r.rows; }
   else rows=mem.aftercare.filter(function(x){return (!store||x.store===store)&&(!status||x.status===status);}).slice().sort(function(a,b){return a.due_date<b.due_date?1:-1;});
-  var names=await _custNames();
-  return rows.map(function(x){ var c=names[x.customer_id]||{}; return Object.assign({},x,{name:c.name||'-',phone:c.phone||''}); });
+  const fits=new Map((await _all('fit_results')).map(f=>[f.id,f]));
+  const consents=await consentMap();
+  const customers=new Map((await _all('customers')).map(c=>[c.id,c]));
+  rows=rows.filter(x=>!x.fit_result_id || (consents[x.customer_id]?.required&&customers.get(x.customer_id)?.store===x.store));
+  return rows.map(function(x){ var c=customers.get(x.customer_id)||{}; return Object.assign({},x,{order_id:fits.get(x.fit_result_id)?.workorder_id||null,name:c.name||'-',phone:c.phone||''}); });
 }
 async function getAftercare(id){
   if(!/^\d+$/.test(String(id))) return null;
@@ -932,13 +936,23 @@ function _cleanIssues(v){ var a=Array.isArray(v)?v:String(v||'').split(','); ret
 async function recordAftercare(id, b){
   // 손님 앱 또는 매장 전화로 질문 3개에 답한다. 하나라도 '아니요'면 불편 → 매장이 판별(적응 중 / 다시 맞춤)
   var cur=await getAftercare(id); if(!cur) return {ok:false,error:'확인 건이 없어요'};
-  if(b.onlyPending && cur.status!=='예정') return {ok:false,error:'이미 확인된 건이에요'};
+  if(cur.fit_result_id){
+    if(b.source==='손님 앱'||!await fitAccess(cur.customer_id,cur.store,b.who))return {ok:false,error:'해당 매장에서 동의를 확인한 후 기록하세요.'};
+    if(cur.due_date>kstToday())return {ok:false,error:'아직 착용 확인일이 아닙니다.'};
+    if(b.status!=='연락 안 됨'&&(!Array.isArray(b.answers)||b.answers.length!==CARE_QUESTIONS.length||!b.answers.every(x=>x==='y'||x==='n')))
+      return {ok:false,error:'모든 문항에 응답해 주세요.'};
+    if(b.status!=='연락 안 됨')b.issues=CARE_QUESTIONS.filter((q,i)=>b.answers[i]==='n').map(q=>q.k);
+  }
+  if(cur.status!=='예정') return {ok:false,error:'이미 확인된 건이에요'};
   var status = b.status==='연락 안 됨' ? '연락 안 됨' : '완료';
   var issues = status==='완료' ? _cleanIssues(b.issues) : '';
   var comfort = status==='완료' ? ((issues || b.comfort==='불편') ? '불편' : '편함') : null;
   var note = String(b.note||'').slice(0,300); var source = (b.source==='손님 앱'||b.source==='고객 앱')?'손님 앱':'매장 전화';
   var judge = comfort==='불편' && CARE_JUDGE.indexOf(b.judge)>=0 ? b.judge : null;
-  if(ready){ await pool.query('UPDATE aftercare SET status=$2,comfort=$3,issues=$4,note=$5,source=$6,judge=$7,done_at=now() WHERE id=$1',[id,status,comfort,issues,note,source,judge]); }
+  if(ready){
+    const saved=await pool.query("UPDATE aftercare SET status=$2,comfort=$3,issues=$4,note=$5,source=$6,judge=$7,done_at=now() WHERE id=$1 AND status='예정'",[id,status,comfort,issues,note,source,judge]);
+    if(!saved.rowCount)return {ok:false,error:'이미 기록된 응답입니다.'};
+  }
   else Object.assign(cur,{status:status,comfort:comfort,issues:issues,note:note,source:source,judge:judge,done_at:new Date().toISOString()});
   var r=judge? await _applyJudge(Object.assign({},cur,{issues:issues,note:note}), judge) : {};
   return Object.assign({ok:true, status:status, comfort:comfort, judge:judge, needJudge:comfort==='불편'&&!judge}, r);
@@ -949,15 +963,18 @@ async function judgeAftercare(id, judge){
   var cur=await getAftercare(id); if(!cur) return {ok:false,error:'확인 건이 없어요'};
   if(cur.comfort!=='불편') return {ok:false,error:'불편 응답이 있는 건만 판별해요'};
   if(cur.judge) return {ok:false,error:'이미 판별한 건이에요'};
-  if(ready) await pool.query('UPDATE aftercare SET judge=$2 WHERE id=$1',[id,judge]); else cur.judge=judge;
+  if(cur.fit_result_id&&!await fitAccess(cur.customer_id,cur.store))return {ok:false,error:'동의와 지점을 확인하세요.'};
+  if(ready){
+    if(!(await pool.query('UPDATE aftercare SET judge=$2 WHERE id=$1 AND judge IS NULL',[id,judge])).rowCount)return {ok:false,error:'이미 판별한 건입니다.'};
+  }else{if(cur.judge)return {ok:false,error:'이미 판별한 건입니다.'};cur.judge=judge;}
   return Object.assign({ok:true, judge:judge}, await _applyJudge(cur, judge));
 }
 async function _applyJudge(cur, judge){
   if(judge==='다시 맞춤'){
-    var r=await openAS({customer_id:cur.customer_id,store:cur.store,aftercare_id:+cur.id,symptom:(cur.issues||'불편')+' (7일째 확인)'+(cur.note?' · '+cur.note:'')});
+    var r=await openAS({customer_id:cur.customer_id,store:cur.store,aftercare_id:+cur.id,symptom:(cur.issues||'불편')+' ('+(cur.check_day||7)+'일 확인)'+(cur.note?' · '+cur.note:'')});
     return {as_id:r.id};
   }
-  var due=_addDays(_iso(new Date()),7);
+  var due=_addDays(kstToday(),7);
   if(ready){ const q=await pool.query("INSERT INTO aftercare(customer_id,store,sale_date,due_date,status,note,fit) VALUES($1,$2,$3,$4,'예정','적응 확인',$5) RETURNING id",[cur.customer_id,cur.store,cur.sale_date,due,cur.fit]); return {recheck_id:q.rows[0].id, recheck_due:due}; }
   var nid=mem.aftercare.length+1; mem.aftercare.push({id:nid,customer_id:cur.customer_id,store:cur.store,sale_date:cur.sale_date,due_date:due,status:'예정',comfort:null,issues:null,note:'적응 확인',source:null,done_at:null,judge:null,fit:cur.fit});
   return {recheck_id:nid, recheck_due:due};
@@ -1113,7 +1130,7 @@ async function deployStandard(kind){
 }
 async function calibration(){
   // 계산한 적합도와 실제 만족도(7일째 불편 없음 비율)를 구간별로 비교한다
-  var rows=(await listAftercare(null,'완료')).filter(function(x){return x.fit!=null;});
+  var rows=(await listAftercare(null,'완료')).filter(function(x){return x.fit!=null&&x.check_day!==30;});
   var bands=[{name:'90% 이상',min:90,max:101},{name:'80~89%',min:80,max:90},{name:'80% 미만',min:0,max:80}];
   return {total:rows.length, overrides:await overrideSummary(), fit:await fitSummary(), bands:bands.map(function(b){
     var r=rows.filter(function(x){return x.fit>=b.min&&x.fit<b.max;}); var ok=r.filter(function(x){return x.comfort==='편함';}).length;
@@ -1138,18 +1155,15 @@ async function recordOverride(b, who){
 async function overrideSummary(){
   var rows = ready ? (await pool.query('SELECT * FROM overrides ORDER BY id DESC LIMIT 2000')).rows : mem.overrides.slice().reverse();
   var byReason={}; rows.forEach(function(x){ var k=x.kind+'|'+x.reason; byReason[k]=(byReason[k]||0)+1; });
-  // 기준 미달로 건넨 손님의 7일째 결과: 같은 손님, 기록 뒤에 완료된 확인
-  var done=(await listAftercare(null,'완료')), fb=rows.filter(function(x){return x.kind==='fit_below'&&x.customer_id;}), checked=0, ok=0;
-  fb.forEach(function(o){ var t=new Date(o.at).getTime(); var a=done.filter(function(c){return +c.customer_id===+o.customer_id && new Date(c.done_at||0).getTime()>=t;})[0];
-    if(a){ checked++; if(a.comfort==='편함') ok++; } });
+  const f=await fitSummary(),checked=f.d7.outside.n,ok=f.d7.outside.good;
   return {total:rows.length, step_skip:rows.filter(function(x){return x.kind==='step_skip';}).length, fit_below:rows.filter(function(x){return x.kind==='fit_below';}).length,
     reasons:Object.keys(byReason).map(function(k){var p=k.split('|'); return {kind:p[0],reason:p[1],n:byReason[k]};}).sort(function(a,b){return b.n-a.n;}),
-    fitBelow:{n:fb.length, checked:checked, ok:ok, rate:checked?Math.round(ok/checked*100):null},
+    fitBelow:{n:f.off, checked:checked, ok:ok, rate:checked?Math.round(ok/checked*100):null},
     recent:rows.slice(0,5).map(function(x){return {kind:x.kind,step:x.step,reason:x.reason,store:x.store,at:x.at};})};
 }
 async function pendingAftercareFor(customerId){
   // 고객 앱용: 개인정보 없이 날짜만
-  var rows=(await listAftercare(null,'예정')).filter(function(x){return +x.customer_id===+customerId;});
+  var rows=(await listAftercare(null,'예정')).filter(function(x){return !x.fit_result_id && x.due_date<=kstToday() && +x.customer_id===+customerId;});
   return rows.map(function(x){return {id:x.id, due_date:x.due_date, sale_date:x.sale_date};});
 }
 async function openAS(a){
@@ -1176,7 +1190,7 @@ async function closeAS(id, cause, action){
   return {ok:true};
 }
 async function careSummary(store){
-  var care=await listAftercare(store,null), as=await listAS(store,null), today=_iso(new Date());
+  var care=await listAftercare(store,null), as=await listAS(store,null), today=kstToday();
   var due=care.filter(function(x){return x.due_date<=today;});
   var done=due.filter(function(x){return x.status==='완료';});
   var uncomf=done.filter(function(x){return x.comfort==='불편';});
@@ -1309,7 +1323,7 @@ async function hqBoard(){
     var sl=sales.filter(function(x){return x.store===st;}), td=sl.filter(function(x){return x.date===today;});
     var top={}; td.filter(function(x){return x.qty>0;}).forEach(function(x){ top[x.name]=(top[x.name]||0)+x.qty; });
     var iv=inv.filter(function(x){return x.store===st && !isPBFrame(x.sku);});
-    var c=care.filter(function(x){return x.store===st && x.due_date<=today;});
+    var c=care.filter(function(x){return x.store===st && x.due_date<=kstToday();});
     var done=c.filter(function(x){return x.status==='완료';});
     var qs=(qo.byStore||{})[st]||{};
     return { store:st,
@@ -1413,6 +1427,7 @@ async function fitPrefill(customerId, frameDbId){
   else if(wo){ try{ var calc=typeof wo.calc==='string'?JSON.parse(wo.calc):wo.calc; spec=calc&&calc.spec||null; }catch(e){} spec=Object.assign({}, spec||{}, FRAME_SPECS[wo.sku]||{}); fname=wo.frame; fsrc='가공 지시서 No.'+String(wo.id).padStart(4,'0'); }
   var MATK={'티타늄':'titan','금속':'metal','메탈':'metal','TR':'tr','울템':'tr','아세테이트':'acet'};
   var out={ok:true, customer:{id:c.id,name:c.name,store:c.store,size:c.size}, filled:[], missing:[]};
+  out.saleChecks=(await listAftercare(c.store,'예정')).filter(x=>x.customer_id===c.id&&isSaleCheck(x)&&x.sale_date<=kstToday()).map(x=>({id:x.id,date:x.sale_date}));
   var f={name:c.name};
   var faceTxt=ms.length?null:_num1(c.face), pdTxt=ms.length?null:_num1(c.pd);
   f.faceW=m&&m.face_width||faceTxt||null; f.pd=m&&m.pd||pdTxt||null;
@@ -1462,31 +1477,101 @@ async function marketingOkIds(ids){ var m=await consentMap(); return ids.filter(
 
 // ST-FIT-02 피팅 결과 입력: 시트의 확인 6칸. 목표와 차이가 크면 사유를 남긴다(D-12, 막지 않음)
 const FIT_TOL={gap:3, bendAt:5, bendAngle:10, panto:2, vd:2}; // 허용 차이, 시작값
-async function addFitResult(b, who){
-  var cid=/^\d+$/.test(String(b.customer_id||''))?+b.customer_id:null; if(!cid) return {ok:false,error:'손님이 없어요'};
-  var num=function(v){ return (v===''||v==null||isNaN(+v))?null:+v; };
-  var a=b.actual||{}, t=b.target||{};
-  var actual={gap:num(a.gap), bendAt:num(a.bendAt), bendAngle:num(a.bendAngle), panto:num(a.panto), vd:num(a.vd), pressure:a.pressure==='있음'?'있음':'없음'};
-  var target={gap:num(t.gap), bendAt:num(t.bendAt), bendAngle:num(t.bendAngle), panto:num(t.panto), vd:num(t.vd)};
-  if(actual.gap==null) return {ok:false,error:'템플 간격을 넣어 주세요'};
-  var off=[]; Object.keys(FIT_TOL).forEach(function(k){ if(actual[k]!=null&&target[k]!=null&&Math.abs(actual[k]-target[k])>FIT_TOL[k]) off.push(k); });
-  if(actual.pressure==='있음') off.push('pressure');
-  var reason=off.length?(OVERRIDE_REASONS.fit_below.indexOf(b.reason)>=0?b.reason:null):null;
-  if(off.length && !reason) return {ok:false,error:'목표와 차이가 있어요. 사유를 골라 주세요', off:off, reasons:OVERRIDE_REASONS.fit_below};
-  var c=await getCustomer(cid);
-  var row={customer_id:cid, workorder_id:/^\d+$/.test(String(b.workorder_id||''))?+b.workorder_id:null, store:(who&&who.store)||(c&&c.store)||null, frame:String(b.frame||'').slice(0,60),
-    target:JSON.stringify(target), actual:JSON.stringify(actual), off:off.length>0, reason:reason, created_by:who?who.username:null};
-  if(ready){ const r=await pool.query('INSERT INTO fit_results(customer_id,workorder_id,store,frame,target,actual,off,reason,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id',[row.customer_id,row.workorder_id,row.store,row.frame,row.target,row.actual,row.off,row.reason,row.created_by]); row.id=r.rows[0].id; }
-  else { row.id=mem.fitresults.length+1; row.created_at=new Date().toISOString(); mem.fitresults.push(row); }
-  if(off.length) await recordOverride({kind:'fit_below', step:'피팅 결과', reason:reason, detail:off.join(','), customer_id:cid}, who);
-  return {ok:true, id:row.id, off:off};
+// 인도 시점과 피팅 결과를 묶어 보관한다. 기존 판매 일정은 직원이 지정한 경우만 연결한다.
+function kstToday(){return new Date(Date.now()+9*3600000).toISOString().slice(0,10);}
+function isSaleCheck(r){return r.status==='예정' && !r.fit_result_id && !r.note && r.sale_date && r.due_date===_addDays(r.sale_date,7);}
+async function fitAccess(cid,store,who){
+  const c=await getCustomer(cid);
+  if(!c || !c.store || c.store!==store || (who?.role==='store' && who.store!==c.store))return false;
+  return !!(await getConsent(cid))?.required;
+}
+async function addFitResult(b,who){
+  const cid=Number(b.customer_id), c=await getCustomer(cid);
+  const fail=error=>({ok:false,error});
+  if(!c||!(await fitAccess(cid,c.store,who)))return fail('손님 소속 지점과 필수 동의를 확인하세요.');
+  const oid=b.workorder_id==null?null:Number(b.workorder_id);
+  const wo=oid?(await _all('workorders')).find(x=>x.id===oid&&x.customer_id===cid&&x.store===c.store):null;
+  if(oid!==null&&!wo)return fail('손님과 가공 지시서가 일치하지 않습니다.');
+  const actual={},target={},off=[];
+  for(const k of Object.keys(FIT_TOL)){
+    const read=x=>typeof x==='number'?x:typeof x==='string'&&/^-?\d+(\.\d+)?$/.test(x.trim())?Number(x):NaN;
+    actual[k]=read(b.actual?.[k]);target[k]=read(b.target?.[k]);
+    if(![actual[k],target[k]].every(x=>Number.isFinite(x)&&Math.abs(x)<1000&&(k==='panto'||k==='bendAngle'||x>0)))
+      return fail('피팅 목표와 실제 치수 다섯 개를 숫자로 확인하세요.');
+    if(Math.abs(actual[k]-target[k])>FIT_TOL[k])off.push(k);
+  }
+  actual.pressure=b.actual?.pressure;
+  if(!['있음','없음'].includes(actual.pressure))return fail('눌림 여부를 확인하세요.');
+  if(actual.pressure==='있음')off.push('pressure');
+  const reason=off.length&&OVERRIDE_REASONS.fit_below.includes(b.reason)?b.reason:null;
+  if(off.length&&!reason)return {ok:false,error:'차이 사유를 골라 주세요.',off,reasons:OVERRIDE_REASONS.fit_below};
+  const delivery=b.delivered===true, today=kstToday();
+  if(delivery&&!wo)return fail('인도 등록은 해당 손님의 가공 지시서를 선택하세요.');
+  const priorId=delivery&&b.schedule!=='external'?Number(b.schedule):null;
+  const prior=priorId?await getAftercare(priorId):null;
+  if(priorId!==null&&(!prior||!isSaleCheck(prior)||prior.customer_id!==cid||prior.store!==c.store||prior.sale_date>today))
+    return fail('해당 주문의 기존 확인 일정을 고르거나 별도 결제를 선택하세요.');
+  const row={customer_id:cid,workorder_id:oid,store:c.store,frame:wo?wo.frame:String(b.frame||'').slice(0,60),
+    target:JSON.stringify(target),actual:JSON.stringify(actual),off:!!off.length,reason,created_by:who?.username||null,delivered_on:delivery?today:null};
+  const checks=delivery?[7,30].map(day=>({customer_id:cid,store:c.store,sale_date:prior?.sale_date||null,
+    due_date:_addDays(today,day),status:'예정',check_day:day})):[];
+  const duplicate=()=>fail('이미 등록된 인도 건 또는 다른 피팅에 연결한 일정입니다. 매장 사후 확인을 열어 주세요.');
+  const override={kind:'fit_below',step:'피팅 결과',reason,detail:off.join(','),customer_id:cid,store:c.store};
+  if(ready){
+    const tx=await pool.connect();
+    try{
+      await tx.query('BEGIN');
+      const q=await tx.query('INSERT INTO fit_results(customer_id,workorder_id,store,frame,target,actual,off,reason,created_by,delivered_on) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id',
+        [cid,oid,c.store,row.frame,row.target,row.actual,row.off,reason,row.created_by,row.delivered_on]);
+      row.id=q.rows[0].id;
+      for(const check of checks){
+        if(prior&&check.check_day===7){
+          const res=await tx.query("UPDATE aftercare SET fit_result_id=$1,check_day=7,due_date=$2 WHERE id=$3 AND status='예정' AND fit_result_id IS NULL AND store=$4 AND customer_id=$5",[row.id,check.due_date,priorId,c.store,cid]);
+          if(!res.rowCount){await tx.query('ROLLBACK');return duplicate();}
+        }else{
+          await tx.query('INSERT INTO aftercare(customer_id,store,sale_date,due_date,fit_result_id,check_day) VALUES($1,$2,$3,$4,$5,$6)',[cid,c.store,check.sale_date,check.due_date,row.id,check.check_day]);
+        }
+      }
+      if(off.length)await tx.query('INSERT INTO overrides(kind,step,reason,detail,customer_id,store,username) VALUES($1,$2,$3,$4,$5,$6,$7)',[override.kind,override.step,reason,override.detail,cid,c.store,row.created_by]);
+      await tx.query('COMMIT');
+    }catch(e){
+      await tx.query('ROLLBACK');
+      if(e.code==='23505')return duplicate();
+      throw e;
+    }finally{tx.release();}
+  }else{
+    if(delivery&&(mem.fitresults.some(f=>f.workorder_id===oid&&f.delivered_on)||(prior&&!isSaleCheck(prior))))return duplicate();
+    row.id=mem.fitresults.length+1;row.created_at=new Date().toISOString();mem.fitresults.push(row);
+    for(const check of checks){
+      check.fit_result_id=row.id;
+      if(prior&&check.check_day===7)Object.assign(prior,check);
+      else mem.aftercare.push({...check,id:mem.aftercare.length+1});
+    }
+    if(off.length)await recordOverride(override,who);
+  }
+  return {ok:true,id:row.id,off,dates:checks.map(x=>x.due_date)};
 }
 async function fitSummary(){
-  var rows=await _all('fit_results'), care=await _all('aftercare');
-  var n=rows.length, off=rows.filter(function(r){return r.off;}).length;
-  var linked=rows.map(function(r){ var a=care.filter(function(x){return +x.customer_id===+r.customer_id && x.status==='완료';}).sort(function(x,y){return (y.id||0)-(x.id||0);})[0]; return {off:!!r.off, comfort:a?a.comfort:null}; }).filter(function(x){return x.comfort;});
-  var rate=function(arr){ return arr.length?Math.round(arr.filter(function(x){return x.comfort==='편함';}).length/arr.length*100):null; };
-  return {n:n, off:off, linked:linked.length, okRateIn:rate(linked.filter(function(x){return !x.off;})), okRateOff:rate(linked.filter(function(x){return x.off;})), tol:FIT_TOL};
+  const [fits,care,consents]=await Promise.all([_all('fit_results'),_all('aftercare'),consentMap()]);
+  const byId=new Map(fits.filter(x=>consents[x.customer_id]?.required).map(x=>[x.id,x]));
+  const today=kstToday();
+  const eligible=care.filter(x=>{
+    const f=byId.get(x.fit_result_id);
+    return f&&f.delivered_on&&f.store===x.store&&f.customer_id===x.customer_id&&x.due_date<=today;
+  });
+  function summarize(day){
+    const due=eligible.filter(x=>x.check_day===day);
+    const answers=due.filter(x=>x.status==='완료'&&['편함','불편'].includes(x.comfort));
+    const group=flag=>{
+      const g=answers.filter(x=>byId.get(x.fit_result_id).off===flag);
+      const good=g.filter(x=>x.comfort==='편함').length;
+      return {n:g.length,good,rate:g.length?Math.round(100*good/g.length):null};
+    };
+    return {day,due:due.length,done:answers.length,good:answers.filter(x=>x.comfort==='편함').length,
+      unreached:due.filter(x=>x.status==='연락 안 됨').length,within:group(false),outside:group(true)};
+  }
+  const d7=summarize(7),d30=summarize(30);
+  return {n:byId.size,off:[...byId.values()].filter(x=>x.off).length,linked:d7.done,okRateIn:d7.within.rate,okRateOff:d7.outside.rate,tol:FIT_TOL,d7,d30};
 }
 
 // ST-CRM-03 오늘 연락할 손님: 검사일 도래 + 콘택트 교체 시기. 주기·양은 시작값(1호점에서 확인)
@@ -1537,10 +1622,10 @@ async function customerTimeline(id){
   ms.forEach(function(m){ ev.push({at:d(m.measured_at), kind:'측정', text:'PD '+(m.pd!=null?m.pd:'-')+' · 얼굴 폭 '+(m.face_width!=null?m.face_width:'-')+' · 9사이즈 '+(m.size_code||'-')+(m.provisional?' · 임시값':''), store:m.store}); });
   ex.forEach(function(x){ var rx=typeof x.rx==='string'?JSON.parse(x.rx):x.rx; ev.push({at:d(x.date), kind:'검안', text:(x.member&&x.member!=='본인'?x.member+' · ':'')+'R '+rx.R.S+'/'+(rx.R.C||0)+' L '+rx.L.S+'/'+(rx.L.C||0)+(rx.ADD?' ADD '+rx.ADD:'')}); });
   wo.forEach(function(w){ ev.push({at:d(w.created_at), kind:'가공 지시서', text:(w.frame||w.sku||'')+' · '+(w.lens||''), store:w.store}); });
-  fr.forEach(function(f){ var a=JSON.parse(f.actual||'{}'); ev.push({at:d(f.created_at), kind:'피팅', text:'템플 간격 '+a.gap+'mm'+(f.off?' · 목표와 차이('+(f.reason||'')+')':''), store:f.store}); });
+  fr.forEach(function(f){ var a=JSON.parse(f.actual||'{}'); ev.push({at:d(f.created_at), kind:'피팅', text:'피팅 #'+f.id+(f.workorder_id?' · 가공 #'+f.workorder_id:'')+' · 템플 간격 '+a.gap+'mm'+(f.off?' · 목표와 차이('+(f.reason||'')+')':''), store:f.store}); });
   qt.forEach(function(q){ ev.push({at:d(q.created_at), kind:'견적', text:'No.'+q.id+(q.paid_at?' · 결제됨':''), store:q.store}); });
   sl.forEach(function(s){ ev.push({at:d(s.date), kind:s.qty<0?'환불':'구매', text:s.name+' · ₩'+Number(s.amount||0).toLocaleString('ko-KR'), store:s.store}); });
-  ac.forEach(function(a){ ev.push({at:d(a.done_at||a.due_date), kind:'7일째 확인', text:(a.status||'')+(a.comfort?' · '+a.comfort:'')+(a.judge?' · '+a.judge:''), store:a.store}); });
+  ac.forEach(function(a){ ev.push({at:d(a.done_at||a.due_date), kind:(a.check_day||7)+'일 확인', text:(a.fit_result_id?'피팅 #'+a.fit_result_id+' · ':'')+(a.status||'')+(a.comfort?' · '+a.comfort:'')+(a.judge?' · '+a.judge:''), store:a.store}); });
   as.forEach(function(a){ ev.push({at:d(a.opened_at), kind:'A/S', text:(a.symptom||'')+(a.cause?' · 원인 '+a.cause:'')+' · '+(a.status||''), store:a.store}); });
   rl.forEach(function(r){ ev.push({at:d(r.created_at), kind:'연락', text:r.how+' · '+r.reason+(r.result?' · '+r.result:''), store:r.store}); });
   ev.sort(function(a,b){ return a.at<b.at?1:-1; });

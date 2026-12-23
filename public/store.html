@@ -353,8 +353,8 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
   </div>
   <!-- [09.24] 판 다음까지 확인: 7일째 착용 확인 · A/S 원인 기록 -->
   <div class="stab" id="t-care">
-    <div class="lead"><div><div class="eyebrow">판 다음까지 확인</div><h2 style="font-size:30px">7일째 착용 확인 · A/S</h2>
-      <div class="sub">테·렌즈 구매 손님은 결제 7일 뒤 확인 목록에 자동 등록. 질문 3개 중 하나라도 아니요면 매장이 적응 중/다시 맞춤 판별. 다시 맞춤이면 A/S 건 생성, 원인을 골라야 종결.</div></div></div>
+    <div class="lead"><div><div class="eyebrow">판 다음까지 확인</div><h2 style="font-size:30px">7일 · 30일 착용 확인과 A/S</h2>
+      <div class="sub">피팅에서 인도한 안경은 7일과 30일 후에 확인합니다. 결제만 등록한 안경은 기존 7일 일정을 유지합니다. 불편이 있으면 적응 중인지 다시 맞출지 기록하세요.</div></div></div>
     <div class="store-grid">
       <div class="card pad">
         <div class="eyebrow">확인할 손님 <span id="ccCount" class="muted"></span></div>
@@ -477,26 +477,28 @@ var CC_ISSUES=[], CC_Q=[], AS_CAUSES=[];
 function isPB(sku){ return /^(CL|WD|SL|RD)-/.test(String(sku||'')); }
 function _esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function careLoad(){
-  var st=curStore(); var today=new Date(); var tiso=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
+  var st=curStore(); var tiso=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
   fetch('/api/aftercare?store='+encodeURIComponent(st)).then(function(r){return r.json();}).then(function(j){
+    if(st!==curStore())return;
     CC_ISSUES=j.issues||[]; CC_Q=j.questions||[]; var items=j.items||[];
     var judge=items.filter(function(x){return x.status==='완료'&&x.comfort==='불편'&&!x.judge;});
-    var todo=judge.concat(items.filter(function(x){return x.status==='예정';})), done=items.filter(function(x){return x.status!=='예정'&&judge.indexOf(x)<0;}).slice(0,6);
-    document.getElementById('ccCount').textContent='· 대기 '+todo.length+'건';
+    var todo=judge.concat(items.filter(function(x){return x.status==='예정';}).sort((a,b)=>a.due_date.localeCompare(b.due_date))), done=items.filter(function(x){return x.status!=='예정'&&judge.indexOf(x)<0;}).slice(0,6);
+    document.getElementById('ccCount').textContent='· 오늘까지 '+todo.filter(x=>x.due_date<=tiso).length+'건 / 전체 대기 '+todo.length+'건';
     var row=function(x){
       var late=x.status==='예정'&&x.due_date<tiso, due=x.status==='예정'&&x.due_date<=tiso;
       var right = x.status==='예정'
-        ? (due? '<span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn small" onclick="ccAsk('+x.id+')">질문 3개 기록</button><button class="btn small ghost" onclick="ccRec('+x.id+',\'연락 안 됨\')">연락 안 됨</button></span>' : '<span class="muted">'+x.due_date+' 예정</span>')
+        ? (due? '<span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn small" onclick="ccAsk('+x.id+')">착용감 기록</button><button class="btn small ghost" onclick="ccRec('+x.id+',\'연락 안 됨\')">연락 안 됨</button></span>' : '<span class="muted">'+x.due_date+' 예정</span>')
         : (x.status==='완료'&&x.comfort==='불편'&&!x.judge
           ? '<span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center"><span class="pill warn">판별 필요 · '+_esc(x.issues||'불편')+'</span><button class="btn small ghost" onclick="ccJudge('+x.id+',\'적응 중\')">적응 중</button><button class="btn small" onclick="ccJudge('+x.id+',\'다시 맞춤\')">다시 맞춤</button></span>'
           : '<span class="muted">'+(x.status==='완료'?x.comfort+(x.issues?' · '+_esc(x.issues):'')+(x.judge?' · '+x.judge:''):x.status)+' · '+(x.source||'')+'</span>');
-      return '<div class="pl-row" style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line2)"><span>'+_esc(x.name)+' <span class="muted">'+_esc(x.phone)+' · 결제 '+x.sale_date+(x.note==='적응 확인'?' · 적응 확인':'')+(late?' · 기한 지남':'')+'</span></span>'+right+'</div>'+
+      return '<div class="pl-row" style="display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line2)"><span>'+_esc(x.name)+' <span class="muted">'+_esc(x.phone)+(x.check_day?' · 가공 #'+x.order_id+' · '+x.check_day+'일 확인':' · 결제 '+_esc(x.sale_date||'미기록'))+(x.note==='적응 확인'?' · 적응 확인':'')+(late?' · 기한 지남':'')+'</span></span>'+right+'</div>'+
         '<div id="ccu_'+x.id+'" style="display:none;padding:8px 0 12px"></div>';
     };
     document.getElementById('ccList').innerHTML=(todo.map(row).join('')||'<div class="muted">확인할 손님 없음</div>')+
       (done.length?'<div class="label" style="margin:14px 0 4px">최근 확인</div>'+done.map(row).join(''):'');
   });
   fetch('/api/as?store='+encodeURIComponent(st)).then(function(r){return r.json();}).then(function(j){
+    if(st!==curStore())return;
     AS_CAUSES=j.causes||[]; var items=j.items||[]; var open=items.filter(function(a){return a.status==='열림';});
     document.getElementById('asCount').textContent='· 열림 '+open.length+'건';
     document.getElementById('asList').innerHTML=items.slice(0,10).map(function(a){
@@ -513,17 +515,19 @@ function careLoad(){
 function ccAsk(id){
   // 전화로 질문 3개를 묻고 기록한다. 하나라도 '아니요'면 바로 판별한다
   var box=document.getElementById('ccu_'+id); box.style.display='block';
-  box.innerHTML=CC_Q.map(function(q,i){return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0"><span style="font-size:15px">'+(i+1)+'. '+q.q+'</span><span style="display:flex;gap:10px;font-size:15px"><label><input type="radio" name="ccq_'+id+'_'+i+'" value="y" checked> 네</label><label><input type="radio" name="ccq_'+id+'_'+i+'" value="n" data-k="'+q.k+'" class="ccn_'+id+'"> 아니요</label></span></div>';}).join('')+
+  box.innerHTML=CC_Q.map(function(q,i){return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0"><span style="font-size:15px">'+(i+1)+'. '+q.q+'</span><span style="display:flex;gap:10px;font-size:15px"><label><input type="radio" name="ccq_'+id+'_'+i+'" value="y"> 네</label><label><input type="radio" name="ccq_'+id+'_'+i+'" value="n" data-k="'+q.k+'" class="ccn_'+id+'"> 아니요</label></span></div>';}).join('')+
     '<input id="ccn_'+id+'" class="finput2" placeholder="메모 (선택)" style="width:100%;margin-top:8px">'+
     '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn small" onclick="ccRec('+id+')">모두 네 · 기록</button><button class="btn small ghost" onclick="ccRec('+id+',null,\'적응 중\')">불편 · 적응 중</button><button class="btn small ghost" onclick="ccRec('+id+',null,\'다시 맞춤\')">불편 · 다시 맞춤</button></div>'+
     '<div class="label" style="margin-top:6px">적응 중이면 7일 뒤 재확인. 다시 맞춤이면 A/S 건 생성.</div>';
 }
 function ccRec(id, status, judge){
+  var answers=CC_Q.map(function(q,i){var el=document.querySelector('input[name="ccq_'+id+'_'+i+'"]:checked');return el?el.value:null;});
+  if(status!=='연락 안 됨'&&answers.some(x=>!x)){toast('모든 문항을 직접 확인하세요.');return;}
   var issues=[].slice.call(document.querySelectorAll('.ccn_'+id+':checked')).map(function(x){return x.dataset.k;});
   if(judge && !issues.length){ toast('아니요로 답한 질문을 하나 이상 선택'); return; }
   if(!judge && status!=='연락 안 됨' && issues.length){ toast('아니요가 있으면 적응 중 또는 다시 맞춤 선택'); return; }
   var note=(document.getElementById('ccn_'+id)||{}).value||'';
-  fetch('/api/aftercare/record',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:id,issues:issues,note:note,judge:judge||null,status:status||'완료'})})
+  fetch('/api/aftercare/record',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:id,answers:answers,issues:issues,note:note,judge:judge||null,status:status||'완료'})})
     .then(function(r){return r.json();}).then(function(j){ if(!j.ok){toast(j.error||'기록 실패');return;} toast(ccMsg(j)); careLoad(); });
 }
 function ccJudge(id, judge){

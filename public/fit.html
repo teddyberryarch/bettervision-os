@@ -232,7 +232,7 @@ function fitPick(id){
     collect('intake');
     F.pdR=F.pdL=F.oh='';
   }
-  F.custId=id; PF.loaded=!!id;
+  F.custId=id; F.orderId=null; F.saleChecks=[]; F.frameName=''; PF.loaded=!!id;
   PF.missing=[]; PF.filled=[]; PF.note='';
   render();
   if(!id) return;
@@ -240,7 +240,8 @@ function fitPick(id){
     if(seq!==PF.seq) return;
     if(!j.ok){ PF.note='<div class="warn">'+sheetEsc(j.error||'불러오지 못함')+'</div>'; render(); return; }
     var v=j.values; Object.keys(v).forEach(function(k){ if(v[k]!=null&&v[k]!=='') F[k]=(typeof v[k]==='number')?String(v[k]):v[k]; });
-    if(j.frame) F.frameName=j.frame.name;
+    F.saleChecks=j.saleChecks||[];
+    if(j.frame){F.frameName=j.frame.name; F.orderId=j.frame.workorder||null;}
     PF.missing=j.missing; PF.filled=j.filled;
     PF.note='<div class="hint">불러옴: 측정 '+(j.measuredAt||'기록 없음')+' · 처방 '+(j.rxDate||'기록 없음')+' · 테 '+(j.frame?sheetEsc(j.frame.name)+' ('+sheetEsc(j.frame.source)+')':'없음')+'. 노란 칸 '+j.missing.length+'개만 채우면 됨.</div>';
     if(cur()==='intake') render();
@@ -517,12 +518,13 @@ function buildSheet(){
     var cy0=Math.max(by+24,248);
     s4+=sec(cy0,'03','확인','실제 값은 OS에도 입력');
     var rows=[['템플 간격',target+' mm'],['굽힘 위치',bendAt+' mm'],['굽힘 각도',eb+'°'],['판토',drop+' mm'],['정점거리',vd+' mm'],['눌림','없음']];
-    window.FIT_TARGET={gap:target, bendAt:bendAt, bendAngle:eb, panto:drop, vd:vd};
+
     rows.forEach(function(r,i){ var x=(i%3)*64, y=cy0+8.3+Math.floor(i/3)*6;
       s4+=T(x,y,r[0],{s:2.2,c:G2})+T(x+17,y,r[1],{s:2.6,w:500})+L(x+34,y+0.8,x+54,y+0.8,{w:0.1,c:G3})+box(x+56,y-2.4,2.6,2.6,0.4,{w:0.2}); });
     s4+=T(0,275.5,'안경사',{s:1.9,c:G3})+L(10,276,60,276,{w:0.1,c:G3})+T(70,275.5,'손님',{s:1.9,c:G3})+L(78,276,128,276,{w:0.1,c:G3})+
       (EST.length?T(190,275.5,'* 시작값 · 1호점에서 확정',{s:1.9,a:'end',c:G3}):'')+'</svg>';
   }
+  window.FIT_TARGET={gap:target,bendAt:bendAt,bendAngle:one?eb:EAR_BEND_START,panto:Math.round(lensH*Math.sin(panto*R2)*10)/10,vd:vd};
   var pages=one?[s4]:[s1,s3];
 
   var warn=(Math.abs(sp.adjNeed||0)>M.adj)?'<div class="bad">조정량이 소재 한계(±'+M.adj+'mm) 초과. 이 테로는 목표에 맞출 수 없음. 다른 소재나 모델 권장.</div>':'';
@@ -545,24 +547,33 @@ function buildSheet(){
 function fitResForm(){
   var t=window.FIT_TARGET||{}, f=function(id,lab,unit,val){ return '<div class="fld"><label>'+lab+' <span style="color:var(--muted)">목표 '+(val!=null?val:'-')+unit+'</span></label><input id="'+id+'" inputmode="decimal" placeholder="잰 값"></div>'; };
   if(!F.custId) return '<div class="hint" style="margin-top:14px">피팅 결과 저장은 1단계에서 손님을 고른 경우에만.</div>';
-  return '<div style="margin-top:18px;border-top:1px solid var(--line);padding-top:14px"><div class="eyebrow">피팅 결과</div><div class="sdesc">맞춘 뒤 잰 값. 7일째 결과와 함께 본사 기준 보정에 쓰임</div>'+
+  return '<div style="margin-top:18px;border-top:1px solid var(--line);padding-top:14px"><div class="eyebrow">피팅 결과</div><div class="sdesc">손님 동의를 확인한 후 다섯 치수와 눌림 여부를 기록하세요.</div>'+
     '<div class="frow">'+f('r_gap','템플 간격','mm',t.gap)+f('r_bendAt','굽힘 위치','mm',t.bendAt)+f('r_bendAngle','굽힘 각도','°',t.bendAngle)+'</div>'+
     '<div class="frow">'+f('r_panto','판토 (렌즈 아래 끝)','mm',t.panto)+f('r_vd','정점거리','mm',t.vd)+
-      '<div class="fld"><label>눌림</label><select id="r_press"><option>없음</option><option>있음</option></select></div></div>'+
+      '<div class="fld"><label>눌림</label><select id="r_press"><option value="">직접 확인</option><option>없음</option><option>있음</option></select></div></div>'+
+    (F.orderId?'<div class="fld"><label>가공 #'+F.orderId+' · '+sheetEsc(F.frameName)+' · 인도 상태</label><select id="r_schedule"><option value="">피팅만 기록 · 인도 예약 없음</option>'+
+      (F.saleChecks||[]).map(function(x){return '<option value="'+x.id+'">오늘 인도 · 기존 결제 '+sheetEsc(x.date)+' / 확인 #'+x.id+' 연결</option>';}).join('')+
+      '<option value="external">오늘 인도 · 별도 결제 (기존 일정 없음)</option></select><div class="hint">오늘 인도를 선택하면 7일과 30일 후에 확인할 일정이 생깁니다. 기존 결제 건이라면 해당 일정을 골라 중복을 피하세요. 자동 발송은 없습니다.</div></div>':'<div class="hint">인도 일정은 같은 손님의 가공 지시서가 있을 때 등록할 수 있습니다.</div>')+
     '<div id="r_reasonBox"></div>'+
-    '<div class="printbtns"><button class="btn small" onclick="saveFitRes()">피팅 결과 저장</button></div><div id="r_msg" class="hint"></div></div>';
+    '<div class="printbtns"><button class="btn small" id="r_save" onclick="saveFitRes()">피팅 결과 저장</button></div><div id="r_msg" class="hint"></div></div>';
 }
 function saveFitRes(){
   var g=function(id){ var e=document.getElementById(id); return e?e.value.trim():''; };
   var rs=document.getElementById('r_reason');
   var body={customer_id:F.custId, frame:F.frameName||'', target:window.FIT_TARGET||{}, actual:{gap:g('r_gap'),bendAt:g('r_bendAt'),bendAngle:g('r_bendAngle'),panto:g('r_panto'),vd:g('r_vd'),pressure:g('r_press')}, reason:rs?rs.value:''};
-  var msg=document.getElementById('r_msg');
+  var msg=document.getElementById('r_msg'),btn=document.getElementById('r_save');
+  if(!btn||btn.disabled)return;
+  body.workorder_id=F.orderId||null; body.schedule=g('r_schedule'); body.delivered=!!body.schedule;
+  if(body.delivered&&!confirm('가공 #'+body.workorder_id+' 안경을 오늘 건넸나요? 7일·30일 확인을 등록합니다.'))return;
+  btn.disabled=true;msg.textContent='저장 중…';
   fetch('/api/fit/result',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(j){
-    if(j.ok){ msg.textContent='저장함'+(j.off&&j.off.length?' · 목표와 차이 있음, 사유 기록':''); document.getElementById('r_reasonBox').innerHTML=''; return; }
+    if(!msg.isConnected)return;
+    if(j.ok){msg.textContent='피팅 #'+j.id+' 저장 완료'+(j.dates&&j.dates.length?' · 착용 확인 '+j.dates.join(' / '):'');btn.textContent='저장 완료';document.getElementById('r_reasonBox').innerHTML='';return;}
+    btn.disabled=false;
     if(j.reasons){ document.getElementById('r_reasonBox').innerHTML='<div class="warn">목표와 차이: '+j.off.map(function(k){return {gap:'템플 간격',bendAt:'굽힘 위치',bendAngle:'굽힘 각도',panto:'판토',vd:'정점거리',pressure:'눌림'}[k]||k;}).join(', ')+'. 사유를 고르고 다시 저장</div>'+
-      '<div class="fld"><label>사유</label><select id="r_reason">'+j.reasons.map(function(x){return '<option>'+x+'</option>';}).join('')+'</select></div>'; msg.textContent=''; return; }
+      '<div class="fld"><label>사유</label><select id="r_reason"><option value="">사유 선택</option>'+j.reasons.map(function(x){return '<option>'+x+'</option>';}).join('')+'</select></div>'; msg.textContent=''; return; }
     msg.textContent=j.error||'저장 실패';
-  }).catch(function(){ msg.textContent='연결이 안 됨'; });
+  }).catch(function(){ btn.disabled=false;msg.textContent='저장 여부를 고객 이력에서 확인해 주세요.'; });
 }
 function printSheets(){ document.body.classList.add('printing-sheet'); window.print(); setTimeout(function(){ document.body.classList.remove('printing-sheet'); },500); }
 

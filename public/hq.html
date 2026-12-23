@@ -345,7 +345,7 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
     <div class="card pad kpi"><div class="label">이번 달 매출 (전 매장)</div><div class="big kfig" id="kMonth">-</div><div class="delta" id="kMonthSub"></div></div>
     <div class="card pad kpi"><div class="label">연결된 매장</div><div class="big kfig" id="kStores">-</div><div class="delta">예시 매장 · 실제 가맹은 1호점 이후</div></div>
     <div class="card pad kpi weapon"><div class="label">손님 기록 ⬡</div><div class="big kfig" id="kData">-</div><div class="delta" id="kDataSub" style="color:#a1a1aa"></div></div>
-    <div class="card pad kpi"><div class="label">7일째 확인 완료율</div><div class="big kfig" id="kCare">-</div><div class="delta" id="kCareSub"></div></div>
+    <div class="card pad kpi"><div class="label">착용 확인 완료율</div><div class="big kfig" id="kCare">-</div><div class="delta" id="kCareSub"></div></div>
   </div>
   <!-- 실시간 가맹점 현황 + 드릴다운 -->
   <div class="card pad" style="margin-top:18px">
@@ -354,7 +354,7 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
       <div class="label">행을 누르면 매장 상세(매출·재고)로 드릴다운</div>
     </div>
     <table class="tbl" id="liveTable" style="margin-top:12px">
-      <thead><tr><th>매장</th><th>오늘 매출</th><th>오늘 판매 건</th><th>재고 경고</th><th>발주 진행</th><th>7일째 불편</th><th>알림</th></tr></thead>
+      <thead><tr><th>매장</th><th>오늘 매출</th><th>오늘 판매 건</th><th>재고 경고</th><th>발주 진행</th><th>착용 불편</th><th>알림</th></tr></thead>
       <tbody></tbody>
     </table>
   </div>
@@ -399,7 +399,7 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
           <div class="switch" onclick="ntSwitch(this,'진열',&quot;이번 주 권장 진열 'F2 가을 컬러'&quot;)"></div>
         </div>
         <div style="padding:9px 0">
-          <div style="font-size:16px;margin-bottom:6px">매장 운영 지표 <span class="label">· 7일째 확인에서 편하다고 답한 비율</span></div>
+          <div style="font-size:16px;margin-bottom:6px">매장 운영 지표 <span class="label">· 착용 확인에서 편하다고 답한 비율</span></div>
           <div id="opsBox"><div class="muted" style="font-size:15px">불러오는 중</div></div>
         </div>
         <div class="note" style="font-size:15px"><b>연결.</b> 편함 비율이 낮거나 기준 미달 건넴이 많은 매장에 본사 피팅 교육 지원.</div>
@@ -430,11 +430,11 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
   <!-- [09.24] 판 다음까지 확인 — 전 매장 -->
   <div class="card pad" style="margin-top:18px">
     <div class="eyebrow">판 다음 확인</div>
-    <div class="label" style="margin:6px 0 12px">안경 전달 후 7일째 질문 결과와 A/S 원인.</div>
+    <div class="label" style="margin:6px 0 12px">안경 전달 후 착용 확인 결과와 A/S 원인.</div>
     <div class="hq-grid">
       <div><div id="careKpis"></div><div id="careStores" style="margin-top:12px"></div></div>
       <div><div class="label" style="margin-bottom:6px">A/S 종결 원인</div><div id="careCauses"></div>
-        <div class="label" style="margin:14px 0 6px">'아니요' 답 (7일째 질문 3개)</div><div id="careIssues"></div></div>
+        <div class="label" style="margin:14px 0 6px">'아니요' 답 (착용 확인 전체)</div><div id="careIssues"></div></div>
     </div>
   </div>
 
@@ -462,7 +462,7 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
     <div class="card pad">
       <div class="eyebrow">이상 탐지 (자동) <span class="label" id="flagRule"></span></div>
       <div id="flagBox"><div class="muted" style="font-size:15px">불러오는 중</div></div>
-      <div class="note" style="margin-top:14px"><b>목적.</b> 판매와 본사 입고가 안 맞거나 7일째 불편이 쌓이면 매장과 함께 확인. 권장 범위 밖 견적은 참고용.</div>
+      <div class="note" style="margin-top:14px"><b>목적.</b> 판매와 본사 입고가 안 맞거나 착용 불편이 쌓이면 매장과 함께 확인. 권장 범위 밖 견적은 참고용.</div>
     </div>
     <div class="card pad">
       <div class="eyebrow">본사 조치 (원클릭)</div>
@@ -986,9 +986,11 @@ function feedLoad(){
 /* ===== [09.24] 기준 보정 · 기준 관리 ===== */
 function fitHtml(f){ if(!f) return '';
   var p=function(v){return v==null?'-':v+'%';};
-  return '<div class="label" style="margin-top:14px">피팅 결과 (매장 입력)</div>'+
-    '<div style="font-size:17px;margin-top:4px">'+f.n+'건 · 목표와 차이 '+f.off+'건 · 7일째 결과 연결 '+f.linked+'건</div>'+
-    '<div style="font-size:17px">편함 비율: 목표 안 '+p(f.okRateIn)+' / 목표와 차이 '+p(f.okRateOff)+'</div>'+
+  return '<div class="label" style="margin-top:14px">동의한 피팅 '+f.n+'건 · 목표와 차이 '+f.off+'건</div>'+
+    '<table class="tbl"><thead><tr><th>인도 후</th><th>도래</th><th>응답</th><th>편함</th><th>연락 안 됨</th></tr></thead><tbody>'+
+    [f.d7,f.d30].map(function(d){return '<tr><td>'+d.day+'일</td><td>'+d.due+'</td><td>'+d.done+'</td><td>'+d.good+'</td><td>'+d.unreached+'</td></tr>';}).join('')+'</tbody></table>'+
+    [f.d7,f.d30].map(function(d){return '<div class="label">'+d.day+'일 편함 · 목표 안 '+p(d.within.rate)+' ('+d.within.n+'건) / 차이 있음 '+p(d.outside.rate)+' ('+d.outside.n+'건)</div>';}).join('')+
+    '<div class="label">인도 건과 직접 연결한 응답만 집계합니다. 미응답은 편함 비율에서 제외합니다.</div>'+
     '<div class="label" style="margin-top:4px">허용 차이(시작값): 템플 간격 ±'+f.tol.gap+'mm · 굽힘 위치 ±'+f.tol.bendAt+'mm · 굽힘 각도 ±'+f.tol.bendAngle+'° · 판토 ±'+f.tol.panto+'mm · 정점거리 ±'+f.tol.vd+'mm</div>';
 }
 function calLoad(){
@@ -997,7 +999,7 @@ function calLoad(){
     if(!j.ok) return;
     box.innerHTML='<table class="tbl"><thead><tr><th>계산 적합도</th><th>건수</th><th>7일째 편함</th><th>흘러내림</th></tr></thead><tbody>'+
       j.bands.map(function(b){return '<tr style="cursor:default"><td>'+b.name+'</td><td>'+b.n+'</td><td><b>'+(b.rate==null?'-':b.rate+'%')+'</b></td><td>'+b.slip+'</td></tr>';}).join('')+'</tbody></table>'+
-      '<div class="label" style="margin-top:10px">적합도가 있는 확인 '+j.total+'건 기준. 적합도가 높을수록 편함 비율도 높아야 기준이 맞음.</div>'+ovrHtml(j.overrides)+fitHtml(j.fit);
+      '<div class="label" style="margin-top:10px">적합도가 있는 확인 '+j.total+'건 기준. 표본 수와 미응답을 함께 확인하세요.</div>'+ovrHtml(j.overrides)+fitHtml(j.fit);
   }).catch(function(){});
 }
 function ovrHtml(o){
@@ -1007,7 +1009,7 @@ function ovrHtml(o){
   return '<div class="eyebrow" style="margin-top:18px">사유 남기고 넘어간 건 (D-12, 막지 않고 기록)</div>'+
     '<div class="label" style="margin:4px 0 8px">순서 건너뜀 '+o.step_skip+'건 · 기준 미달 건넴 '+o.fit_below+'건. 기준 미달 건넴 중 7일째 확인 '+(fb.checked||0)+'건, 편함 '+(fb.rate==null?'-':fb.rate+'%')+'.</div>'+
     (rs?'<table class="tbl"><thead><tr><th>종류</th><th>사유</th><th>건수</th></tr></thead><tbody>'+rs+'</tbody></table>':'<div class="label">아직 없음</div>')+
-    '<div class="label" style="margin-top:8px">기준 미달 건넴의 편함 비율이 기준 안 건과 비슷하면 기준이 너무 엄격한 것, 낮으면 기준이 맞는 것.</div>';
+    '<div class="label" style="margin-top:8px">목표와의 차이와 편안함 사이의 관계는 응답 수와 선택 편향을 함께 확인하세요.</div>';
 }
 function stdLoad(){
   var box=document.getElementById('stdBox'); if(!box) return;
@@ -1085,7 +1087,7 @@ function boardRender(){
       '<div class="sm"><span class="label">오늘 매출</span><span class="mv">'+bwon(s.today)+'</span></div>'+
       '<div class="sm"><span class="label">이번 달</span><span class="mv">'+bwon(s.month)+'</span></div>'+
       '<div class="sm"><span class="label">재고 경고</span><span class="mv">'+s.lowStock.length+'품목</span></div>'+
-      '<div class="sm"><span class="label">7일째 불편</span><span class="mv">'+s.care.uncomf+'건</span></div></div>'; }).join('');
+      '<div class="sm"><span class="label">착용 불편</span><span class="mv">'+s.care.uncomf+'건</span></div></div>'; }).join('');
   if(el('opsBox')) el('opsBox').innerHTML=b.stores.map(function(s){ var d=s.care.done, ok=d-s.care.uncomf, p=d?Math.round(ok/d*100):null;
     return '<div class="qc-row"><span class="label">'+hesc(s.store)+'</span><div class="qc-track"><div class="qc-fill" style="width:'+(p||0)+'%;background:var(--'+(p==null?'line':(p>=80?'good':'warn'))+')"></div></div><span class="muted" style="text-align:right">'+(p==null?'-':p+'%')+'</span></div>'+
       '<div class="label" style="font-size:13px;margin:-2px 0 6px">완료 '+d+'건 · 기준 미달 건넴 '+s.fitBelow+'건 · 열린 A/S '+s.asOpen+'건</div>'; }).join('');

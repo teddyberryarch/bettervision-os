@@ -83,7 +83,7 @@
   var done = get();
   var idx = -1; STEPS.forEach(function(s,i){ if(s.p===page) idx=i; });
 
-  var html = '<div class="subnav-in"><a href="store.html"'+(page==='store.html'?' class="active"':'')+'>매장 홈</a><a href="counter.html"'+(page==='counter.html'?' class="active"':'')+'>접객 데스크</a><a href="quote.html"'+(page==='quote.html'?' class="active"':'')+'>견적서</a><span class="sn-div"></span>'+
+  var html = '<div class="subnav-in"><a href="store.html"'+(page==='store.html'?' class="active"':'')+'>매장 홈</a><a href="counter.html"'+(page==='counter.html'?' class="active"':'')+'>접객 데스크</a><a href="measure.html">안면 측정</a><a href="pd-lab.html">측정 비교</a><a href="quote.html"'+(page==='quote.html'?' class="active"':'')+'>견적서</a><span class="sn-div"></span>'+
     STEPS.map(function(s){
       var cls = (s.p===page?'active ':'') + (done[s.p.replace('.html','')]?'done':'');
       return '<a href="'+s.p+'" class="'+cls+'"><b>'+s.n+'</b> '+s.t+'</a>';

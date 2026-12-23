@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BETTERVISION · 측정 비교</title>
+<style>
+*{box-sizing:border-box;font-weight:400}
+:root{--line:#e5e3de;--mute:#696760;--ink:#1c1c1a;--paper:#f7f6f3}
+body{margin:auto;padding:0 24px 40px;max-width:1080px;background:var(--paper);color:var(--ink);font:17px/1.55 Pretendard,-apple-system,"Malgun Gothic",sans-serif;font-variant-numeric:tabular-nums;word-break:keep-all}
+header,.bar,nav{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}header{padding:20px 0;border-bottom:1px solid var(--line);font-size:15px}header span{letter-spacing:.19em}a{color:inherit;text-underline-offset:4px}h1{font-size:clamp(32px,4vw,46px);margin:28px 0 4px}h2{font-size:22px;margin:0}p{margin:6px 0 16px}small,label,summary,nav,.minor{font-size:15px;color:var(--mute)}
+nav{justify-content:flex-start;gap:16px}button,input,select{font:inherit;color:var(--ink);background:white;min-width:0;border-radius:8px;border:1px solid #c9c7bf;padding:9px 12px;min-height:44px;max-width:100%}
+button,summary{cursor:pointer}button{font-size:15px}button:hover{border-color:var(--ink)}button:disabled{opacity:.5;cursor:default}button.primary{background:var(--ink);color:white}select,input{display:block;margin-top:4px;width:100%;font-size:17px}input:focus,select:focus,button:focus-visible{outline:2px solid #9a7b4f;outline-offset:2px}
+.card{background:white;border-radius:10px;border:1px solid var(--line);padding:22px;margin:18px 0}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:14px 0}.panel{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}.kpi span{display:block;font-size:14px;color:var(--mute)}.kpi b{font-size:29px}
+table{border-collapse:collapse;font-size:15px;width:100%;text-align:right;white-space:nowrap}th,td{padding:10px;border-bottom:1px solid var(--line)}th{background:#efeee9}th:first-child,td:first-child{text-align:left}td button{padding:4px 10px;min-height:32px}.scroll{overflow:auto;margin:12px 0}.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#msg{color:#834035;margin:8px 0}video{display:none;transform:scaleX(-1);background:var(--ink);max-width:100%;width:400px;max-height:40vh;margin:auto;border-radius:8px}#live{margin:8px 0;text-align:center;color:#785a36}summary{padding:8px 0}details p{font-size:15px}
+[hidden]{display:none!important}
+@media(max-width:740px){body{padding:0 14px 32px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card{padding:14px}header{padding:14px 0}header span{font-size:13px}h1{font-size:31px}.kpi b{font-size:25px}input,select{font-size:16px;padding:9px 6px}}
+@media print{body{padding:0;background:white;font-size:11pt}nav,button,details,#entry,#msg,footer,.noprint{display:none!important}th,td{padding:4px;font-size:9pt}.scroll{overflow:visible}.card{padding:8px}tr{break-inside:avoid}}
+</style></head><body>
+<header><span>BETTERVISION</span><nav><a href="measure.html">안면 측정</a><a href="counter.html">접객 데스크</a></nav></header>
+<h1>촬영 조건별 PD 비교</h1>
+<p>같은 거리와 시선으로 매번 자세를 다시 잡고 3회 촬영하세요. 폰까지의 거리와 앱의 원거리·근거리 표시는 서로 다른 항목입니다.</p>
+<noscript>브라우저에서 자바스크립트를 허용해 주세요.</noscript>
+<div id="entry" class="card">
+<div class="bar"><h2>한 사람씩 기록하기</h2><div class="actions"><button type="button" id="next">다음 번호</button><button id="clear">전체 비우기</button></div></div>
+<div class="grid">
+<label>참여 번호<select id="person"></select></label>
+<label>측정 방식<select id="method"><option value="app">EyeMeasure</option><option value="rgb">BV 웹 카메라</option></select></label>
+<label>폰까지 거리 (cm)<input type="number" min="10" max="200" step="1" placeholder="모르면 비움" id="cm"></label>
+<label>바라본 곳<select id="gaze"><option>화면</option><option>카메라</option><option>원거리 표적</option><option>미확인</option></select></label>
+</div>
+<div id="camera" hidden>
+<video muted playsinline autoplay id="camVid"></video>
+<div id="live" role="status"></div>
+<div class="actions"><button id="run">웹 카메라로 1회 촬영</button><button id="stop" hidden>중단</button><small>촬영 시 외부 모델을 불러옵니다. 홍채 크기로 추정하며 깊이와 시선은 측정하지 않습니다.</small></div>
+</div>
+<form id="record">
+<div class="grid">
+<label><span id="farLabel">Far PD (mm)</span><input type="number" id="far" required min="40" max="99" step="0.001" placeholder="양안"></label>
+<label>Near PD (mm)<input type="number" id="near" min="35" max="99" step="0.001" placeholder="선택"></label>
+<label>얼굴 폭 (mm)<input type="number" id="width" min="75" max="250" step="0.1" placeholder="선택"></label>
+<label>촬영 상태<select id="state"><option>성공</option><option>인식 실패</option><option>자세 이탈</option><option>기기 오류</option><option>기타 실패</option></select></label>
+</div>
+<div class="bar"><small id="hint">앱 하단의 Far PD 항목을 입력하세요.</small><button id="append" class="primary">이번 측정 추가</button></div>
+</form>
+<div class="panel bar">
+<label>선택한 번호의 동공계 원거리 양안 PD (mm)<input type="number" id="ref" min="40" max="99" step="0.001" placeholder="촬영을 마친 뒤 입력"></label>
+<button id="setRef">기준값 반영</button>
+</div></div>
+<p id="msg" role="status"></p>
+<div class="bar"><h2 id="heading">내 결과</h2><small>단위 mm · 비교용 · 조제 사용 금지</small></div>
+<div class="grid kpi" id="kpi"></div>
+<p id="readout"></p>
+<div class="scroll"><table><thead><tr><th>촬영 조건</th><th>성공 / 시도</th><th>평균</th><th>최대−최소</th><th>표본 표준편차</th><th>평균 절대오차</th></tr></thead><tbody id="conditions"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>순서</th><th>거리</th><th>시선</th><th>PD</th><th>근거리</th><th>얼굴 폭</th><th>기준과 차이</th><th>상태</th><th class="noprint">수정</th></tr></thead><tbody id="log"></tbody></table></div>
+<section class="card">
+<h2>전체 참여자 비교</h2>
+<div class="scroll"><table><thead><tr><th>방식</th><th>참여</th><th>실패 / 시도</th><th>기준 대조</th><th>평균 절대오차</th><th>평균 편차</th><th>최대 절대오차</th></tr></thead><tbody id="totals"></tbody></table></div>
+<p class="minor">기준값이 있는 성공 건만 오차를 계산합니다. 같은 사람이 여러 번 측정하면 그만큼 더 반영됩니다. 거리와 시선이 섞인 전체 평균으로 기기 우열을 정하지 마세요.</p>
+<details><summary>반복 측정과 기준값을 읽는 방법</summary><p>동일한 거리와 시선으로 3회 이상 성공한 경우에만 조건별 표본 표준편차를 계산합니다. 거리를 기록하지 않거나 시선이 미확인인 행은 묶어서 반복성을 판단하지 않습니다. 화면을 보는 거리도 결과에 영향을 줄 수 있습니다.</p><p>평균 편차는 각 PD에서 동공계 값을 뺀 뒤 평균한 값입니다. 평균 절대오차는 차이를 절댓값으로 바꾼 후 평균합니다. 앱의 근거리 값과 얼굴 폭에는 원거리 기준을 적용하지 않습니다. BV 카메라 값은 원거리 보정이 없는 영상 추정값입니다.</p></details>
+</section>
+<footer><div class="actions"><button id="save" class="primary">전체 CSV 저장</button><button id="open">CSV 이어서 열기</button><input type="file" accept=".csv" id="file" hidden><button id="print">현재 결과 인쇄</button></div>
+<p class="minor">이름과 사진은 저장하지 않습니다. 창을 닫기 전에 CSV를 저장하세요. 동의한 참여자만 기록하고 파일을 안전하게 보관하세요. 이 실험은 고객 기록을 바꾸지 않습니다.</p></footer>
+<script src="assets/bv-measure.js"></script>
+<script src="assets/pd-lab.js"></script>
+</body></html>

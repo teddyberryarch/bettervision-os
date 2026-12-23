@@ -1,18 +1,5 @@
-/* ============================================================
-   BETTERVISION — BV-Measure 엔진 v0.3 (09.24 OS 배포본: QC 실패 시 오류 안내 중복 제거)
-   단일 엔진 / 3진입점(phone·ipad·rig) 구조.
-   설계서: BV_측정시스템_설계서_v0.3.md
-
-   내보내는 전역:
-     window.bvFaceMeasure(onDone,onErr,onStat[,opts])  ← 하위호환(기존 customer.html)
-     window.BVMeasure = { measure, submit, __ready }    ← v0.3 정식 인터페이스
-     window.__bvFaceReady                                ← 모델 로딩 여부
-
-   원칙(설계서 §4):
-     ① 영상/프레임 업로드 금지 — 수치+메타만 전송
-     ② confidence < 0.7 → provisional 플래그
-     ③ 저장 성공 시 customers.size/pd 캐시 갱신 + 타임라인 append (서버 책임)
-   ============================================================ */
+/* BETTERVISION · 웹 카메라 비교 엔진 v0.4
+   홍채 환산값은 항상 임시값. 측정과 전송은 분리하고 촬영 영상은 저장하지 않는다. */
 (function () {
   "use strict";
 
@@ -39,6 +26,7 @@
   var CONF_PROVISIONAL = 0.7;
 
   var landmarker = null;
+  var initializing=null;
   window.__bvFaceReady = false;
 
   var FaceLandmarker, FilesetResolver;
@@ -46,18 +34,20 @@
   // 모델 지연 로딩 (첫 measure 호출 시 1회)
   function ensureModel() {
     if (landmarker) return Promise.resolve(true);
-    return import(MP_BASE)
+    if(initializing)return initializing;
+    initializing=import(MP_BASE + "/vision_bundle.mjs")
       .then(function (mod) {
         FaceLandmarker = mod.FaceLandmarker;
         FilesetResolver = mod.FilesetResolver;
         return FilesetResolver.forVisionTasks(MP_BASE + "/wasm");
       })
       .then(function (fs) {
-        return FaceLandmarker.createFromOptions(fs, {
-          baseOptions: { modelAssetPath: MODEL, delegate: "GPU" },
+        var create = delegate=>FaceLandmarker.createFromOptions(fs, {
+          baseOptions: { modelAssetPath: MODEL, delegate: delegate },
           runningMode: "VIDEO",
-          numFaces: 1
+          numFaces: 2
         });
+        return create("GPU").catch(()=>create("CPU"));
       })
       .then(function (lm) {
         landmarker = lm;
@@ -68,10 +58,10 @@
         window.__bvFaceReady = false;
         console.warn("[BVMeasure] model init fail", e);
         return false;
-      });
+      }).finally(()=>{initializing=null;});
+    return initializing;
   }
-  // 페이지 로드 직후 백그라운드 프리로드(선택) — 실패해도 조용히
-  ensureModel();
+
 
   function D(a, b, W, H) {
     return Math.hypot((a.x - b.x) * W, (a.y - b.y) * H);
@@ -147,160 +137,109 @@
     };
   }
 
-  /* ---------------- 핵심 측정 (RGB/웹캠 · MediaPipe) ---------------- */
-  function measureWebcam(opts, onDone, onErr, onStat) {
-    opts = opts || {};
-    var device = opts.device || "phone";
-    // TrueDepth 경로는 별도 브릿지에서 주입(iOS). 여기선 RGB 홍채환산.
-    var method = "iris_scale";
-
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !document.getElementById("camVid")) {
-      if (onErr) onErr("카메라와 보안 연결을 확인해 주세요.");
-      return;
+  // 촬영 조건 선별용 초기값. 절대 거리, 주시 방향, 광학 허용오차가 아니다.
+  function inspect(L,W,H) {
+    var indices=[1,10,152,234,454,468,469,471,473,474,476,159,145,386,374];
+    if(!L || !indices.every(i=>L[i] && Number.isFinite(L[i].x) && Number.isFinite(L[i].y)))
+      return {reason:"얼굴과 두 눈이 모두 보이게 해 주세요."};
+    var p=estimatePose(L,W,H);
+    var dx=(L[473].x-L[468].x)*W, dy=(L[473].y-L[468].y)*H;
+    var roll=Math.atan2(Math.abs(dy),Math.abs(dx))*180/Math.PI;
+    var fw=D(L[234],L[454],W,H);
+    var right=D(L[469],L[471],W,H), left=D(L[474],L[476],W,H);
+    var iris=(right+left)/2;
+    if (Math.abs((L[468].x+L[473].x)/2-.5)>.16 ||
+        Math.abs((L[468].y+L[473].y)/2-.46)>.19)
+      return {reason:"두 눈을 화면 중앙에 맞춰 주세요."};
+    if (fw/W>.86 || L[234].x<.025 || L[454].x>.975)
+      return {reason:"얼굴이 너무 큽니다. 조금 멀리 움직여 주세요."};
+    if(fw/W<.32 || Math.min(left,right)<=QC.irisPxMin)
+      return {reason:"조금 가까이 오거나 조명을 밝게 해 주세요."};
+    if(roll>5) return {reason:"두 눈을 수평으로 맞춰 주세요."};
+    if(p.yaw>QC.yawMax || p.pitch>QC.pitchMax)
+      return {reason:"카메라를 눈높이에 두고 정면을 봐 주세요."};
+    if(Math.min(D(L[159],L[145],W,H),D(L[386],L[374],W,H))<iris*.22)
+      return {reason:"두 눈을 자연스럽게 떠 주세요."};
+    if(Math.abs(right-left)/iris>.18) return {reason:"양쪽 홍채 인식이 다릅니다. 반사광과 자세를 확인하세요."};
+    return {pd:Math.hypot(dx,dy)*IRIS_MM/iris,fw:fw*IRIS_MM/iris,iris,roll,yaw:p.yaw,pitch:p.pitch};
+  }
+  function summarize(samples,device){
+    if(samples.length<QC.minSamples) return {reason:"연속 표본이 부족합니다. 다시 촬영하세요."};
+    var pd=samples.map(x=>x.pd), widths=samples.map(x=>x.fw);
+    var center=med(pd.slice()), face=med(widths.slice()), std=stdev(pd);
+    if(!Number.isFinite(std) || !Number.isFinite(face) || std>1.25 || stdev(widths)>3)
+      return {reason:"값이 흔들립니다. 거리와 시선을 고정하고 다시 재세요."};
+    if(center<QC.pdMin || center>QC.pdMax || face<QC.faceWidthMin || face>QC.faceWidthMax)
+      return {reason:"추정 범위를 벗어났습니다. 직접 측정해 주세요."};
+    var out=emptyResult('iris_scale',device);
+    out.pd=+center.toFixed(1); out.face_width=+face.toFixed(1); out.pd_std=+std.toFixed(2);
+    out.confidence=scoreConfidence({n:samples.length,irisPx:med(samples.map(x=>x.iris)),
+      yaw:Math.max(...samples.map(x=>x.yaw)),pitch:Math.max(...samples.map(x=>x.pitch)),pdStd:std,method:'iris_scale'});
+    out.qc={passed:true,reasons:[],frames:samples.length,face_std:+stdev(widths).toFixed(2)};
+    out.provisional=true;
+    return out;
+  }
+  var active=null;
+  function cancel(){if(active) active('촬영을 취소했습니다.');}
+  if(window.addEventListener){
+    window.addEventListener('pagehide',cancel);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel();});
+  }
+  function measureWebcam(opts,onDone,onErr,onStat){
+    var vid=document.getElementById('camVid'), stream, timer, frame, ended=false;
+    if(active) return onErr && onErr('촬영 중입니다. 완료 후 다시 눌러 주세요.');
+    if(!vid || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+      return onErr && onErr('카메라와 보안 연결을 확인해 주세요.');
+    function stop(s){if(s)s.getTracks().forEach(t=>t.stop());}
+    function finish(error,result){
+      if(ended)return;
+      ended=true; clearTimeout(timer); if(frame) cancelAnimationFrame(frame);
+      stop(stream); vid.srcObject=null; vid.style.display='none'; active=null;
+      if(error){if(onErr)onErr(error);return;}
+      if(onDone)onDone(result);
     }
-    ensureModel().then(function (ok) {
-      if (!ok || !landmarker) {
-        onErr && onErr("모델 로딩 전이에요. 잠시 후 다시.");
-        return;
+    active=finish;
+    timer=setTimeout(()=>finish('준비 시간이 길어집니다. 연결과 카메라 권한을 확인하세요.'),30000);
+    async function start(){
+      var ok=await ensureModel();
+      if(ended)return;
+      if(!ok) return finish('분석 모델을 열 수 없습니다. 인터넷 연결을 확인하거나 직접 입력하세요.');
+      var s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});
+      if(ended){stop(s);return;}
+      stream=s; vid.srcObject=s; vid.style.display='block';
+      await vid.play();
+      if(ended)return;
+      clearTimeout(timer);
+      var samples=[],last=-1,reason='얼굴을 중앙에 맞춰 주세요.', first=0;
+      timer=setTimeout(()=>finish('촬영 미완료 · '+reason),10000);
+      function loop(){
+        if(ended)return;
+        try{
+          if(vid.readyState>=2 && vid.currentTime!==last && vid.videoWidth && vid.videoHeight){
+            last=vid.currentTime;
+            var now=performance.now(), r=landmarker.detectForVideo(vid,now), faces=r.faceLandmarks||[];
+            var a=faces.length>1?{reason:'한 사람만 화면에 들어오게 해 주세요.'}:inspect(faces[0],vid.videoWidth,vid.videoHeight);
+            if(a.reason){
+              samples=[];reason=a.reason;
+            }else{
+              if(!samples.length) first=now;
+              samples.push(a);
+              if(samples.length>45)samples.shift();
+              reason='거리와 시선을 유지하세요. 유효 프레임 '+samples.length+'개';
+              if(samples.length>=QC.minSamples && now-first>=1100){
+                var out=summarize(samples,(opts&&opts.device)||'phone');
+                if(!out.reason)return finish(null,out);
+                reason=out.reason;samples=[];
+              }
+            }
+            if(onStat)onStat(reason);
+          }
+          frame=requestAnimationFrame(loop);
+        }catch(e){finish('영상 분석이 중단됐습니다. 다시 촬영하세요.');}
       }
-      var stream;
-      navigator.mediaDevices
-        .getUserMedia({ video: { facingMode: "user", width: 640, height: 480 } })
-        .then(function (s) {
-          stream = s;
-          var vid = document.getElementById("camVid");
-          vid.srcObject = stream;
-          vid.style.display = "block";
-          vid.play().catch(function () {});
-          onStat && onStat("얼굴을 화면 중앙에 맞춰주세요…");
-
-          var samples = [];
-          var poseBad = 0;
-          var lastIris = 0;
-          var lastPose = { yaw: 0, pitch: 0 };
-          var t0 = performance.now();
-
-          var lastFrameTime = -1;
-          function loop() {
-            var now = performance.now();
-            var W = vid.videoWidth || 640,
-              H = vid.videoHeight || 480;
-            var r = null;
-            try {
-              if (vid.readyState >= 2 && vid.currentTime !== lastFrameTime) {
-                lastFrameTime = vid.currentTime;
-                r = landmarker.detectForVideo(vid, now);
-              }
-            } catch (e) {}
-            if (r && r.faceLandmarks && r.faceLandmarks[0]) {
-              var L = r.faceLandmarks[0];
-              var irisPx = D(L[469], L[471], W, H);
-              var pdPx = D(L[468], L[473], W, H);
-              var fwPx = D(L[234], L[454], W, H);
-              var pose = estimatePose(L, W, H);
-              lastIris = irisPx;
-              lastPose = pose;
-              // QC: 자세 통과한 프레임만 채집
-              var poseOk = pose.yaw <= QC.yawMax && pose.pitch <= QC.pitchMax;
-              if (irisPx > QC.irisPxMin && poseOk) {
-                var sc = IRIS_MM / irisPx;
-                samples.push({ pd: pdPx * sc, fw: fwPx * sc });
-              } else if (!poseOk) {
-                poseBad++;
-              }
-              onStat &&
-                onStat(
-                  "측정 중… " +
-                    samples.length +
-                    (poseOk ? "" : " · 정면을 봐주세요")
-                );
-            }
-            if (now - t0 < 3000 && samples.length < 45) {
-              requestAnimationFrame(loop);
-            } else {
-              finish();
-            }
-          }
-
-          function finish() {
-            stream.getTracks().forEach(function (t) {
-              t.stop();
-            });
-            var vid2 = document.getElementById("camVid");
-            vid2.style.display = "none";
-            vid2.srcObject = null;
-
-            var out = emptyResult(method, device);
-            var reasons = [];
-
-            // ---- QC 게이트 판정 (설계서 §3 단계2) ----
-            if (samples.length < QC.minSamples) reasons.push("표본 부족");
-            if (lastIris <= QC.irisPxMin) reasons.push("얼굴 인식 약함");
-            if (lastPose.yaw > QC.yawMax || lastPose.pitch > QC.pitchMax)
-              reasons.push("자세 기울음");
-
-            if (samples.length < QC.minSamples) {
-              out.qc = { passed: false, reasons: reasons };
-              onErr && onErr("정면·조명을 확인하고 다시 측정해 주세요.");
-              onDone && onDone(out); // 실패도 결과 객체로 반환(로깅용, 저장은 안 함)
-              return;
-            }
-
-            var pdArr = samples.map(function (s) {
-              return s.pd;
-            });
-            var fwArr = samples.map(function (s) {
-              return s.fw;
-            });
-            var pd = med(pdArr.slice());
-            var fw = med(fwArr.slice());
-            var pdStd = stdev(pdArr);
-
-            // 상식 범위 벗어나면 반려
-            if (pd < QC.pdMin || pd > QC.pdMax) reasons.push("PD 범위 이상");
-            if (fw < QC.faceWidthMin || fw > QC.faceWidthMax)
-              reasons.push("안면폭 범위 이상");
-
-            var conf = scoreConfidence({
-              n: samples.length,
-              irisPx: lastIris,
-              yaw: lastPose.yaw,
-              pitch: lastPose.pitch,
-              pdStd: pdStd,
-              method: method
-            });
-
-            out.pd = Math.round(pd * 10) / 10;
-            out.face_width = Math.round(fw * 10) / 10;
-            // 정면 RGB로는 귀 위치·랩각·코 각도 확정 불가 → null 유지(측면/리그에서 채움)
-            out.confidence = reasons.length ? Math.min(conf, 0.5) : conf;
-            // 영상의 반복성은 실제 길이의 정확도를 보증하지 않는다.
-            out.provisional = method === "iris_scale" || out.confidence < CONF_PROVISIONAL;
-            out.qc = { passed: reasons.length === 0, reasons: reasons };
-            if (reasons.length) {
-              onErr && onErr("다시 측정해 주세요. " + reasons.join(", "));
-              return;
-            }
-            out.pd_std = Math.round(pdStd * 100) / 100;
-
-            onStat &&
-              onStat(
-                "측정 완료 · PD " +
-                  out.pd +
-                  "mm · 촬영 품질 점수 " +
-                  Math.round(out.confidence * 100) +
-                  "/100" +
-                  (out.provisional ? " (임시)" : "")
-              );
-            onDone && onDone(out);
-          }
-
-          requestAnimationFrame(loop);
-        })
-        .catch(function () {
-          onErr && onErr("카메라 권한이 필요해요.");
-        });
-    });
+      loop();
+    }
+    start().catch(e=>finish(e.name==='NotAllowedError'?'브라우저에서 카메라 접근을 허용하세요.':'카메라를 시작할 수 없습니다. 다른 앱의 카메라를 닫고 다시 시도하세요.'));
   }
 
   /* ---------------- 서버 제출 (설계서 §4 API) ---------------- */
@@ -339,6 +278,7 @@
     __ready: function () {
       return !!window.__bvFaceReady;
     },
+    cancel: cancel,
     measure: measureWebcam, // (opts, onDone, onErr, onStat)
     submit: submit
   };

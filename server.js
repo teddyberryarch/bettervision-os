@@ -298,15 +298,17 @@ async function api(req, res, url){
       const b=await body(req); const cur=await db.getAftercare(b.id);
       if(!cur) return send(res,404,{ok:false,error:'확인 건이 없어요'});
       if(!scopeOK(cur.store)) return send(res,403,{ok:false,error:'다른 지점 건이에요'});
-      const r=await db.recordAftercare(b.id, Object.assign({},b,{source:'매장 전화'})); return send(res, r.ok?200:400, r);
+      const r=await db.recordAftercare(b.id, Object.assign({},b,{source:'매장 전화',who:U})); return send(res, r.ok?200:400, r);
     }
     if(req.method==='GET' && url.pathname==='/api/aftercare/mine'){
+      if(AUTH_ON || process.env.DEMO_SEED==='off')return send(res,200,{ok:true,items:[]});
       const cid=url.searchParams.get('customer_id'); if(!cid) return send(res,400,{ok:false,error:'customer_id 필요'});
       return send(res,200,{ok:true, items:await db.pendingAftercareFor(cid), issues:db.CARE_ISSUES, questions:db.CARE_QUESTIONS});
     }
     if(req.method==='POST' && url.pathname==='/api/aftercare/respond'){
+      if(AUTH_ON || process.env.DEMO_SEED==='off')return send(res,403,{ok:false,error:'매장에서 기록하세요.'});
       const b=await body(req); const cur=await db.getAftercare(b.id);
-      if(!cur || +cur.customer_id!==+b.customer_id) return send(res,404,{ok:false,error:'확인 건이 없어요'});
+      if(!cur || cur.fit_result_id || +cur.customer_id!==+b.customer_id) return send(res,404,{ok:false,error:'확인 건이 없어요'});
       const r=await db.recordAftercare(b.id,{comfort:b.comfort,issues:b.issues,note:b.note,source:'손님 앱',onlyPending:true});
       return send(res, r.ok?200:400, {ok:r.ok, error:r.error, comfort:r.comfort});
     }
@@ -465,8 +467,15 @@ const server=http.createServer(function(req,res){
 });
 
 db.init().then(function(){
-  server.listen(PORT,process.env.BV_LISTEN_HOST || undefined,function(){ console.log('BETTERVISION OS up on '+PORT+(db.ready?' (DB ready)':' (DB OFF — 메모리 폴백)')); });
+  server.listen(PORT,process.env.BV_LISTEN_HOST || undefined,function(){
+    console.log('BETTERVISION OS up on '+PORT+(db.ready?' (DB ready)':' (DB OFF — 메모리 폴백)'));
+    if(process.platform==='win32' && process.env.BV_OPEN_DEMO==='1' && !db.ready &&
+       process.env.BV_LISTEN_HOST==='127.0.0.1' && PORT==='37849'){
+      require('node:child_process').execFile('explorer.exe',['http://127.0.0.1:37849/pd-lab.html'],()=>{});
+    }
+  });
 }).catch(function(e){
-  console.error('DB init failed, 정적만 동작:',e.message);
+  if(process.env.DATABASE_URL){ console.error('DB 초기화 실패. 임시 데이터로 전환하지 않습니다.');process.exit(1); }
+  console.error('DB init failed:',e.message);
   server.listen(PORT,process.env.BV_LISTEN_HOST || undefined,function(){ console.log('BETTERVISION OS up on '+PORT+' (DB OFF)'); });
 });
