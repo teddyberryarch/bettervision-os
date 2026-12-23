@@ -21,14 +21,14 @@ jobs:
           stage="$RUNNER_TEMP/bv-stage"
           mkdir -p "$stage/Payload"
           xcodebuild -quiet -project ios/BVDepth.xcodeproj -target BVDepth -sdk iphoneos \
-            -configuration Release CODE_SIGNING_ALLOWED=NO ARCHS=arm64 \
+            -configuration Release CODE_SIGNING_ALLOWED=NO MARKETING_VERSION=0.5 CURRENT_PROJECT_VERSION=5 ARCHS=arm64 \
             SYMROOT="$out/build" OBJROOT="$out/obj" build
           ditto "$out/build/Release-iphoneos/BVDepth.app" "$stage/Payload/BVDepth.app"
           cd "$stage"
           app=Payload/BVDepth.app
           plutil -lint "$app/Info.plist"
           plutil -extract NSCameraUsageDescription raw "$app/Info.plist"
-          lipo -verify_arch arm64 "$app/BVDepth"
+          lipo "$app/BVDepth" -verify_arch arm64
           for asset in td-lab.html try-on.html depth-link.js; do test -s "$app/$asset"; done
           test ! -e "$app/embedded.mobileprovision"
           zip -qry "$RUNNER_TEMP/BVDepth-unsigned.ipa" Payload
