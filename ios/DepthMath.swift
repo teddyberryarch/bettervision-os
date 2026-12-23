@@ -37,6 +37,11 @@ struct Reading {
 
 struct Burst {
     static let required = 12
+    static func display(_ code: String) -> String {
+        let fields = code.split(separator:"-")
+        guard fields.count == 5, let gap = Int(fields[1]), let distance = Int(fields[2]) else { return "" }
+        return "추정 \(gap/10).\(gap%10) mm  ·  거리 \(distance) mm"
+    }
     private(set) var readings: [Reading] = []
     private var last = -Double.infinity
     mutating func append(_ r: Reading, at t: Double) -> String? {

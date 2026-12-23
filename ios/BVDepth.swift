@@ -10,6 +10,8 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
     @Published var active = false
     @Published var codes: [String] = []
     @Published var count = 0
+    @Published var depthFrames = 0
+    @Published var peak = 0
     private let session = ARSession()
     private var runID = UUID()
     private var last = -Double.infinity
@@ -33,6 +35,8 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
         }
         let id = UUID()
         runID = id
+        depthFrames = 0
+        peak = 0
         count = 0
         last = -Double.infinity
         burst = Burst()
@@ -46,7 +50,7 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
         session.run(config, options: [.resetTracking, .removeExistingAnchors])
         DispatchQueue.main.asyncAfter(deadline:.now()+15) { [weak self] in
             guard let self = self, self.active, self.runID == id else { return }
-            self.stop("시간 초과 · " + self.reason)
+            self.stop(self.depthFrames == 0 ? "깊이 프레임이 없습니다. 전면 센서를 확인하세요." : "시간 초과 · " + self.reason)
         }
     }
     func stop(_ text: String) {
@@ -102,7 +106,7 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
         }
         let a = raw(l), b = raw(r)
         reason = "깊이 신호를 확인 중입니다."
-        guard data.depthDataAccuracy == .absolute else { return nil }
+        guard data.depthDataAccuracy == .absolute else { reason = "절대 거리 데이터가 없습니다."; return nil }
         let map = data.converting(toDepthDataType:kCVPixelFormatType_DepthFloat32).depthDataMap
         let w = Double(CVPixelBufferGetWidth(image)), h = Double(CVPixelBufferGetHeight(image))
         let dw = Double(CVPixelBufferGetWidth(map)), dh = Double(CVPixelBufferGetHeight(map))
@@ -114,8 +118,11 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
         return Reading.estimate(a,b,z1:z1,z2:z2,width:w,height:h,fx:Double(k.columns.0.x),fy:Double(k.columns.1.y))
     }
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        guard active, frame.timestamp-last >= 0.085, let data = frame.capturedDepthData else { return }
-        last = frame.timestamp
+        let timestamp = frame.capturedDepthDataTimestamp
+        guard active, timestamp.isFinite, timestamp > 0, timestamp-last >= 0.085,
+              abs(frame.timestamp-timestamp) <= 0.035, let data = frame.capturedDepthData else { return }
+        last = timestamp
+        depthFrames += 1
         guard let reading = autoreleasepool(invoking: { self.sample(frame,data) }) else {
             message = reason
             burst = Burst()
@@ -124,6 +131,7 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
         }
         let code = burst.append(reading,at:last)
         count = burst.readings.count
+        peak = max(peak,count)
         reason = "휴대폰을 가만히 유지해 주세요."
         message = reason
         if let code = code {
@@ -147,10 +155,14 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
                     Text("폰을 눈높이 약 40 cm에 두고 중앙 점을 봐 주세요.").font(.footnote)
                     Text(reader.message).multilineTextAlignment(.center).font(.callout)
                     ProgressView(value:Double(reader.count),total:Double(Burst.required))
+                    Text("깊이 표본 \(reader.depthFrames)   ·   최대 연속 유효 \(reader.peak) / 12").font(.caption)
                     Spacer()
                     if !reader.active {
                         ForEach(reader.codes.indices, id:\.self) { i in
-                            Text("\(i+1)    " + reader.codes[i]).font(.system(.body,design:.monospaced))
+                            VStack(spacing:1) {
+                                Text("\(i+1)회   " + Burst.display(reader.codes[i])).font(.footnote)
+                                Text(reader.codes[i]).font(.system(.callout,design:.monospaced))
+                            }
                         }
                     }
                     if reader.active {
@@ -162,13 +174,13 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
                         if !reader.codes.isEmpty {
                             HStack(spacing:26) {
                                 ShareLink(item:reader.codes.joined(separator:"\n")) { Text("숫자 코드 공유") }
-                                Button("모두 지우기") { reader.codes.removeAll(); reader.message = "새 측정을 시작하세요." }
+                                Button("모두 지우기") { reader.codes.removeAll(); reader.depthFrames = 0; reader.peak = 0; reader.message = "새 측정을 시작하세요." }
                             }
                         }
                     }
                     Text("영상은 기기에서만 처리합니다.").font(.caption)
                 }.padding(22)
-                Circle().frame(width:13,height:13).allowsHitTesting(false)
+                if reader.active { Circle().frame(width:13,height:13).allowsHitTesting(false) }
             }.foregroundColor(.black).tint(Color(red:0.46,green:0.34,blue:0.18))
             .onChange(of:phase) { p in if p != .active && reader.active { reader.stop("다시 시작해 주세요.") } }
         }
