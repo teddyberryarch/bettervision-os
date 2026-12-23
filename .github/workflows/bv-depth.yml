@@ -14,3 +14,34 @@ jobs:
         with:
           persist-credentials: false
       - run: bash ios/verify.sh
+      - name: Build iPhone test package without credentials
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/bv-build"
+          stage="$RUNNER_TEMP/bv-stage"
+          mkdir -p "$stage/Payload"
+          xcodebuild -quiet -project ios/BVDepth.xcodeproj -target BVDepth -sdk iphoneos \
+            -configuration Release CODE_SIGNING_ALLOWED=NO ARCHS=arm64 \
+            SYMROOT="$out/build" OBJROOT="$out/obj" build
+          ditto "$out/build/Release-iphoneos/BVDepth.app" "$stage/Payload/BVDepth.app"
+          cd "$stage"
+          app=Payload/BVDepth.app
+          plutil -lint "$app/Info.plist"
+          plutil -extract NSCameraUsageDescription raw "$app/Info.plist"
+          lipo -verify_arch arm64 "$app/BVDepth"
+          for asset in td-lab.html try-on.html depth-link.js; do test -s "$app/$asset"; done
+          test ! -e "$app/embedded.mobileprovision"
+          zip -qry "$RUNNER_TEMP/BVDepth-unsigned.ipa" Payload
+          cd "$RUNNER_TEMP"
+          unzip -tq BVDepth-unsigned.ipa
+          shasum -a 256 BVDepth-unsigned.ipa | tee BVDepth-unsigned.sha256
+      - name: Save unsigned package for local development signing
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: BVDepth-iPhone-unsigned
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+          path: |
+            ${{ runner.temp }}/BVDepth-unsigned.ipa
+            ${{ runner.temp }}/BVDepth-unsigned.sha256
