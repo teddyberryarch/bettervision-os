@@ -49,3 +49,41 @@
   syncVisit();
  }).catch(()=>{if(!ended)$('identity').textContent='손님을 연결할 수 없어 비교만 가능합니다. 접객 데스크에서 다시 선택하세요.'});
 })();
+// Reviewed, local import. The only outbound operation is the existing staff save action.
+function readMobileVisit(raw){
+ if(typeof raw!=='string'||raw.length>8192)throw Error('size');
+ const data=JSON.parse(raw);
+ const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+ const ratings=(v,hasKey)=>exact(v,hasKey?['key',...fields]:fields)&&fields.every(k=>labels[k].includes(v[k]));
+ if(!exact(data,['source','choices','favorite','after'])||data.source!=='manual'||!Array.isArray(data.choices)||!data.choices.length||data.choices.length>9)throw Error('schema');
+ const set=new Set();
+ for(const row of data.choices){
+  if(!ratings(row,true)||typeof row.key!=='string'||!/^[SML]{2}$/.test(row.key)||set.has(row.key))throw Error('row');
+  set.add(row.key);
+ }
+ if(!set.has(data.favorite)||(data.after!==null&&!ratings(data.after,false)))throw Error('selection');
+ return data
+}
+if(typeof document!=='undefined'&&document.getElementById('desk')?.insertAdjacentElement){
+ const wrap=elem('div',''),link=elem('a','모바일 피팅 데모 열기 ↗'),note=elem('p','사진과 도수 없이 선택한 조합과 착용감만 읽습니다.');
+ link.href='https://bettervision-mobile-lab.flowingchipmunk32.chatgpt.site';link.target='_blank';link.rel='noopener noreferrer';
+ const pickFile=elem('input','');pickFile.type='file';pickFile.accept='.json,application/json';pickFile.hidden=true;
+ const loadMobile=button('모바일 기록 읽기',()=>pickFile.click());
+ wrap.className='line';wrap.append(link,loadMobile,pickFile,note);
+ $('customerBar').insertAdjacentElement('afterend',wrap);
+ const empty=()=>!records.size&&!sample&&!picked&&!favorite&&!$('code').value.trim()&&!$('code').readOnly;
+ pickFile.onchange=async e=>{
+  const file=e.target.files[0];pickFile.value='';if(!file)return;
+  if(!empty()){note.textContent='새 상담에서만 읽을 수 있습니다.';return}
+  try{
+   if(file.size>8192)throw Error();
+   const r=readMobileVisit(await file.text());
+   if(!empty()||document.hidden)return;
+   if(!window.confirm('현재 상담자의 기록이 맞습니까? 고객 식별 정보가 없는 파일입니다. '+r.choices.length+'개 조합, 선호 '+nameOf(r.favorite)+'를 불러옵니다.'))return;
+   for(const {key,...rating} of r.choices)records.set(key,rating);
+   favorite=r.favorite;selectPair(favorite);
+   if(r.after){after=r.after;for(const k of fields)$('after_'+k).value=after[k];showReview()}
+   note.textContent='가져왔습니다. 고객과 동의를 확인한 뒤 별도로 저장하세요.';
+  }catch{note.textContent='모바일 결과에서 받은 착용감 JSON 파일을 확인하세요.'}
+ };
+}
