@@ -137,15 +137,32 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     }
 }
 
+// A single, local-only acquisition. No images, depth maps, identifiers or
+// handoff tokens in this payload. Mesh sections are not a physical head width.
+struct FitSnapshot: Encodable {
+    let format = "BV-FIT-1"
+    let samples: Int
+    let gapMM, distanceMM, rangeMM, width8MM, width14MM, relief8MM, relief14MM: Double
+    var json: String {
+        guard let data = try? JSONEncoder().encode(self) else { return "" }
+        return String(decoding:data,as:UTF8.self)
+    }
+}
+
 final class Reader: NSObject, ObservableObject, ARSessionDelegate {
     @Published var message = "안경을 벗고 세로로 들어 주세요."
     @Published var active = false
+    @Published var combined = true
+    @Published var snapshot: FitSnapshot?
     @Published var shapeMode = true
     @Published var shapeCode = ""
     private var shapes: [FaceProfile] = []
     private var faceID: UUID?
-    var required: Int { shapeMode ? 5 : Burst.required }
+    var required: Int { !combined && shapeMode ? 5 : Burst.required }
     func reset() {
+        if active { stop("") }
+        snapshot = nil
+        count = 0
         codes.removeAll()
         shapeCode = ""
         depthFrames = 0
@@ -163,7 +180,7 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
     private var reason = "얼굴을 화면 중앙에 맞춰 주세요."
 
     func start() {
-        guard !active, (shapeMode ? shapeCode.isEmpty : codes.count < 3) else { return }
+        guard !active, snapshot == nil, (shapeMode ? shapeCode.isEmpty : codes.count < 3) else { return }
         guard ARFaceTrackingConfiguration.isSupported,
               AVCaptureDevice.default(.builtInTrueDepthCamera, for: .video, position: .front) != nil else {
             message = "전면 TrueDepth 카메라가 필요합니다."; return
@@ -172,7 +189,7 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
         case .authorized: break
         case .notDetermined:
             AVCaptureDevice.requestAccess(for:.video) { ok in
-                DispatchQueue.main.async { self.message = ok ? "준비됐습니다. 측정을 눌러 주세요." : "설정에서 카메라 접근을 허용해 주세요." }
+                DispatchQueue.main.async { if ok && UIApplication.shared.applicationState == .active { self.start() } else { self.message = ok ? "준비됐습니다. 측정을 눌러 주세요." : "설정에서 카메라 접근을 허용해 주세요." } }
             }
             return
         default: message = "설정에서 카메라 접근을 허용해 주세요."; return
@@ -296,6 +313,51 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
             stop("얼굴 단면을 읽었습니다.")
         }
     }
+    private func discardPair() {
+        burst = Burst()
+        shapes.removeAll()
+        count = 0
+        message = reason
+    }
+    private func collectFit(_ frame: ARFrame, _ data: AVDepthData, _ t: Double) {
+        guard let f = frame.anchors.compactMap({ $0 as? ARFaceAnchor }).first,
+              let r = autoreleasepool(invoking: { self.sample(frame,data) }) else {
+            discardPair()
+            return
+        }
+        if faceID != f.identifier { discardPair(); faceID = f.identifier }
+        reason = "약 40 cm 거리에서 두 눈과 코가 보이게 해 주세요."
+        guard (350...450).contains(r.distance) else { discardPair(); return }
+        let a = f.leftEyeTransform.columns.3, b = f.rightEyeTransform.columns.3
+        let mesh = f.geometry
+        guard let profile = FaceProfile.sample(mesh.vertices,mesh.triangleIndices,
+                    x:Double(a.x+b.x)/2, y:Double(a.y+b.y)/2) else { discardPair(); return }
+        _ = burst.append(r,at:t)
+        shapes.append(profile)
+        // Keep only measurements from the exact same stable video frames.
+        shapes = Array(shapes.suffix(burst.readings.count))
+        count = shapes.count
+        peak = max(peak,count)
+        reason = "정면을 보며 잠시 멈춰 주세요."
+        message = reason
+        guard count == Burst.required else { return }
+        let widths = shapes.map { $0.upper.width }
+        let lower = shapes.map { $0.lower.width }
+        let upperZ = shapes.map { $0.upper.relief }
+        let lowerZ = shapes.map { $0.lower.relief }
+        func span(_ a: [Double]) -> Double { (a.max() ?? 0) - (a.min() ?? 0) }
+        guard [widths,lower,upperZ,lowerZ].allSatisfy({span($0) <= 3}) else {
+            reason = "얼굴 단면이 흔들립니다. 정면을 유지해 주세요."
+            discardPair()
+            return
+        }
+        let gap = burst.readings.map { $0.gap }
+        snapshot = FitSnapshot(samples:count,gapMM:Reading.median(gap),
+            distanceMM:Reading.median(burst.readings.map { $0.distance }),rangeMM:span(gap),
+            width8MM:Reading.median(widths),width14MM:Reading.median(lower),
+            relief8MM:Reading.median(upperZ),relief14MM:Reading.median(lowerZ))
+        stop("같은 깊이 프레임 12개에서 계산했습니다.")
+    }
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         let timestamp = frame.capturedDepthDataTimestamp
         guard active, timestamp.isFinite, timestamp > 0, timestamp-last >= 0.085,
@@ -303,6 +365,7 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
         if timestamp-last > 0.45 { shapes.removeAll() }
         last = timestamp
         depthFrames += 1
+        if combined { collectFit(frame,data,timestamp); return }
         if shapeMode {
             readProfile(frame,data)
             return
@@ -332,18 +395,21 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
     @State private var pin = ""
     @State private var local: LocalResult?
     @State private var pairing = false
+    @State private var copied = false
+    @State private var mode = 0
     private var packet: DepthPacket? {
         DepthPacket(shape:reader.shapeMode,profile:reader.shapeCode,readings:reader.codes)
     }
     private func resetVisit() {
         transfer.clear()
+        copied = false
         reader.reset()
         pin = ""
         pairing = false
         local = nil
     }
     @ViewBuilder private var connection: some View {
-        if !reader.active {
+        if !reader.active && !reader.combined {
             if transfer.paired {
                 Text("확인번호 " + transfer.match).font(.headline)
                 if let result=packet, !transfer.busy {
@@ -365,12 +431,17 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
                 Color(red:0.98, green:0.97, blue:0.95).ignoresSafeArea()
                 ScrollView {
                 VStack(spacing:8) {
-                    Text("BETTERVISION   /   DEPTH  03").font(.caption).tracking(2)
-                    Picker("측정",selection:$reader.shapeMode) {
-                        Text("3D 얼굴 단면").tag(true)
-                        Text("동공 간격").tag(false)
+                    Text("BETTERVISION   /   DEPTH  04").font(.caption).tracking(2)
+                    Picker("측정",selection:$mode) {
+                        Text("한 번에 측정").tag(0)
+                        Text("얼굴 단면").tag(1)
+                        Text("동공 간격").tag(2)
                     }.pickerStyle(.segmented).disabled(reader.active || transfer.busy)
-                    .onChange(of:reader.shapeMode) { _ in resetVisit() }
+                    .onChange(of:mode) { value in
+                        resetVisit()
+                        reader.combined = value == 0
+                        reader.shapeMode = value != 2
+                    }
                     Text("실험 전용 · 원거리 PD 및 주문용 사용 금지").font(.footnote)
                     Text("폰을 눈높이 약 40 cm에 두고 중앙 점을 봐 주세요.").font(.footnote)
                     Text(reader.message).multilineTextAlignment(.center).font(.callout)
@@ -392,6 +463,19 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
                     }
                     if reader.active {
                         Button("중단") { reader.stop("측정을 중단했습니다.") }.buttonStyle(.bordered)
+                    } else if reader.combined {
+                        if let fit = reader.snapshot {
+                            FitSummary(fit:fit)
+                            Button(copied ? "복사됨 · 모바일 데모에 붙여넣기" : "모바일 데모용 수치 복사") {
+                                UIPasteboard.general.setItems([["public.utf8-plain-text":fit.json]],
+                                    options:[.localOnly:true,.expirationDate:Date().addingTimeInterval(120)])
+                                copied = true
+                            }.buttonStyle(.borderedProminent)
+                            Text("복사한 값은 이 기기에서 2분간 유지됩니다.").font(.caption)
+                            Button("결과 지우기") { resetVisit() }
+                        } else {
+                            Button("TrueDepth 측정 시작") { reader.start() }.buttonStyle(.borderedProminent)
+                        }
                     } else {
                         if reader.shapeMode {
                             if reader.shapeCode.isEmpty {
@@ -444,5 +528,20 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
             }
             .onChange(of:phase) { p in if p != .active && reader.active { reader.stop("다시 시작해 주세요.") }; if p == .background { transfer.clear(); pin="" } }
         }
+    }
+}
+
+private struct FitSummary: View {
+    let fit: FitSnapshot
+    var body: some View {
+        VStack(alignment:.leading,spacing:8) {
+            Text("TrueDepth · 정면").font(.headline)
+            Text(String(format:"동공 간격 추정 %.1f mm · 변동폭 %.1f mm",fit.gapMM,fit.rangeMM))
+            Text(String(format:"센서 거리 %.0f mm",fit.distanceMM))
+            Text("눈 중심 기준 8 / 14 mm 아래").font(.subheadline)
+            Text(String(format:"모델 폭 %.1f / %.1f mm",fit.width8MM,fit.width14MM))
+            Text(String(format:"중앙 돌출 %.1f / %.1f mm",fit.relief8MM,fit.relief14MM))
+            Text("얼굴 모델의 단면입니다. 실제 머리 폭이나 안경 코받침 폭과 다릅니다.").font(.caption)
+        }.padding()
     }
 }
