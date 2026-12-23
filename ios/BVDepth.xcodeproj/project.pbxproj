@@ -19,13 +19,13 @@ BC0000000000000000000016 = {isa = PBXBuildFile; fileRef = BC00000000000000000000
 BC0000000000000000000006 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 16.0; CLANG_ENABLE_MODULES = YES; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; name = Debug; };
 BC0000000000000000000013 = {isa = XCBuildConfiguration; buildSettings = {
  CODE_SIGN_STYLE = Automatic;
- CURRENT_PROJECT_VERSION = 1;
+ CURRENT_PROJECT_VERSION = 2;
  GENERATE_INFOPLIST_FILE = YES;
  INFOPLIST_KEY_NSCameraUsageDescription = "동공 위치와 깊이를 기기 안에서 계산합니다. 촬영 영상은 저장하거나 전송하지 않습니다.";
  INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
  INFOPLIST_KEY_UILaunchScreen_Generation = YES;
  INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
- MARKETING_VERSION = 0.1;
+ MARKETING_VERSION = 0.2;
  PRODUCT_BUNDLE_IDENTIFIER = com.bettervision.depthpilot;
  PRODUCT_NAME = "$(TARGET_NAME)";
  SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -34,13 +34,13 @@ BC0000000000000000000013 = {isa = XCBuildConfiguration; buildSettings = {
 BC0000000000000000000007 = {isa = XCBuildConfiguration; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 16.0; CLANG_ENABLE_MODULES = YES; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-O"; }; name = Release; };
 BC0000000000000000000014 = {isa = XCBuildConfiguration; buildSettings = {
  CODE_SIGN_STYLE = Automatic;
- CURRENT_PROJECT_VERSION = 1;
+ CURRENT_PROJECT_VERSION = 2;
  GENERATE_INFOPLIST_FILE = YES;
  INFOPLIST_KEY_NSCameraUsageDescription = "동공 위치와 깊이를 기기 안에서 계산합니다. 촬영 영상은 저장하거나 전송하지 않습니다.";
  INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
  INFOPLIST_KEY_UILaunchScreen_Generation = YES;
  INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
- MARKETING_VERSION = 0.1;
+ MARKETING_VERSION = 0.2;
  PRODUCT_BUNDLE_IDENTIFIER = com.bettervision.depthpilot;
  PRODUCT_NAME = "$(TARGET_NAME)";
  SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

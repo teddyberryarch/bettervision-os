@@ -20,3 +20,23 @@ precondition(series.readings.count == 1)
 precondition(Burst.display("BV1-640-400-000-62") == "추정 64.0 mm  ·  거리 400 mm")
 precondition(Burst.display("bad") == "")
 print("DepthMath OK")
+
+// Synthetic ridge of height 10 mm with 140 mm horizontal span.
+var vertices = [SIMD3<Float>]()
+var triangles = [Int16]()
+for x: Float in [-0.07,-0.015,0,0.015,0.07] {
+    let z: Float = x == 0 ? 0.01 : 0
+    vertices.append(SIMD3(x,-0.03,z))
+    vertices.append(SIMD3(x,0.03,z))
+}
+for i: Int16 in [0,2,4,6] {
+    triangles += [i,i+1,i+2,i+2,i+1,i+3]
+}
+let section = FaceProfile.sample(vertices,triangles,x:0,y:0)!
+precondition(abs(section.upper.width-140)<0.001 && abs(section.lower.relief-10)<0.001)
+precondition(FaceProfile.sample(vertices,triangles,x:0.06,y:0) == nil)
+precondition(FaceProfile.sample(vertices,triangles,x:0,y:0.1) == nil)
+precondition(FaceProfile.sample(vertices,[0,-1,2],x:0,y:0) == nil)
+precondition(FaceProfile.pack([section]) == nil)
+precondition(FaceProfile.pack(Array(repeating:section,count:5)) == "BF1-1400-1400-300-300-29")
+print("FaceProfile OK")
