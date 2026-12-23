@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>BETTERVISION | 착용 비교</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f6f3;color:#1c1c1a;font:15px/1.55 Pretendard,"Malgun Gothic",sans-serif;word-break:keep-all}main{max-width:1024px;margin:auto;padding:25px 22px 45px}header,.line,footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}header{font-size:13px;letter-spacing:2px;border-bottom:1px solid #c9c5be;padding-bottom:15px}h1,h2{font-weight:500;letter-spacing:-.055em;margin:0}h1{font-size:clamp(27px,4vw,39px);margin-top:26px}h2{font-size:19px;margin-bottom:10px}p{margin:5px 0 16px;color:#615e58}small,footer,.note{font-size:13px;color:#625f59;letter-spacing:0}section{background:white;border:1px solid #e3e0d9;border-radius:12px;padding:22px;min-width:0}article{display:grid;grid-template-columns:1fr 1.17fr;gap:16px;margin:16px 0}button,input,select{font:inherit;color:inherit;background:#fff;border:1px solid #ccc8bf;border-radius:7px;padding:10px 12px;max-width:100%}button,select{cursor:pointer}button:hover{border-color:#87693c}button:focus-visible,input:focus,select:focus{outline:2px solid #ac884b}button[aria-pressed=true],#save{background:#22221e;border-color:#22221e;color:white}button:disabled{cursor:default;opacity:.52}#grid{display:grid;grid-template-columns:26px repeat(3,1fr);gap:7px;text-align:center;align-items:center;font-size:14px}#grid button{min-height:49px}#grid span{color:#755c36}#grid button.recorded{box-shadow:inset 0 -4px #b08d52}#code{font-family:monospace;width:100%;min-width:0;flex:1 1 240px}#profile,#advice{font-size:14px;background:#f8f5ef;color:#674d25;padding:12px 14px;border-radius:6px;white-space:pre-line}#profile{margin-top:12px}#advice{margin:14px 0}label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0;font-size:14px}select{min-width:60%}#save{width:100%}#state{color:#785a30;font-size:14px}table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}th,td{border-bottom:1px solid #e5e2dc;padding:11px 5px}th{font-weight:400;font-size:13px;color:#656057}td button,.line button,header button{font-size:13px;padding:7px 10px}footer{margin-top:18px}#history{overflow-x:auto}#history table{min-width:490px}#demoFlag{color:#894527;font-size:14px}#chosen{color:#745627}#notice{min-height:22px;font-size:14px;margin:10px 0 0}#end{margin-top:14px}#comparison{margin-top:14px;white-space:pre-line}a{color:#785a30}
+@media(max-width:710px){article{grid-template-columns:1fr}main{padding:15px}section{padding:16px}#grid button{padding:7px 3px}select{max-width:68%}#end button{flex:1}}
+</style></head>
+<body><main>
+<header>BETTERVISION <small>피팅 상담 &nbsp; / &nbsp; 3D 단면과 착용 비교</small><button id="clear">새 상담</button></header>
+<div class="line"><h1>어느 조합이 더 편한가요?</h1><button id="demo">가상 예시 보기</button></div>
+<p>프런트와 템플을 따로 골라 착용감을 비교합니다. 아이폰 없이도 시작할 수 있습니다.</p>
+<div id="demoFlag" role="status"></div>
+<section>
+<h2>얼굴 단면을 불러옵니다 <small>선택 사항</small></h2>
+<div class="line"><input id="code" maxlength="36" autocomplete="off" spellcheck="false" placeholder="아이폰의 BF1 코드 붙여넣기" aria-label="아이폰 단면 코드"><button id="remove">코드 지우기</button></div>
+<div id="profile" role="status"></div>
+<p class="note" style="margin:12px 0 0">ARKit 얼굴 모델을 눈 중심선 아래 두 높이에서 잘라 본 값입니다. 돌출량은 중앙과 양옆 15 mm 지점 평균의 차이입니다. 실제 머리 폭이나 코받침 치수로 사용하지 않습니다.</p>
+</section>
+<article>
+<section><h2>01 &nbsp; 조합을 고릅니다</h2><p class="note">세로는 프런트, 가로는 템플입니다. 아래에 선이 생기면 기록된 조합입니다.</p>
+<div id="grid" aria-label="9가지 프런트와 템플 조합"></div><div id="advice"></div>
+<small>코 눌림과 흘러내림은 같은 크기의 테에서도 생길 수 있습니다. 코받침과 실제 착용 위치를 함께 살펴보세요.</small></section>
+<section><h2>02 &nbsp; 착용감을 남깁니다</h2>
+<div id="chosen"></div>
+<label>관자놀이<select id="side"></select></label>
+<label>코 주변<select id="nose"></select></label>
+<label>귀 뒤쪽<select id="ear"></select></label>
+<label>전체 착용감<select id="feel"></select></label>
+<button id="save">이 조합 기록</button><div id="notice" role="status"></div>
+</section></article>
+<section><div class="line"><h2>착용 결과</h2><span id="state"></span></div>
+<div id="history"><table><thead><tr><th>앞판 / 다리</th><th>관자놀이</th><th>코 주변</th><th>귀 뒤쪽</th><th>전체</th><th>선호</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div id="comparison" role="status"></div>
+<div class="line" id="end"><small>새 상담이나 새로고침 시 기록이 사라집니다.</small><button id="download">착용 기록 CSV 저장</button></div></section>
+<footer><span>개발용 · 서버 전송 및 자동 발주 없음</span><span>저장 파일에는 얼굴 단면 코드가 들어가지 않습니다.</span></footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const sizes=['S','M','L'];
+const labels={side:['편안함','조임','헐거움'],nose:['편안함','눌림','흘러내림'],ear:['편안함','당김','남음'],feel:['편안함','보통','불편함']};
+const fields=Object.keys(labels);
+function decodeProfile(str){
+ const m=/^BF1-?(\d{4})-?(\d{4})-?(\d{3})-?(\d{3})-?(\d{2})$/i.exec(str.trim());
+ if(!m)return null;
+ const [a,b,c,d,k]=m.slice(1).map(Number);
+ if([a,b].some(n=>n<600||n>2200)||c>800||d>800||(7*a+13*b+19*c+31*d)%97!==k)return null;
+ return [[a/10,(c-200)/10],[b/10,(d-200)/10]];
+}
+function profile(){
+ const s=$('code').value.trim(), p=decodeProfile(s);
+ $('profile').textContent=!s?'코드 없이 아래에서 조합을 선택해도 됩니다.':!p?'코드를 확인하세요. 3D 단면은 BF1으로 시작합니다.':p.map(([width,relief],i)=>(i?14:8)+' mm 아래     폭 '+width.toFixed(1)+' mm    /    중앙 돌출량 '+relief.toFixed(1)+' mm').join('\n');
+}
+const elem=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;return el};
+function button(name,fn){const b=elem('button',name);b.onclick=fn;return b}
+let picked='',favorite='',sample=false,records=new Map();
+const grid=new Map();
+const nameOf=key=>'프런트 '+key[0]+' / 템플 '+key[1];
+function selectPair(key){
+ picked=key;
+ fields.forEach(k=>$(k).value=records.get(key)?.[k]||'');
+ $('notice').textContent='';
+ draw();
+}
+function guide(key,row){
+ if(!key)return '첫 번째로 써 볼 조합을 선택하세요.';
+ if(!row)return '직접 착용한 뒤 오른쪽 또는 아래에서 각 항목을 고르세요.';
+ // Change only one component at a time. These are comparison options, not fit predictions.
+ const axes=row.ear==='편안함'?[0,1]:[1,0];
+ const alternatives=[];
+ for(const axis of axes){
+  const order=(axis===1?row.ear==='당김':row.side==='조임')?[1,-1,2,-2]:[-1,1,-2,2];
+  for(const step of order){
+   const next=sizes[sizes.indexOf(key[axis])+step];
+   if(!next)continue;
+   const candidate=axis===0?next+key[1]:key[0]+next;
+   if(!records.has(candidate))alternatives.push(candidate);
+  }
+ }
+ if(!alternatives.length)return '기록을 비교한 뒤 편한 조합을 직접 선택하세요.';
+ const alt=alternatives[0];
+ return '다음 비교 예시  '+nameOf(alt)+'\n'+(key[0]===alt[0]?'프런트를 유지하고 템플만 바꿔 봅니다.':'템플을 유지하고 프런트만 바꿔 봅니다.');
+}
+function draw(){
+ $('demoFlag').textContent=sample?'가상 예시를 편집하고 있습니다. 실제 상담은 새 상담을 눌러 시작하세요.':'';
+ $('demo').disabled=!!(sample||picked||records.size||$('code').value);
+ $('chosen').textContent=picked?nameOf(picked):'조합을 먼저 고르세요.';
+ $('advice').textContent=guide(picked,records.get(picked));
+ fields.forEach(k=>$(k).disabled=!picked);
+ $('save').disabled=!picked;
+ $('save').textContent=records.has(picked)?'이 조합 기록 수정':'이 조합 기록';
+ for(const [key,b] of grid){b.setAttribute('aria-pressed',String(picked===key));b.classList.toggle('recorded',records.has(key))}
+ $('rows').replaceChildren();
+ for(const [key,r] of records){
+   const tr=elem('tr','');
+   const first=elem('td','');first.append(button(key[0]+' / '+key[1],()=>selectPair(key)));tr.append(first);
+   fields.forEach(k=>tr.append(elem('td',r[k])));
+   const td=elem('td','');
+   td.append(button(favorite===key?'선택됨':'선택',()=>{favorite=favorite===key?'':key;draw()}));
+   tr.append(td);$('rows').append(tr);
+ }
+ $('state').textContent=records.size+' / 9개 기록';
+ $('comparison').textContent=favorite?'착용자가 고른 조합   '+nameOf(favorite):records.size?'기록한 조합 중 선호하는 조합을 선택할 수 있습니다.':'아직 기록한 조합이 없습니다.';
+ if(favorite&&records.size>1){
+  const chosen=records.get(favorite);
+  for(const [key,prev] of records){
+   if((key[0]===favorite[0])===(key[1]===favorite[1]))continue;
+   const changes=fields.map((f,i)=>prev[f]===chosen[f]?'':['관자놀이','코','귀 뒤','전체'][i]+' '+prev[f]+' → '+chosen[f]).filter(Boolean);
+   $('comparison').textContent+='\n'+key[0]+'/'+key[1]+' 대비 '+(changes.join(', ')||'같은 착용감');
+  }
+ }
+ $('download').disabled=!records.size;
+}
+function save(){
+ const r=Object.fromEntries(fields.map(k=>[k,$(k).value]));
+ if(!grid.has(picked)||fields.some(k=>!labels[k].includes(r[k]))){$('notice').textContent='네 항목을 모두 선택해 주세요.';return}
+ records.set(picked,r);
+ if(favorite===picked)favorite='';
+ draw();$('notice').textContent=nameOf(picked)+' 기록 완료';
+}
+function csv(){
+ const rows=[['구분','프런트','템플','관자놀이','코 주변','귀 뒤쪽','전체 착용감','착용자 선택']];
+ for(const [key,row] of records)rows.push([sample?'가상 예시':'직접 입력',key[0],key[1],...fields.map(k=>row[k]),key===favorite?'선택':'']);
+ return '\ufeff'+rows.map(r=>r.join(',')).join('\r\n');
+}
+function reset(){
+ records.clear();sample=false;favorite='';$('code').readOnly=false;$('code').value='';profile();selectPair('');
+}
+for(const k of fields){
+ for(const value of ['',...labels[k]]){const option=elem('option',value||'선택');option.value=value;$(k).append(option)}
+}
+for(const tag of [' ',...sizes])$('grid').append(elem('span',tag));
+for(const a of sizes){
+ $('grid').append(elem('span',a));
+ for(const b of sizes){
+  const key=a+b,btn=button(a+' / '+b,()=>selectPair(key));btn.setAttribute('aria-label',nameOf(key));
+  grid.set(key,btn);$('grid').append(btn);
+ }
+}
+$('demo').onclick=()=>{
+ if($('demo').disabled)return;
+ sample=true;$('code').value='BF1-1400-1400-300-300-29';$('code').readOnly=true;
+ records.set('MM',{side:'편안함',nose:'편안함',ear:'당김',feel:'보통'});
+ records.set('ML',{side:'편안함',nose:'편안함',ear:'편안함',feel:'편안함'});
+ favorite='ML';profile();selectPair('ML');
+};
+$('code').oninput=()=>{profile();draw()};
+$('remove').onclick=()=>{$('code').value='';profile();draw()};
+$('save').onclick=save;
+$('clear').onclick=()=>{if(!records.size||sample||window.confirm('기록을 모두 지우고 새 상담을 시작할까요?'))reset()};
+$('download').onclick=()=>{
+ if(!records.size)return;
+ const url=URL.createObjectURL(new Blob([csv()],{type:'text/csv;charset=utf-8'}));
+ const a=elem('a','');a.href=url;a.download=sample?'BETTERVISION_sample.csv':'BETTERVISION_try_on.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+window.addEventListener('pagehide',reset);
+reset();
+</script></body></html>

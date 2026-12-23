@@ -24,12 +24,13 @@ test('local demo API: role, consent, workorder, delivery and customer separation
     return data;
   }
   assert.equal((await fetch(base+'/pd-lab.html',{redirect:'manual'})).status,302);
+  assert.equal((await fetch(base+'/try-on.html',{redirect:'manual'})).status,302);
   assert.equal((await fetch(base+'/td-lab.html',{redirect:'manual'})).status,302);
   await api('fit/result',{},401);
   await api('login',{username:'hongdae',pass:pwd});
   await api('fit/result',{customer_id:1},403);
   await api('login',{username:'seongsu',pass:pwd});
-  for(const page of ['pd-lab.html','td-lab.html','assets/bv-measure.js','assets/pd-lab.js','fit.html','counter.html']){
+  for(const page of ['pd-lab.html','td-lab.html','try-on.html','assets/bv-measure.js','assets/pd-lab.js','fit.html','counter.html']){
     const r=await fetch(base+'/'+page,{redirect:'manual',headers:{cookie}});
     assert.equal(r.status,200);assert.ok((await r.text()).length>500);
   }
