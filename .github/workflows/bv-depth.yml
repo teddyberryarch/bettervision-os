@@ -21,7 +21,7 @@ jobs:
           stage="$RUNNER_TEMP/bv-stage"
           mkdir -p "$stage/Payload"
           xcodebuild -quiet -project ios/BVDepth.xcodeproj -target BVDepth -sdk iphoneos \
-            -configuration Release CODE_SIGNING_ALLOWED=NO MARKETING_VERSION=0.6 CURRENT_PROJECT_VERSION=6 ARCHS=arm64 \
+            -configuration Release CODE_SIGNING_ALLOWED=NO MARKETING_VERSION=0.7 CURRENT_PROJECT_VERSION=7 ARCHS=arm64 \
             SYMROOT="$out/build" OBJROOT="$out/obj" build
           ditto "$out/build/Release-iphoneos/BVDepth.app" "$stage/Payload/BVDepth.app"
           cd "$stage"
@@ -40,7 +40,7 @@ jobs:
               root = 'Payload/BVDepth.app/'
               info = plistlib.loads(z.read(root + 'Info.plist'))
               assert info['CFBundleSupportedPlatforms'] == ['iPhoneOS']
-              assert info['CFBundleShortVersionString'] == '0.6'
+              assert info['CFBundleShortVersionString'] == '0.7'
               assert info['NSCameraUsageDescription'].strip()
               assert z.getinfo(root + info['CFBundleExecutable']).file_size > 0
               assert not any(n.endswith(('.mobileprovision','.p12','.key')) for n in z.namelist())

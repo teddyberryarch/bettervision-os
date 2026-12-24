@@ -141,12 +141,66 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
 // A single, local-only acquisition. No images, depth maps, identifiers or
 // handoff tokens in this payload. Mesh sections are not a physical head width.
 struct FitSnapshot: Encodable {
-    let format = "BV-FIT-1"
+    var format = "BV-FIT-1"
+    var landmarks: [String:Double]? = nil
     let samples: Int
     let gapMM, distanceMM, rangeMM, width8MM, width14MM, relief8MM, relief14MM: Double
     var json: String {
         guard let data = try? JSONEncoder().encode(self) else { return "" }
         return String(decoding:data,as:UTF8.self)
+    }
+}
+
+enum LandmarkMode: String, CaseIterable {
+    case nose, temples, leftEar, rightEar
+    var title: String {
+        switch self {
+        case .nose: return "코받침 두 점"
+        case .temples: return "양쪽 관자놀이"
+        case .leftEar: return "왼쪽 눈꼬리~귀"
+        case .rightEar: return "오른쪽 눈꼬리~귀"
+        }
+    }
+    var prompt: String {
+        switch self {
+        case .nose: return "정면에서 코받침이 닿을 두 지점을 표시합니다."
+        case .temples: return "정면에서 좌우 관자놀이의 같은 높이를 표시합니다."
+        case .leftEar: return "본인 왼쪽이 보이게 돌려 눈 바깥꼬리와 귀 위 지지점을 표시합니다."
+        case .rightEar: return "본인 오른쪽이 보이게 돌려 눈 바깥꼬리와 귀 위 지지점을 표시합니다."
+        }
+    }
+    var range: ClosedRange<Double> {
+        switch self {
+        case .nose: return 4...55
+        case .temples: return 80...215
+        default: return 35...170
+        }
+    }
+}
+
+// Both taps refer to one synchronized, unmirrored image. Copy depth into an
+// ephemeral array instead of holding camera buffers while the user marks points.
+struct MarkFrame {
+    let image: UIImage
+    let clockwise: Bool
+    let width, height: Int
+    let depthMM: [Double]
+    let k: simd_float3x3
+    let size: CGSize
+    func position(_ p: CGPoint) -> SIMD3<Double>? {
+        let x=Double(p.x), y=Double(p.y)
+        let u=clockwise ? y : 1-y, v=clockwise ? 1-x : x
+        let ix=Int(u*Double(width)), iy=Int(v*Double(height))
+        guard ix>=2, ix+2<width, iy>=2, iy+2<height else { return nil }
+        var patch=[Double]()
+        for j in iy-2...iy+2 {
+            for i in ix-2...ix+2 { patch.append(depthMM[j*width+i]) }
+        }
+        guard let z=Reading.surface(patch), (250...550).contains(z),
+              k.columns.0.x>0, k.columns.1.y>0 else { return nil }
+        let xx=(u*Double(size.width)-Double(k.columns.2.x))*z/Double(k.columns.0.x)
+        let yy=(v*Double(size.height)-Double(k.columns.2.y))*z/Double(k.columns.1.y)
+        return SIMD3<Double>(xx,yy,z)
     }
 }
 
@@ -205,7 +259,81 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
     private var shapes: [FaceProfile] = []
     private var faceID: UUID?
     var required: Int { !combined && shapeMode ? 5 : Burst.required }
+    @Published var extra: LandmarkMode?
+    @Published var frozen: MarkFrame?
+    @Published var marks: [CGPoint] = []
+    @Published var proposed: Double?
+    private var freezeNext=false
+    func beginMark(_ item:LandmarkMode) {
+        guard snapshot != nil, !active else { return }
+        clearMark()
+        extra=item
+        start()
+        message=item.prompt
+    }
+    func clearMark() {
+        if active { stop("") }
+        freezeNext=false
+        extra=nil
+        frozen=nil
+        marks=[]
+        proposed=nil
+        message=""
+    }
+    func freeze() {
+        guard active, extra != nil else { return }
+        freezeNext=true
+        message="동기화된 깊이 신호를 기다립니다."
+    }
+    private func takeMark(_ frame:ARFrame,_ data:AVDepthData) {
+        guard freezeNext, data.depthDataAccuracy == .absolute else { return }
+        let faces=frame.anchors.compactMap { $0 as? ARFaceAnchor }.filter { $0.isTracked }
+        guard faces.count == 1 else { message="한 사람만 나오도록 정면 쪽으로 조금 돌려 주세요.";return }
+        let pixel=frame.capturedImage
+        let size=CGSize(width:CVPixelBufferGetWidth(pixel),height:CVPixelBufferGetHeight(pixel))
+        let map=data.converting(toDepthDataType:kCVPixelFormatType_DepthFloat32).depthDataMap
+        let w=CVPixelBufferGetWidth(map),h=CVPixelBufferGetHeight(map)
+        let orientation=frame.displayTransform(for:.portrait, viewportSize:CGSize(width:360,height:640))
+        guard abs(orientation.b)>abs(orientation.a),
+              abs(CGFloat(w)*size.height/(CGFloat(h)*size.width)-1)<0.02,
+              CVPixelBufferLockBaseAddress(map,.readOnly)==kCVReturnSuccess else { return }
+        defer {CVPixelBufferUnlockBaseAddress(map,.readOnly)}
+        guard let address=CVPixelBufferGetBaseAddress(map) else {return}
+        let cw=orientation.b>0
+        let ci=CIImage(cvPixelBuffer:pixel).oriented(cw ? .right : .left)
+        guard let img=renderer.createCGImage(ci,from:ci.extent) else {return}
+        var mm=[Double]();mm.reserveCapacity(w*h)
+        for row in 0..<h {
+            let a=address.advanced(by:row*CVPixelBufferGetBytesPerRow(map)).assumingMemoryBound(to:Float32.self)
+            for i in 0..<w {mm.append(Double(a[i])*1000)}
+        }
+        frozen=MarkFrame(image:UIImage(cgImage:img),clockwise:cw,width:w,height:h,depthMM:mm,k:frame.camera.intrinsics,size:size)
+        freezeNext=false
+        stop("사진에서 두 점을 차례로 눌러 주세요.")
+    }
+    func mark(_ p:CGPoint) {
+        guard let m=frozen,let item=extra else {return}
+        if marks.count==2 { marks=[];proposed=nil }
+        guard let b=m.position(p) else {message="깊이가 불안정합니다. 윤곽선 안쪽을 다시 눌러 주세요.";return}
+        if let q=marks.first,let a=m.position(q) {
+            let d=simd_distance(a,b)
+            guard item.range.contains(d) else {message="두 번째 지점을 다시 확인하세요.";return}
+            proposed=(d*10).rounded()/10
+            message="두 점의 직선거리입니다. 조제용 치수로 사용하지 마세요."
+        } else {message="두 번째 점을 눌러 주세요."}
+        marks.append(p)
+    }
+    func acceptMark() {
+        guard let item=extra,let d=proposed,var result=snapshot else {return}
+        var values=result.landmarks ?? [:]
+        values[item.rawValue]=d
+        result.format="BV-FIT-2"
+        result.landmarks=values
+        snapshot=result
+        clearMark()
+    }
     func reset() {
+        clearMark()
         if active { stop("") }
         preview = nil
         sensorInfo = ""
@@ -229,7 +357,7 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
     private var reason = "얼굴을 화면 중앙에 맞춰 주세요."
 
     func start() {
-        guard !active, snapshot == nil, (shapeMode ? shapeCode.isEmpty : codes.count < 3) else { return }
+        guard !active, (snapshot == nil || extra != nil), (shapeMode ? shapeCode.isEmpty : codes.count < 3) else { return }
         guard ARFaceTrackingConfiguration.isSupported,
               AVCaptureDevice.default(.builtInTrueDepthCamera, for: .video, position: .front) != nil else {
             message = "전면 TrueDepth 카메라가 필요합니다."; return
@@ -436,6 +564,7 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
         if timestamp-last > 0.45 { shapes.removeAll(); burst = Burst(); count = 0 }
         last = timestamp
         depthFrames += 1
+        if extra != nil { takeMark(frame,data); return }
         if combined { collectFit(frame,data,timestamp); return }
         if shapeMode {
             readProfile(frame,data)
@@ -562,7 +691,7 @@ private struct ExamView: UIViewRepresentable {
                 Color(red:0.98, green:0.97, blue:0.95).ignoresSafeArea()
                 ScrollView {
                 VStack(spacing:8) {
-                    Text("BETTERVISION   /   DEPTH  05").font(.caption).tracking(2)
+                    Text("BETTERVISION   /   DEPTH  07").font(.caption).tracking(2)
                     Picker("측정",selection:$mode) {
                         Text("한 번에 측정").tag(0)
                         Text("얼굴 단면").tag(1)
@@ -594,11 +723,20 @@ private struct ExamView: UIViewRepresentable {
                             }
                         }
                     }
-                    if reader.active {
+                    if let item=reader.extra {
+                        MarkPanel(reader:reader,item:item)
+                    } else if reader.active {
                         Button("중단") { reader.stop("측정을 중단했습니다.") }.buttonStyle(.bordered)
                     } else if reader.combined {
                         if let fit = reader.snapshot {
                             FitSummary(fit:fit)
+                            Text("선택 · 두 점 직접 표시 / 실험용").font(.caption)
+                            ForEach(LandmarkMode.allCases,id: \.rawValue) { item in
+                                Button(item.title + (fit.landmarks?[item.rawValue].map {String(format:"  %.1f mm",$0)} ?? "  +")) {
+                                    copied=false
+                                    reader.beginMark(item)
+                                }
+                            }
                             Button("측정값으로 OS 검안 기록 열기") {
                                 examStatus = "베러비전 OS에 연결 중입니다."
                                 exam = ExamSheet(reading:fit)
@@ -674,7 +812,7 @@ private struct ExamView: UIViewRepresentable {
                     Button("취소") { pin=""; pairing=false }
                 }.padding()
             }
-            .onChange(of:phase) { p in if p != .active && reader.active { reader.stop("다시 시작해 주세요.") }; if p == .background { transfer.clear(); pin="" } }
+            .onChange(of:phase) { p in if p != .active && reader.active { reader.stop("다시 시작해 주세요.") }; if p != .active && reader.extra != nil { reader.clearMark() }; if p == .background { transfer.clear(); pin="" } }
         }
     }
 }
@@ -711,5 +849,43 @@ private struct FitSummary: View {
             Text(String(format:"중앙 돌출 %.1f / %.1f mm",fit.relief8MM,fit.relief14MM))
             Text("얼굴 모델의 단면입니다. 실제 머리 폭이나 안경 코받침 폭과 다릅니다.").font(.caption)
         }.padding()
+    }
+}
+private struct MarkPanel: View {
+    @ObservedObject var reader:Reader
+    let item:LandmarkMode
+    var body: some View {
+        VStack(spacing:10) {
+            Text(item.title).font(.headline)
+            Text(item.prompt).font(.caption)
+            if let f=reader.frozen {
+                Image(uiImage:f.image).resizable().scaledToFit()
+                    .overlay(GeometryReader { geo in
+                        ZStack(alignment:.topLeading) {
+                            Color.clear.contentShape(Rectangle())
+                                .gesture(SpatialTapGesture().onEnded { tap in
+                                    reader.mark(CGPoint(x:tap.location.x/geo.size.width,y:tap.location.y/geo.size.height))
+                                })
+                            ForEach(reader.marks.indices,id:\.self) { i in
+                                Circle().stroke(.white,lineWidth:2).background(Circle().fill(.brown.opacity(0.65)))
+                                    .frame(width:14,height:14)
+                                    .position(x:reader.marks[i].x*geo.size.width,y:reader.marks[i].y*geo.size.height)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                    }).frame(maxHeight:390)
+                if let mm=reader.proposed {
+                    Text(String(format:"두 점 사이 %.1f mm",mm))
+                    Button("참고값에 추가") { reader.acceptMark() }.buttonStyle(.borderedProminent)
+                }
+                Button("두 점 다시 표시") {reader.marks=[];reader.proposed=nil;reader.message="다시 두 점을 눌러 주세요."}
+            }
+            if reader.active {
+                Button("지금 화면 고정") {reader.freeze()}.buttonStyle(.borderedProminent)
+            } else {
+                Button("다시 촬영") {reader.beginMark(item)}
+            }
+            Button("취소") {reader.clearMark()}
+        }
     }
 }
