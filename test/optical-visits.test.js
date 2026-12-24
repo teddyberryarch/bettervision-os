@@ -56,7 +56,7 @@ test('PostgreSQL: one transaction per visit, guarded updates and revocation',{sk
   await pool.query(`CREATE TEMP TABLE workorders(id int primary key,customer_id int,store text,sku text,frame text,lens text,rx text,created_at timestamptz DEFAULT now());
   CREATE TEMP TABLE fit_results(id int primary key,customer_id int,store text,workorder_id int,frame text,actual text,created_at timestamptz DEFAULT now());
   CREATE TEMP TABLE sales(id int primary key,customer_id int,store text,date text,cat text,qty int,sku text);
-  CREATE TEMP TABLE aftercare(id int primary key,customer_id int,store text,sale_date text,due_date text,status text,comfort text,issues text,judge text);
+  CREATE TEMP TABLE aftercare(id int primary key,customer_id int,store text,sale_date text,due_date text,status text,comfort text,issues text,judge text,done_at timestamptz);
   CREATE TEMP TABLE measurements(id int primary key,customer_id int,store text,provisional boolean,face_width real,ear_depth real,measured_at timestamptz);
   CREATE TEMP TABLE as_cases(id int primary key,customer_id int,store text,aftercare_id int,status text,cause text,action text);
   INSERT INTO workorders SELECT n,CASE WHEN n=3 THEN 2 ELSE 1 END,CASE WHEN n=4 THEN 'B' ELSE 'A' END,'CL-M','M','test',CASE WHEN n=5 THEN '{}' ELSE rx END,now() FROM vision_exams CROSS JOIN generate_series(1,5) n;
@@ -89,7 +89,25 @@ test('PostgreSQL: one transaction per visit, guarded updates and revocation',{sk
   assert.equal((await post(ext)).code,201);
   await pool.query("UPDATE bv_eyewear SET created_at=now()-interval '40 days'");
   assert.deepEqual((await due()).map(x=>x.stage),[7,30]);
-  await consent(false);assert.equal((await due()).length,0);assert.equal((await post(req)).code,409);assert.equal((await submit(staff,pool,true,input())).code,409);
+  const outcomes=async(user,enabled=true)=>{
+    const res={writeHead(n){this.code=n},end(s){this.data=JSON.parse(s)}};
+    await api({method:'GET'},res,new URL('https://demo.test/api/optical-visits/outcomes'),user,pool,enabled);return res
+  };
+  const hq={role:'hq',username:'hq'};
+  assert.equal((await outcomes(staff)).code,403);
+  assert.equal((await outcomes(null)).code,401);
+  assert.equal((await outcomes(null,false)).data.demo,true);
+  assert.deepEqual((await outcomes(hq)).data.items,[]);
+  await pool.query(`INSERT INTO customers(name,store) SELECT 'fiction','A' FROM generate_series(2,5);
+    INSERT INTO consents(customer_id,required) SELECT n,true FROM generate_series(2,5) n;
+    INSERT INTO workorders(id,customer_id,store,sku,frame,lens,rx) SELECT 100+n,n,'A','CL-M','M','sample','{}' FROM generate_series(2,5) n;
+    INSERT INTO bv_eyewear(request_id,customer_id,store,staff,consent_id,order_id,visit_id,record)
+      SELECT md5('sim'||n)::uuid,n,'A','test',n,100+n,1,'{"front":"M","temple":"L"}' FROM generate_series(2,5) n;
+    INSERT INTO bv_eyewear(request_id,customer_id,store,staff,consent_id,pair_id,stage,record)
+      SELECT md5('test'||id)::uuid,customer_id,store,staff,consent_id,id,'30','{"issue":"편함","action":"조정 없음"}' FROM bv_eyewear WHERE order_id>100`);
+  const report=await outcomes(hq);
+  assert.equal(report.code,200);assert.deepEqual(report.data.items,[{sku:'CL-M',front:'M',temple:'L',delivered:6,responses:5,issues:1,adjustments:1,replies30:5,comfortable30:4}]);
+  await consent(false);assert.deepEqual((await outcomes(hq)).data.items,[]);assert.equal((await due()).length,0);assert.equal((await post(req)).code,409);assert.equal((await submit(staff,pool,true,input())).code,409);
  }finally{await pool.end()}
 });
 test('Delivery requires separate sizes, bilateral manual measurements and structured reviews',()=>{
@@ -100,4 +118,25 @@ test('Delivery requires separate sizes, bilateral manual measurements and struct
  for(const patch of [{pdR:null},{front:'XL'},{hL:2},{face:'x'},{sale:-1}])assert.throws(()=>verify({...rec,...patch}));
  assert.throws(()=>verify({kind:'check',pair:1,stage:'7',issue:'편함',action:'귀 굽힘 조정',result:'해소'}));
  assert.equal(p.plus('2026-12-24',30),'2027-01-23')
+});
+test('TrueDepth two-point fields and export adapters',()=>{
+ const d={...fit,format:'BV-FIT-2',landmarks:{leftEar:81,rightEar:79.2,temples:143,nose:18}};
+ assert.deepEqual(core.depth(d),d);
+ for(const landmarks of [{},{nose:null},{rightEar:999},{image:'blob'},{nose:0}])assert.throws(()=>core.depth({...d,landmarks}));
+ for(const sep of [',',';','\t']){
+  const s='축;구면;눈;원주\n180°;−1.25;OD;-0.75\n;0;OS;0'.replaceAll(';',sep);
+  assert.deepEqual(core.csv(s),core.csv(csv))
+ }
+ assert.throws(()=>core.csv('EYE;SPH;CYL;AXIS\nR;0;0;\nOD;0;0;'))
+});
+test('Fitting fields and same-product prior comfort without cross-product fallback',()=>{
+ const e=require('../public/assets/eyewear-core');
+ const rec={kind:'pair',visit:1,order:1,fitting:null,sale:null,care:null,front:'S',temple:'L',pdR:32,pdL:31,hR:18,hL:19,optics:{vdR:12,vdL:12,panto:-5,wrap:7}};
+ assert.equal(e.request({...input(),record:rec}).record.optics.wrap,7);
+ for(const bad of [{vdL:null},{panto:'5'},{wrap:999},{auto:1}])assert.throws(()=>e.request({...input(),record:{...rec,optics:{...rec.optics,...bad}}}));
+ const checks=[{day:'2026-12-01',record:{stage:'30',issue:'편함'}}];
+ const order={id:1,sku:'CL-M'},data={cares:[],orders:[order],pairs:[{record:rec,checks}]};
+ assert.match(e.shortlist(data,order,rec),/먼저 시착/);assert.equal(e.shortlist(data,{sku:'Y1'},rec),'');
+ checks.unshift({day:'2026-12-04',record:{stage:'extra',issue:'코 눌림'}});
+ assert.match(e.shortlist(data,order,rec),/코 눌림/);
 });

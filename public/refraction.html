@@ -54,8 +54,8 @@ details,.breakV{padding-top:14px;margin-top:14px;border-top:1px solid var(--line
 <section class="card pad"><h3>타각 굴절검사</h3>
 <p>검사기 수치를 직접 입력하거나 양쪽 눈의 CSV를 불러오세요. 기계값은 최종 도수에 자동으로 들어가지 않습니다.</p>
 <div id="objective"></div>
-<div class="rowV"><input type="file" accept=".csv,text/csv" id="csvV" hidden><button class="btn small ghost" id="openV">검사기 CSV 읽기</button><button class="btn small ghost" id="template">CSV 양식 받기</button></div>
-<output id="sourceV">수기 입력 · 첫 줄 EYE,SPH,CYL,AXIS 다음에 R과 L을 한 줄씩 넣습니다.</output>
+<div class="rowV"><input type="file" accept=".csv,.txt,.tsv,text/csv,text/plain,text/tab-separated-values" id="csvV" hidden><button class="btn small ghost" id="openV">검사기 파일 읽기</button><button class="btn small ghost" id="template">CSV 양식 받기</button></div>
+<output id="sourceV">CSV·TSV·TXT · 첫 줄 EYE, SPH, CYL, AXIS 다음에 R/L 또는 OD/OS를 한 줄씩 넣으세요. 손님 정보는 제외합니다.</output>
 </section>
 <section class="card pad"><h3>자각 굴절검사</h3><p>실제 자각검사에서 확인한 값을 입력하세요. 검사하지 않은 항목은 양쪽 모두 비워 두세요.</p><div id="subjective"></div></section>
 <section class="card pad"><h3>최종 안경 도수</h3>

@@ -10,16 +10,19 @@ with sync_playwright() as p:
   url='http://127.0.0.1:4189/'
   page.goto(url+'refraction.html')
   page.click('#example')
+  assert '눈꼬리' in page.inner_text('#depthV')
   page.click('#eyewear')
   page.click('#demo')
   assert '150 mm' in page.inner_text('#candidate')
   assert '흘러내림' in page.inner_text('#history')
   assert page.evaluate('document.documentElement.scrollWidth-innerWidth')<=1
   page.click('#centering summary')
+  page.fill('#vdR','12');page.fill('#vdL','13');page.fill('#panto','7');page.fill('#wrap','5')
   page.fill('#pdR','32')
   page.click('#review');assert '좌우' in page.inner_text('#message')
   page.fill('#pdL','31');page.click('#review');page.click('#save')
   assert '기존 7일' in page.inner_text('#history') and '흘러내림' not in page.inner_text('#history')
+  assert '정점거리 우 / 좌  12 / 13' in page.text_content('#detail')
   page.select_option('#pair','71');page.click('#newCheck')
   assert page.input_value('#stage')=='30'
   page.select_option('#issue','편함');page.select_option('#action','조정 없음')
@@ -36,5 +39,9 @@ with sync_playwright() as p:
   page.wait_for_function("document.getElementById('f_cust')?.value=='1'")
   print('fit direct',page.input_value('#f_cust'),'errors',errors)
   assert not errors
+  page.goto(url+'hq.html#wearReport')
+  page.wait_for_selector('#wearRows tr')
+  assert '가상 예시' in page.inner_text('#wearState')
+  assert '90% (9/10)' in page.inner_text('#wearRows')
   page.close()
  b.close()

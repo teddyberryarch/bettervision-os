@@ -28,7 +28,7 @@ async function read(q,args){
  const fittings=await mine('SELECT id,workorder_id,frame,actual,created_at FROM fit_results');
  for(const f of fittings)f.actual=obj(f.actual);
  const sales=(await mine('SELECT id,sku,qty,cat,date FROM sales')).filter(x=>x.cat==='테'&&x.qty>0);
- const cares=await mine('SELECT id,sale_date,due_date,status,comfort,issues,judge FROM aftercare');
+ const cares=await mine('SELECT id,sale_date,due_date,status,comfort,issues,judge,done_at FROM aftercare');
  const cases=await mine('SELECT id,aftercare_id,status,cause,action FROM as_cases');
  const sizes=(await q('SELECT id,face_width,ear_depth,measured_at FROM measurements WHERE customer_id=$1 AND store=$2 AND provisional IS FALSE AND face_width>0 AND ear_depth>0 ORDER BY id DESC LIMIT 10',args));
  const logs=await mine("SELECT id,pair_id,record,to_char(created_at AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD') AS day FROM bv_eyewear");

@@ -238,6 +238,19 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
     <button class="btn" id="fcAllBtn" style="width:100%;margin-top:12px;display:none" onclick="fcPushAll()">권장 물량 전 지점 일괄 푸시</button>
   </div>
 
+  <section id="wearReport" class="card pad" style="margin-bottom:14px;scroll-margin-top:88px">
+    <div class="eyebrow">제품별 착용 결과</div>
+    <h3 style="margin:8px 0">프런트와 템플 조합별 비교</h3>
+    <p class="label" id="wearState" role="status">착용 결과를 집계합니다.</p>
+    <div style="overflow:auto;margin:12px 0" id="wearTable" hidden>
+      <table style="width:100%;white-space:nowrap;text-align:left;font-size:14px;font-variant-numeric:tabular-nums">
+        <thead><tr><th>제품</th><th>앞 / 다리</th><th>인도</th><th>응답률</th><th>불편 경험</th><th>재조정</th><th>30일째 편함</th></tr></thead>
+        <tbody id="wearRows"></tbody>
+      </table>
+    </div>
+    <p class="label" style="line-height:1.7">안경 한 벌당 한 번만 셉니다. 불편 경험과 재조정은 응답한 안경, 30일째 편함은 해당 시점에 응답한 안경이 기준입니다. 재조정은 착용 이력에 기록한 물리적 조정만 포함합니다. 손님 5명 미만의 조합은 숨기고, 응답자가 5명 미만인 결과는 — 로 표시합니다.</p>
+  </section>
+  <script src="/assets/wear-report.js"></script>
   <!-- 본사 분석 리포트 -->
   <div class="card pad" style="margin-bottom:6px">
     <div class="eyebrow">본사 분석 리포트 <span class="livedot">LIVE</span> <span class="label" style="font-weight:400">· 데이터로 생산·소싱 결정</span></div>
