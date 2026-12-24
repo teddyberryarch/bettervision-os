@@ -16,10 +16,10 @@ test('Strict BV-FIT-1 envelope. No files, ID fields, fabricated defaults or unsi
  for(const d of [{...fit,photo:'file'},{...fit,samples:11},{...fit,distanceMM:123},{...fit,rangeMM:-1},{...fit,gapMM:'64'}])assert.throws(()=>core.depth(d));
  for(const v of [{...r,customer:9},{...r,reviewed:false},{...r,consentId:0},{...r,record:{...r.record,final:core.csv(csv)}}])assert.throws(()=>core.request(v))
 });
-async function submit(user,db,active,body=input(),site='same-origin'){
+async function submit(user,db,active,body=input(),site='same-origin',suffix=''){
  const req=Readable.from([JSON.stringify(body)]);req.method='POST';req.headers={'content-type':'application/json','x-bv-visit':'1','sec-fetch-site':site};
  const res={writeHead(code,headers){this.code=code;assert.match(headers['Cache-Control'],/no-store/)},end(data){this.data=JSON.parse(data)}};
- await api(req,res,new URL('https://example.test/api/optical-visits/1'),user,db,active);return res
+ await api(req,res,new URL('https://example.test/api/optical-visits/1'+suffix),user,db,active);return res
 }
 test('Demo, missing auth, HQ, DB outage, cross-site and unexpected data fail closed',async()=>{
  for(const [code,...args] of [[503,staff,{},false],[401,null,{},true],[403,{role:'hq'},{},true],[503,staff,null,true],[403,staff,{},true,input(),'cross-site'],[400,staff,{},true,{...input(),file:1}]]){
@@ -53,6 +53,51 @@ test('PostgreSQL: one transaction per visit, guarded updates and revocation',{sk
   assert.equal((await submit(staff,pool,true,failed)).code,503);
   assert.equal((await pool.query('SELECT rx FROM customers')).rows[0].rx,'OD -1.25 / OS 0.00');
   assert.equal((await pool.query('SELECT * FROM vision_exams')).rows.length,1);
-  await consent(false);assert.equal((await submit(staff,pool,true,input())).code,409);
+  await pool.query(`CREATE TEMP TABLE workorders(id int primary key,customer_id int,store text,sku text,frame text,lens text,rx text,created_at timestamptz DEFAULT now());
+  CREATE TEMP TABLE fit_results(id int primary key,customer_id int,store text,workorder_id int,frame text,actual text,created_at timestamptz DEFAULT now());
+  CREATE TEMP TABLE sales(id int primary key,customer_id int,store text,date text,cat text,qty int,sku text);
+  CREATE TEMP TABLE aftercare(id int primary key,customer_id int,store text,sale_date text,due_date text,status text,comfort text,issues text,judge text);
+  CREATE TEMP TABLE measurements(id int primary key,customer_id int,store text,provisional boolean,face_width real,ear_depth real,measured_at timestamptz);
+  CREATE TEMP TABLE as_cases(id int primary key,customer_id int,store text,aftercare_id int,status text,cause text,action text);
+  INSERT INTO workorders SELECT n,CASE WHEN n=3 THEN 2 ELSE 1 END,CASE WHEN n=4 THEN 'B' ELSE 'A' END,'CL-M','M','test',CASE WHEN n=5 THEN '{}' ELSE rx END,now() FROM vision_exams CROSS JOIN generate_series(1,5) n;
+  INSERT INTO fit_results VALUES(1,1,'A',1,'M','{"gap":145}'),(2,1,'A',2,'M','{}');
+  INSERT INTO sales VALUES (1,1,'A','2026-01-01','테',1,'CL-M');
+  INSERT INTO aftercare VALUES(1,1,'A','2026-01-01','2026-01-08','완료','불편','흘러내림','다시 맞춤');
+  INSERT INTO as_cases VALUES(1,1,'A',1,'열림',NULL,NULL);
+  INSERT INTO measurements VALUES(1,1,'A',true,150,107,now()),(2,1,'A',false,149,107,now());`);
+  const post=r=>submit(staff,pool,true,r,'same-origin','/eyewear');
+  const wrap=record=>({...input(),record});
+  const rec={kind:'pair',visit:a.data.receipt.id,order:1,fitting:1,sale:1,care:1,front:'M',temple:'L',pdR:32.1,pdL:31,hR:null,hL:null};
+  for(const mod of [{order:3},{order:4},{order:5},{fitting:2},{care:null},{visit:partial.data.receipt.id}]){
+    assert.equal((await post(wrap({...rec,...mod}))).code,409);
+  }
+  const req=wrap(rec),h=await post(req);
+  assert.equal(h.code,201);assert.equal(h.data.sizes.length,1);assert.equal(h.data.cases[0].aftercare_id,1);
+  assert.equal(h.data.saved,(await post(req)).data.saved);
+  assert.equal((await post(wrap(rec))).code,409);
+  const check={kind:'check',pair:h.data.saved,stage:'30',issue:'흘러내림',action:'코받침 조정',result:'해소'};
+  assert.equal((await post(wrap(check))).code,409);
+  await pool.query("UPDATE bv_eyewear SET created_at=now()-interval '40 days'");
+  const due=()=>require('../eyewear').due(pool,staff);
+  assert.deepEqual((await due()).map(x=>x.stage),[30]);
+  assert.equal((await post(wrap({...check,stage:'7'}))).code,409);
+  const result=await post(wrap(check));assert.equal(result.code,201);
+  assert.equal(result.data.pairs[0].checks[0].record.result,'해소');
+  assert.equal((await post(wrap(check))).code,409);
+  assert.equal((await due()).length,0);
+  const ext=wrap({...rec,order:2,sale:null,fitting:null,care:null});
+  assert.equal((await post(ext)).code,201);
+  await pool.query("UPDATE bv_eyewear SET created_at=now()-interval '40 days'");
+  assert.deepEqual((await due()).map(x=>x.stage),[7,30]);
+  await consent(false);assert.equal((await due()).length,0);assert.equal((await post(req)).code,409);assert.equal((await submit(staff,pool,true,input())).code,409);
  }finally{await pool.end()}
+});
+test('Delivery requires separate sizes, bilateral manual measurements and structured reviews',()=>{
+ const p=require('../public/assets/eyewear-core');
+ const rec={kind:'pair',visit:1,order:1,fitting:null,sale:null,care:null,front:'S',temple:'L',pdR:32.1,pdL:31,hR:null,hL:null};
+ const verify=record=>p.request({...input(),record});
+ assert.equal(verify(rec).record.temple,'L');
+ for(const patch of [{pdR:null},{front:'XL'},{hL:2},{face:'x'},{sale:-1}])assert.throws(()=>verify({...rec,...patch}));
+ assert.throws(()=>verify({kind:'check',pair:1,stage:'7',issue:'편함',action:'귀 굽힘 조정',result:'해소'}));
+ assert.equal(p.plus('2026-12-24',30),'2027-01-23')
 });

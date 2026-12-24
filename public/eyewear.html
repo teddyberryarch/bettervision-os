@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer"><title>BETTERVISION OS · 안경별 착용 이력</title>
+<link rel="stylesheet" href="/assets/app.css"><link rel="stylesheet" href="/assets/bv-toss.css">
+<style>
+[hidden]{display:none!important}.wrap{max-width:860px;padding-bottom:64px}.card{margin-bottom:16px}
+.gridP{display:grid;grid-template-columns:1fr 1fr;gap:14px}.gridP>*{min-width:0}
+.rowP{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:14px}
+a.btn,.nav-links a{text-decoration:none}.btn{line-height:1.45}.btn:disabled{opacity:.55}
+input:not([type=checkbox]),select{display:block;width:100%;font:inherit;font-size:16px;color:var(--ink);background:white;padding:11px 9px;border:1px solid var(--line);border-radius:8px;margin-top:5px}
+h3{font-size:19px;margin-bottom:10px}label,summary,p,output,.values{font-size:15px;line-height:1.65}
+p{color:var(--muted);margin:8px 0 14px}summary{cursor:pointer}output,.values{display:block;white-space:pre-line;overflow-wrap:anywhere;margin:10px 0;font-variant-numeric:tabular-nums}
+details,.part{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+#state,#message,#candidate{color:var(--accent)}.wide{grid-column:1/-1}
+@media(max-width:600px){.wrap{padding-inline:12px}.card.pad{padding:16px}.gridP{grid-template-columns:1fr}.gridP.two{grid-template-columns:1fr 1fr;gap:9px}.topbar-in{padding-inline:14px}}
+</style></head><body>
+<div class="topbar"><div class="topbar-in">
+<div class="brand"><span class="mark">BETTER<b>VISION</b><sup>™</sup></span><span class="tag">OS</span></div>
+<div class="nav-links"><a id="exam" href="refraction.html">검안 기록</a><a id="profile" href="profile.html">손님 이력</a></div></div></div>
+<main class="wrap">
+<div class="lead"><div><div class="eyebrow">가맹점 · 피팅과 사후 관리</div><h2>안경별 착용 이력</h2>
+<div class="sub">실제로 건넨 안경을 기준으로 검사값, 제품, 피팅과 이후 조정 내용을 확인합니다.</div></div></div>
+<section class="card pad">
+<h3>손님 확인</h3><output id="state" role="status">매장 연결 확인 중</output>
+<label id="pick" hidden>매장 손님<select id="customer"></select></label>
+<div class="rowP" id="links" hidden><a id="orderLink" class="btn small ghost">테 판정·가공</a><a id="fitLink" class="btn small ghost">피팅 시트</a><a class="btn small ghost" href="eyewear.html">다른 손님</a></div>
+<button class="btn small ghost" id="demo" hidden>가상 예시 보기</button>
+</section>
+<div id="workspace" hidden>
+<section class="card pad" id="previous" hidden><h3>건넨 안경</h3>
+<label>안경 선택<select id="pair"></select></label>
+<div id="history" class="values"></div><details><summary>검안·피팅 수치 보기</summary><div class="values" id="detail"></div></details>
+<div class="rowP"><button id="newCheck" class="btn small">착용 확인·재조정</button><button id="newPair" class="btn small ghost">다른 안경 인도</button></div>
+</section>
+<section class="card pad" id="handover">
+<h3>오늘 건넨 안경</h3>
+<p>확정한 도수와 일치하는 가공 지시서만 표시합니다. 결제와 재고는 바뀌지 않습니다.</p>
+<div class="gridP">
+<label class="wide">검안 기록<select id="visit"></select></label>
+<output class="wide" id="rx"></output>
+<label>가공 지시서<select id="order"></select></label><label>피팅 결과<select id="fitting"></select></label>
+<label>판매 내역<select id="sale"></select></label><label>기존 7일 착용 확인<select id="care"></select></label></div>
+<output id="product"></output>
+<details id="sizing"><summary>매장 실측으로 프런트와 템플 조합 보기</summary>
+<p>기존 9사이즈 기준으로 시착 후보만 보여줍니다. 카메라의 얼굴 단면 폭과 동공 간격은 자동 대입하지 않습니다. 직접 적은 아래 세 값은 저장하지 않습니다.</p>
+<label>참고할 매장 측정 기록<select id="sizeSource"></select></label>
+<div class="gridP"><label>얼굴 폭 (mm)<input id="width" inputmode="decimal"></label><label>각막에서 귀까지 (mm)<input id="ear" inputmode="decimal"></label><label>정점거리 (mm)<input id="vd" inputmode="decimal"></label></div>
+<output id="candidate"></output></details>
+<div class="part gridP two"><label>실제 프런트<select id="front"></select></label><label>실제 템플<select id="temple"></select></label></div>
+<details id="centering"><summary>매장에서 확인한 단안 PD·피팅 높이 입력</summary><p>안경사가 직접 확인한 값만 입력하세요. 미측정 시 좌우 모두 비워 둡니다. 기존 도수와 가공값은 바뀌지 않습니다.</p>
+<div class="gridP two"><label>오른쪽 PD (mm)<input id="pdR" inputmode="decimal"></label><label>왼쪽 PD (mm)<input id="pdL" inputmode="decimal"></label><label>오른쪽 높이 (mm)<input id="hR" inputmode="decimal"></label><label>왼쪽 높이 (mm)<input id="hL" inputmode="decimal"></label></div></details>
+<p>인도 후 7일과 30일에 매장 확인 목록에 표시됩니다. 연결한 기존 7일 일정은 그대로 유지됩니다. 자동 발송은 없습니다.</p>
+</section>
+<section class="card pad" id="follow" hidden><h3>착용 확인·재조정</h3><p>선택한 안경의 착용 결과를 남깁니다. 기존 7일 일정이 있으면 매장 홈에서 응답을 기록하세요.</p>
+<div class="gridP"><label>확인 시점<select id="stage"></select></label><label>주요 착용 상태<select id="issue"></select></label><label>매장 조치<select id="action"></select></label><label>조정 결과<select id="result"></select></label></div></section>
+<section class="card pad" id="reviewBox">
+<button class="btn" id="review">기록 내용 확인</button>
+<div id="confirmBox" hidden><div class="values" id="summary"></div><label id="agreeLabel"><input type="checkbox" id="agree"> 손님 본인과 안경, 기록 동의 및 입력 내용을 확인했습니다.</label>
+<div class="rowP"><button class="btn" id="save" disabled>이력에 저장</button><button class="btn ghost" id="edit">수정</button></div></div>
+<output id="message" role="status"></output></section></div>
+</main>
+<script src="/assets/bv-size-engine.js"></script><script src="/assets/eyewear-core.js"></script><script src="/assets/eyewear.js"></script>
+</body></html>

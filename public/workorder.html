@@ -68,19 +68,23 @@
 </section></div>
 <div class="foot"><span>BETTERVISION OS · 테 판정 · 가공 지시서</span><span>판정 규칙은 본사 기준 관리에서 배포</span></div>
 <script>
-var J=null;
+var J=null,workTarget=new URLSearchParams(location.search).get('customer'),workVersion=0;
 function $(id){return document.getElementById(id);}
 function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function sgn(v){v=+v||0; return (v>0?'+':'')+v.toFixed(2);}
 function loadCust(){
+  var version=++workVersion;J=null;$('wJudge').replaceChildren();$('wInfo').replaceChildren();$('wCust').replaceChildren();$('woCard').style.display='none';
   fetch('/api/customers?store='+encodeURIComponent($('wStore').value)).then(function(r){return r.json();}).then(function(j){
+    if(version!==workVersion)return;
     $('wCust').innerHTML=(j.customers||[]).map(function(c){return '<option value="'+c.id+'">'+esc(c.name)+' ('+esc(c.size||'-')+')</option>';}).join('');
+    if(workTarget){$('wCust').value=workTarget;workTarget=null}
     judge(); listLoad();
   });
 }
 function judge(){
-  var cid=$('wCust').value; $('woCard').style.display='none'; if(!cid){ $('wJudge').innerHTML='<div class="muted">손님 없음</div>'; return; }
+  var version=++workVersion;J=null;$('wJudge').replaceChildren();$('wInfo').replaceChildren();var cid=$('wCust').value; $('woCard').style.display='none'; if(!cid){ $('wJudge').innerHTML='<div class="muted">손님 없음</div>'; return; }
   fetch('/api/frames/judge?customer_id='+cid+'&store='+encodeURIComponent($('wStore').value)).then(function(r){return r.json();}).then(function(j){
+    if(version!==workVersion)return;
     if(!j.ok){ $('wJudge').innerHTML='<div class="muted">'+esc(j.error)+'</div>'; $('wInfo').innerHTML=''; return; }
     J=j; var c=j.customer, rx=j.rx;
     $('wInfo').innerHTML='<div><span>사이즈</span>'+esc(c.size)+'</div><div><span>얼굴</span>'+esc(c.face)+'</div><div><span>PD</span>'+esc(c.pd)+'</div><div><span>처방</span>R '+sgn(rx.R.S)+(rx.R.C?' '+sgn(rx.R.C):'')+' / L '+sgn(rx.L.S)+(rx.L.C?' '+sgn(rx.L.C):'')+(j.rxDate?' ('+j.rxDate.slice(0,7)+')':'')+'</div>';
@@ -97,8 +101,10 @@ function judge(){
   });
 }
 function makeWO(sku){
+  if(!J||String(J.customer.id)!==$('wCust').value)return;
+  var version=workVersion;
   fetch('/api/workorders',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({customer_id:+$('wCust').value,store:$('wStore').value,sku:sku,lens:$('wLens').value})})
-    .then(function(r){return r.json();}).then(function(j){ if(!j.ok){ toast(j.error||'생성 실패'); return; } showWO(j.workorder); listLoad(); });
+    .then(function(r){return r.json();}).then(function(j){ if(!j.ok){ toast(j.error||'생성 실패'); return; } if(version===workVersion)showWO(j.workorder); listLoad(); });
 }
 function showWO(w){
   var c=w.calc, R=c.R, L=c.L, sp=c.spec, d=new Date(w.created_at);
@@ -106,7 +112,7 @@ function showWO(w){
   $('woCard').style.display='block';
   $('woCard').innerHTML='<div class="wo-h"><div><div class="eyebrow">가공 지시서 No. '+String(w.id).padStart(4,'0')+'</div><div class="ctitle" style="font-size:22px;margin-top:4px">'+esc(w.name)+' · '+esc(w.frame)+' + '+esc(w.lens)+'</div>'+
     '<div class="label">'+esc(w.store)+' · '+d.getFullYear()+'.'+(d.getMonth()+1)+'.'+d.getDate()+' · 판정 '+c.level+' (적합도 '+c.score+')</div></div>'+
-    '<div class="noprint" style="display:flex;gap:8px"><button class="btn small ghost" onclick="window.print()">인쇄</button><a class="btn small" href="fit.html">피팅으로</a></div></div>'+
+    '<div class="noprint" style="display:flex;gap:8px"><button class="btn small ghost" onclick="window.print()">인쇄</button><a class="btn small" href="fit.html?customer='+Number(w.customer_id)+'&order='+Number(w.id)+'">피팅으로</a></div></div>'+
     '<table class="wt" style="margin-top:12px"><thead><tr><th>항목</th><th>우안 R</th><th>좌안 L</th></tr></thead><tbody>'+
     row('처방 S / C / A', sgn(R.S)+' / '+sgn(R.C)+' / '+R.A, sgn(L.S)+' / '+sgn(L.C)+' / '+L.A)+
     row('단안 PD', R.pd+'mm', L.pd+'mm')+
@@ -141,8 +147,15 @@ function listLoad(){
     $('wList').innerHTML=(j.items||[]).map(function(x){ var d=new Date(x.created_at); return '<div style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line2);font-size:16px"><span>No. '+String(x.id).padStart(4,'0')+' · '+esc(x.name)+' · '+esc(x.frame)+' + '+esc(x.lens)+'</span><span class="muted">'+(d.getMonth()+1)+'.'+d.getDate()+' · '+esc(x.status)+'</span></div>'; }).join('')||'<div class="muted">작성한 지시서 없음</div>';
   });
 }
-$('wStore').addEventListener('change',loadCust); $('wCust').addEventListener('change',judge);
-loadCust();
+$('wStore').addEventListener('change',function(){workTarget=null;loadCust()}); $('wCust').addEventListener('change',judge);
+if(workTarget){
+ fetch('/api/customers').then(function(r){return r.json()}).then(function(j){
+   if(!workTarget)return;
+   var c=(j.customers||[]).find(function(x){return String(x.id)===workTarget});
+   if(c)$('wStore').value=c.store;
+   loadCust()
+ }).catch(function(){$('wInfo').textContent='손님과 매장을 다시 선택하세요.'})
+}else loadCust();
 </script>
 <script src="/assets/app.js"></script>
 <script src="/assets/bv-nav.js"></script>

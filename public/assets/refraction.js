@@ -104,7 +104,11 @@
   const box=el('listV');box.replaceChildren();
   for(const row of r.visits){
    const d=make('details','');const summary=new Date(row.created_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+(row.exam_id?' · 최종 도수':' · 검사만');
-   const p=make('div',display(row.record));p.className='values';d.append(make('summary',summary),p);box.append(d)
+   const p=make('div',display(row.record));p.className='values';d.append(make('summary',summary),p);
+   if(row.exam_id&&parent===window&&!opened){
+    const a=make('a','안경별 이력 연결');a.className='btn small ghost';a.href='eyewear.html?customer='+r.customer.id+'&visit='+row.id;d.append(a)
+   }
+   box.append(d)
   }
   show('prior',r.visits.length>0)
  }
@@ -116,7 +120,7 @@
   el('client').disabled=true;say('stateV','매장과 동의 기록을 확인합니다.');
   try{
    const r=await request('/'+id);if(n!==version)return;
-   person=r;say('stateV',nameOf(r)+' · 기록 동의 확인');el('profile').href='profile.html?id='+r.customer.id;historyV(r);
+   person=r;say('stateV',nameOf(r)+' · 기록 동의 확인');el('profile').href='profile.html?id='+r.customer.id;el('eyewear').href='eyewear.html?customer='+r.customer.id;historyV(r);
    if(parent!==window)parent.postMessage({type:'BV_VISIT_READY',customer:r.customer.id},location.origin)
   }catch(e){if(n===version){say('stateV',e.message);el('client').disabled=false}}
  }

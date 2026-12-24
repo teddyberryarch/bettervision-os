@@ -368,6 +368,7 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
     <div class="store-grid">
       <div class="card pad">
         <div class="eyebrow">확인할 손님 <span id="ccCount" class="muted"></span></div>
+        <div id="pairDue" hidden></div>
         <div id="ccList" style="margin-top:8px"></div>
       </div>
       <div class="card pad">
@@ -487,6 +488,16 @@ var CC_ISSUES=[], CC_Q=[], AS_CAUSES=[];
 function isPB(sku){ return /^(CL|WD|SL|RD)-/.test(String(sku||'')); }
 function _esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function careLoad(){
+  var box=document.getElementById('pairDue');box.replaceChildren();box.hidden=true;
+  fetch('/api/optical-visits/due',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(data){
+    if(!data||!data.items.length)return;
+    box.replaceChildren();box.hidden=false;
+    data.items.forEach(function(x){
+      var a=document.createElement('a');a.className='btn small ghost';a.style.marginTop='8px';
+      a.href='eyewear.html?customer='+x.customer_id+'&pair='+x.id;
+      a.textContent=x.due+' · '+x.name+' · '+x.frame+' · '+x.stage+'일 확인';box.append(a);
+    });
+  }).catch(function(){});
   var st=curStore(); var today=new Date(); var tiso=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
   fetch('/api/aftercare?store='+encodeURIComponent(st)).then(function(r){return r.json();}).then(function(j){
     CC_ISSUES=j.issues||[]; CC_Q=j.questions||[]; var items=j.items||[];

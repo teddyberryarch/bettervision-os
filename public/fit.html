@@ -99,8 +99,10 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
 
 <script src="/assets/bv-record.js"></script>
 <script>
-var F, idx;
-function resetAll(){
+var F, idx, fitRequest=0,fitArgs=new URLSearchParams(location.search);
+function resetAll(clean){
+  ++fitRequest;
+  if(PF){PF.note='';PF.loaded=false;PF.filled=[];PF.missing=[];}
   F={ // 검안·측정 입력
     name:'', faceW:'', earGap:'', earDepth:'', noseH:'', faceWrap:'', pd:'', pdR:'', pdL:'', oh:'', ph:'', sphMax:'', vd:'12',
     // 프레임 선택
@@ -108,6 +110,7 @@ function resetAll(){
     // 산출
   };
   var _r=(window.BVRecord&&BVRecord.load)?BVRecord.load():null;
+  if(clean||fitArgs.has('customer'))_r=null;
   if(_r){ F.name=_r.name||F.name; if(_r.faceWidth)F.faceW=_r.faceWidth; if(_r.earGap)F.earGap=_r.earGap; if(_r.earDepth)F.earDepth=_r.earDepth; if(_r.noseH)F.noseH=_r.noseH; if(_r.faceWrap!=null)F.faceWrap=_r.faceWrap; if(_r.pd)F.pd=_r.pd; if(_r.pdR)F.pdR=_r.pdR; if(_r.pdL)F.pdL=_r.pdL; if(_r.oh)F.oh=_r.oh; if(_r.rx&&_r.rx.vd)F.vd=_r.rx.vd; if(_r.sphMax!=null&&_r.sphMax!=="")F.sphMax=_r.sphMax; if(_r.rx){F.rxR=_r.rx.R;F.rxL=_r.rx.L;F.rxAdd=_r.rx.add;} }
   var _b=document.getElementById("fitbanner"); if(_b)_b.innerHTML=_r?BVRecord.banner(_r,"피팅"):"";
   idx=0; render();
@@ -136,7 +139,7 @@ function view(id){
     '<div class="sdesc">손님을 고르면 측정값·처방, 가공 지시서에서 고른 테 치수를 불러와요. 노란 칸만 채우면 돼요.</div>'+
     '<div class="frow"><div class="fld"><label>손님 불러오기</label><select id="f_cust" onchange="fitPick(this.value)">'+custOpts()+'</select></div></div>'+
     '<div id="pfNote">'+(PF.note||'')+'</div>'+
-    '<div class="frow"><div class="fld"><label>손님</label><input id="f_name" value="'+F.name+'" placeholder="이름"></div>'+
+    '<div class="frow"><div class="fld"><label>손님</label><input id="f_name" value="'+sheetEsc(F.name)+'" placeholder="이름"></div>'+
       '<div class="fld"><label>PD (mm)</label><input id="f_pd" value="'+F.pd+'" placeholder="63"></div></div>'+
     '<div class="frow"><div class="fld"><label>단안 PD R</label><input id="f_pdR" value="'+F.pdR+'" placeholder="31.5"></div>'+
       '<div class="fld"><label>단안 PD L</label><input id="f_pdL" value="'+F.pdL+'" placeholder="31.5"></div>'+
@@ -214,20 +217,27 @@ var PF={custs:null, missing:[], filled:[], note:''};
 var PF_ID={headBack:'f_headBack',templeW:'f_templeW',faceW:'f_faceW',pd:'f_pd',pdR:'f_pdR',pdL:'f_pdL',earGap:'f_earGap',earDepth:'f_earDepth',noseH:'f_noseH',faceWrap:'f_faceWrap',sphMax:'f_sphMax',frontA:'f_frontA',templeLen:'f_temple',frameSpread:'f_spread',material:'f_mat'};
 function custOpts(){ var cs=PF.custs||[]; return '<option value="">'+(PF.custs?'손님 선택':'불러오는 중')+'</option>'+cs.map(function(c){return '<option value="'+c.id+'"'+(String(c.id)===String(F.custId||'')?' selected':'')+'>'+sheetEsc(c.name)+' · '+sheetEsc(c.store||'')+'</option>';}).join(''); }
 fetch('/api/customers').then(function(r){return r.json();}).then(function(j){ PF.custs=j.customers||[]; var rec=(window.BVRecord&&BVRecord.load&&BVRecord.load())||{};
-  if(!F.custId&&rec.customerId) F.custId=rec.customerId; if(cur()==='intake'){ collect('intake'); render(); } if(F.custId&&!PF.loaded) fitPick(F.custId); }).catch(function(){ PF.custs=[]; });
+  var target=fitArgs.get('customer')||rec.customerId;
+  if(!F.custId&&PF.custs.some(x=>String(x.id)===String(target))) F.custId=target; if(cur()==='intake'){ collect('intake'); render(); } if(F.custId&&!PF.loaded) fitPick(F.custId); }).catch(function(){ PF.custs=[]; });
 var FDB=null; fetch('/api/framedb').then(function(r){return r.json();}).then(function(j){ FDB=j.items||[]; if(cur()==='intake'){ collect('intake'); render(); } }).catch(function(){ FDB=[]; });
 function frameOpts(){ return '<option value="">가공 지시서 테 (자동)</option>'+(FDB||[]).map(function(f){return '<option value="'+f.id+'"'+(String(F.frameDb||'')===String(f.id)?' selected':'')+'>'+sheetEsc(f.brand+' '+f.model+' · '+f.eng)+'</option>';}).join(''); }
-function fitFrame(v){ collect('intake'); F.frameDb=v||''; if(F.custId) fitPick(F.custId); }
-function fitPick(id){
-  if(!id) return; collect('intake'); F.custId=id; PF.loaded=true;
-  fetch('/api/fit/prefill?customer_id='+encodeURIComponent(id)+(F.frameDb?'&frame_db='+encodeURIComponent(F.frameDb):'')).then(function(r){return r.json();}).then(function(j){
+function fitFrame(v){ collect('intake'); F.frameDb=v||''; if(F.custId) fitPick(F.custId,true); }
+function fitPick(id,frameChange){
+  var frame=frameChange?F.frameDb:'';
+  resetAll(true);if(!id)return;
+  var version=fitRequest;
+  var order=String(id)===fitArgs.get('customer')&&!frame?fitArgs.get('order'):null;
+  F.frameDb=frame;PF.loaded=true;PF.note='<div class="hint">피팅 정보를 확인합니다.</div>';render();
+  fetch('/api/fit/prefill?customer_id='+encodeURIComponent(id)+(frame?'&frame_db='+encodeURIComponent(frame):order?'&order='+encodeURIComponent(order):'')).then(function(r){return r.json();}).then(function(j){
+    if(version!==fitRequest)return;
     if(!j.ok){ PF.note='<div class="warn">'+sheetEsc(j.error||'불러오지 못함')+'</div>'; render(); return; }
     var v=j.values; Object.keys(v).forEach(function(k){ if(v[k]!=null&&v[k]!=='') F[k]=(typeof v[k]==='number')?String(v[k]):v[k]; });
+    F.custId=id;F.orderId=j.frame?j.frame.workorder:null;
     if(j.frame) F.frameName=j.frame.name;
     PF.missing=j.missing; PF.filled=j.filled;
     PF.note='<div class="hint">불러옴: 측정 '+(j.measuredAt||'기록 없음')+' · 처방 '+(j.rxDate||'기록 없음')+' · 테 '+(j.frame?sheetEsc(j.frame.name)+' ('+sheetEsc(j.frame.source)+')':'없음')+'. 노란 칸 '+j.missing.length+'개만 채우면 됨.</div>';
     if(cur()==='intake') render();
-  }).catch(function(){ PF.note='<div class="warn">연결이 안 됨</div>'; render(); });
+  }).catch(function(){ if(version!==fitRequest)return;PF.note='<div class="warn">연결이 안 됨</div>'; render(); });
 }
 function markIntake(){ (PF.missing||[]).forEach(function(k){ var e=document.getElementById(PF_ID[k]); if(e&&!e.value) e.style.cssText+=';background:#fff6d6;border-color:#d9a400'; });
   (PF.filled||[]).forEach(function(k){ var e=document.getElementById(PF_ID[k]); if(e&&e.previousElementSibling&&e.previousElementSibling.tagName==='LABEL'&&!/자동/.test(e.previousElementSibling.textContent)) e.previousElementSibling.insertAdjacentHTML('beforeend',' <span style="color:var(--muted)">· 자동</span>'); }); }
@@ -538,10 +548,11 @@ function fitResForm(){
 function saveFitRes(){
   var g=function(id){ var e=document.getElementById(id); return e?e.value.trim():''; };
   var rs=document.getElementById('r_reason');
-  var body={customer_id:F.custId, frame:F.frameName||'', target:window.FIT_TARGET||{}, actual:{gap:g('r_gap'),bendAt:g('r_bendAt'),bendAngle:g('r_bendAngle'),panto:g('r_panto'),vd:g('r_vd'),pressure:g('r_press')}, reason:rs?rs.value:''};
+  var body={customer_id:F.custId, workorder_id:F.orderId||null, frame:F.frameName||'', target:window.FIT_TARGET||{}, actual:{gap:g('r_gap'),bendAt:g('r_bendAt'),bendAngle:g('r_bendAngle'),panto:g('r_panto'),vd:g('r_vd'),pressure:g('r_press')}, reason:rs?rs.value:''};
   var msg=document.getElementById('r_msg');
   fetch('/api/fit/result',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(j){
-    if(j.ok){ msg.textContent='저장함'+(j.off&&j.off.length?' · 목표와 차이 있음, 사유 기록':''); document.getElementById('r_reasonBox').innerHTML=''; return; }
+    if(j.ok){ msg.textContent='저장함'+(j.off&&j.off.length?' · 목표와 차이 있음, 사유 기록':''); document.getElementById('r_reasonBox').innerHTML='';
+      var a=document.createElement('a');a.className='btn small ghost';a.href='eyewear.html?customer='+Number(body.customer_id)+'&fitting='+Number(j.id);a.textContent='안경별 착용 이력';msg.append(a); return; }
     if(j.reasons){ document.getElementById('r_reasonBox').innerHTML='<div class="warn">목표와 차이: '+j.off.map(function(k){return {gap:'템플 간격',bendAt:'굽힘 위치',bendAngle:'굽힘 각도',panto:'판토',vd:'정점거리',pressure:'눌림'}[k]||k;}).join(', ')+'. 사유를 고르고 다시 저장</div>'+
       '<div class="fld"><label>사유</label><select id="r_reason">'+j.reasons.map(function(x){return '<option>'+x+'</option>';}).join('')+'</select></div>'; msg.textContent=''; return; }
     msg.textContent=j.error||'저장 실패';
