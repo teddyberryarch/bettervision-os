@@ -16,3 +16,13 @@ jobs:
       - name: Test synthetic records in a disposable local database
         run: |
           pg_virtualenv bash -c 'export BV_TEST_DATABASE="postgresql://$PGUSER@localhost:$PGPORT/postgres"; node --test test/optical-visits.test.js'
+      - name: Mobile and desktop workflow in a fresh local demo
+        run: |
+          python3 -m venv "$RUNNER_TEMP/bvenv"
+          source "$RUNNER_TEMP/bvenv/bin/activate"
+          python -m pip install --quiet playwright==1.52.0
+          PORT=4189 AUTH_ON=false node server.js &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          curl --retry 6 --retry-connrefused -fsS http://127.0.0.1:4189/eyewear.html >/dev/null
+          python -u test/eyewear-browser.py
