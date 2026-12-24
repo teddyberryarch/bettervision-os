@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>BETTERVISION OS · 검안 기록</title>
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/assets/bv-toss.css">
+<style>
+[hidden]{display:none!important}
+.wrap{max-width:860px;padding-bottom:64px}
+.card{margin-bottom:16px}
+.rowV{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.rowV a,.nav-links a{text-decoration:none}
+input:not([type=checkbox]),select,textarea{display:block;width:100%;min-width:0;font:inherit;font-size:16px;color:var(--ink);background:white;padding:10px 8px;border:1px solid var(--line);border-radius:8px}
+.sides{display:grid;grid-template-columns:3.2em repeat(3,minmax(0,1fr));align-items:center;gap:8px;margin:10px 0}
+.sides input{text-align:center;padding-inline:2px;font-variant-numeric:tabular-nums}
+h3{font-size:19px;margin-bottom:10px}p,label,summary,output,.sides{font-size:15px;line-height:1.6}
+p,.sides{color:var(--muted)}summary{cursor:pointer}
+output,.values{white-space:pre-line;display:block;overflow-wrap:anywhere;margin:8px 0;font-variant-numeric:tabular-nums}
+details,.breakV{padding-top:14px;margin-top:14px;border-top:1px solid var(--line)}
+#message,#stateV{color:var(--accent)}.btn:disabled{opacity:.5;cursor:default}
+.btn{line-height:1.4}#approve{display:block;margin:14px 0}
+@media(max-width:580px){.wrap{padding-inline:12px}.card.pad{padding:16px}.sides{gap:5px;grid-template-columns:2.7em repeat(3,minmax(0,1fr))}.sides span{font-size:14px}.topbar-in{padding-inline:14px}}
+</style></head>
+<body>
+<div class="topbar" id="visitBar"><div class="topbar-in">
+<div class="brand"><span class="mark">BETTER<b>VISION</b><sup>™</sup></span><span class="tag">OS</span></div>
+<div class="nav-links"><a href="exam.html">검안</a><a id="profile" href="profile.html">손님 이력</a></div>
+</div></div>
+<main class="wrap">
+<div class="lead"><div><div class="eyebrow">가맹점 · 검안</div><h2>측정과 도수 기록</h2>
+<div class="sub">촬영한 수치와 굴절검사값을 비교하고, 안경사가 확인한 도수만 손님 이력에 반영합니다.</div></div></div>
+<section class="card pad">
+<h3>손님 확인</h3>
+<output id="stateV" role="status">직원 로그인과 매장 연결 상태를 확인합니다.</output>
+<div id="chooser" hidden><label>현재 매장 손님<select id="client"><option value="">손님 선택</option></select></label></div>
+<div class="rowV"><a class="btn ghost small" id="login" hidden href="login.html?next=refraction.html">매장 로그인</a><button class="btn ghost small" id="example" hidden>가상 예시 보기</button><button class="btn ghost small" id="resetV">새 기록</button></div>
+<div id="clearV" hidden><p>입력한 수치와 불러온 측정값을 지우고 새로 시작할까요?</p><div class="rowV"><button class="btn small" id="doReset">지우고 시작</button><button class="btn small ghost" id="cancelReset">취소</button></div></div>
+<details id="prior" hidden><summary>이 손님의 이전 기록</summary><div id="listV"></div></details>
+</section>
+<div id="entry">
+<section class="card pad">
+<h3>TrueDepth 측정값</h3>
+<p>BVDepth 앱에서 ‘한 번에 측정’ 후 이 화면으로 가져오세요. 얼굴 모델의 폭과 동공 간격은 참고용입니다. 원거리 PD로 저장하지 않습니다.</p>
+<output id="depthV" aria-live="polite"></output>
+<div class="rowV"><button class="btn small ghost" id="clipV">복사한 수치 읽기</button><button class="btn small ghost" id="removeV" hidden>측정값 지우기</button></div>
+<details id="pasteV"><summary>직접 붙여넣기</summary>
+<textarea rows="2" id="rawV" aria-label="BVDepth 수치" spellcheck="false" autocomplete="off" maxlength="4096"></textarea>
+<button class="btn small" id="importV">수치 확인</button></details>
+<output id="depthNote"></output>
+</section>
+<section class="card pad"><h3>타각 굴절검사</h3>
+<p>검사기 수치를 직접 입력하거나 양쪽 눈의 CSV를 불러오세요. 기계값은 최종 도수에 자동으로 들어가지 않습니다.</p>
+<div id="objective"></div>
+<div class="rowV"><input type="file" accept=".csv,text/csv" id="csvV" hidden><button class="btn small ghost" id="openV">검사기 CSV 읽기</button><button class="btn small ghost" id="template">CSV 양식 받기</button></div>
+<output id="sourceV">수기 입력 · 첫 줄 EYE,SPH,CYL,AXIS 다음에 R과 L을 한 줄씩 넣습니다.</output>
+</section>
+<section class="card pad"><h3>자각 굴절검사</h3><p>실제 자각검사에서 확인한 값을 입력하세요. 검사하지 않은 항목은 양쪽 모두 비워 두세요.</p><div id="subjective"></div></section>
+<section class="card pad"><h3>최종 안경 도수</h3>
+<p>SPH와 CYL은 양쪽 모두 입력하세요. 난시가 없으면 CYL에 0을 적으세요. 최종 도수를 비우면 검사 기록만 남습니다.</p>
+<button class="btn small ghost" id="useSubj">자각검사값을 초안으로 복사</button>
+<output id="copyNote"></output>
+<div id="final"></div>
+<label>가입도 ADD (D) · 없으면 0<input id="addV" type="text" inputmode="decimal" placeholder="미입력" autocomplete="off" style="max-width:140px"></label>
+</section>
+</div>
+<section class="card pad">
+<div class="rowV"><button id="review" class="btn">저장 전 비교</button></div>
+<output id="message" role="status"></output>
+<div id="preview" hidden><div id="summaryV" class="values"></div>
+<label id="approve"><input id="verified" type="checkbox"> 본인과 대상 손님이 일치하며, 측정·검안 수치의 저장 동의와 최종 입력 내용을 확인했습니다.</label>
+<div class="rowV"><button class="btn" id="saveV" disabled>손님 기록에 저장</button><button class="btn ghost" id="editV">다시 입력</button></div></div>
+</section></main>
+<script src="/assets/refraction-core.js"></script><script src="/assets/refraction.js"></script>
+</body></html>

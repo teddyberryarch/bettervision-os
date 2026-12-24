@@ -19,7 +19,7 @@ function send(res, code, obj, extraHeaders){ var h={'content-type':'application/
 // [09.24] 클로즈드 베타 동안 로그인 없이 운영 (지근 결정). 실제 손님 데이터를 넣기 전에 Railway에 AUTH_ON=true 추가
 const AUTH_ON = process.env.AUTH_ON === 'true';
 // 로그인 없이 열리는 페이지 (고객 대면·데모)
-const PUBLIC_PAGES = ['/index.html','/login.html','/customer.html','/scan.html','/catalog.html','/lookbook.html','/pricing.html','/shop.html','/trust.html'];
+const PUBLIC_PAGES = ['/index.html','/login.html','/customer.html','/refraction.html','/scan.html','/catalog.html','/lookbook.html','/pricing.html','/shop.html','/trust.html'];
 // [09.24] 서비스하지 않는 페이지 — 방향결정 v2.6 이전 내부 문서. 파일은 그대로 두고(삭제 금지) 404로 막음
 //  기준 문서는 구글드라이브 01_코어·02_문서세트
 // [09.29] recommend.html(옛 6기준 추천)은 테 판정(workorder)으로 합침 → 막음 (OS 모듈 기획 v1.1 3장)
@@ -49,6 +49,10 @@ async function api(req, res, url){
     if(req.method==='GET' && url.pathname==='/api/me'){
       const u=await db.userByToken(getCookie(req,'bv_token'));
       return send(res,200,{ok:true, authOn:AUTH_ON, user:u||null});
+    }
+    if(url.pathname==='/api/optical-visits'||url.pathname.startsWith('/api/optical-visits/')){
+      const staff=AUTH_ON?await db.userByToken(getCookie(req,'bv_token')):null;
+      return await db.opticalVisits(req,res,url,staff,AUTH_ON);
     }
     if(AUTH_ON){
       // [09.24] 공개는 "고객이 로그인 없이 하는 행동"만. 개인정보를 돌려주는 조회는 전부 로그인 필요
@@ -111,13 +115,19 @@ async function api(req, res, url){
       if(!b.store||!b.kind) return send(res,400,{ok:false,error:'필수값 누락'});
       return send(res,201,{ok:true, id:await db.createPickup(b)});
     }
+    // An exam is only visible through routes for the customer's store.
+    if(req.bvUser?.role==='store'){
+      const vision=url.pathname.match(/^\/api\/customers\/(\d+)\/vision$/);
+      const id=vision?vision[1]:['/api/frames/judge','/api/frames/match'].includes(url.pathname)?url.searchParams.get('customer_id'):null;
+      if(id && (await db.getCustomer(id))?.store!==req.bvUser.store)return send(res,403,{ok:false,error:'다른 매장 손님이에요'});
+    }
     // [09.24] 테 판정 · 가공 지시서
     if(req.method==='GET' && url.pathname==='/api/frames/judge'){
       const r=await db.judgeFrames(url.searchParams.get('customer_id'), url.searchParams.get('store')); return send(res, r.ok?200:400, r); }
     if(req.method==='GET' && url.pathname==='/api/frames/match'){
-      const q={}; url.searchParams.forEach(function(v,k){q[k]=v;}); const r=await db.judgeByMeasure(q); return send(res, r.ok?200:400, r); }
+      const q={}; url.searchParams.forEach(function(v,k){q[k]=v;}); q.customer_id=url.searchParams.get('customer_id');const r=await db.judgeByMeasure(q); return send(res, r.ok?200:400, r); }
     if(req.method==='GET' && url.pathname==='/api/workorders'){ return send(res,200,{ok:true, items:await db.listWorkorders(url.searchParams.get('store'))}); }
-    if(req.method==='POST' && url.pathname==='/api/workorders'){ const b=await body(req); const r=await db.createWorkorder(b); return send(res, r.ok?201:400, r); }
+    if(req.method==='POST' && url.pathname==='/api/workorders'){ const b=await body(req); if(req.bvUser?.role==='store'&&(await db.getCustomer(b.customer_id))?.store!==req.bvUser.store)return send(res,403,{ok:false,error:'다른 매장 손님이에요'}); const r=await db.createWorkorder(b); return send(res, r.ok?201:400, r); }
     // [09.24] GET /api/customers/:id/vision -> 시력 기록, 가족, 다음 검사일
     { const m=url.pathname.match(/^\/api\/customers\/(\d+)\/vision$/);
       if(req.method==='GET' && m) return send(res,200,Object.assign({ok:true}, await db.visionFor(+m[1]))); }
@@ -329,7 +339,7 @@ async function api(req, res, url){
     if(req.method==='GET' && url.pathname==='/api/trend'){ return send(res,200, await db.trendFrames(30)); }
     if(req.method==='GET' && url.pathname==='/api/framedb'){ return send(res,200,{ok:true, items:await db.listFrameDb()}); }
     if(req.method==='POST' && url.pathname==='/api/framedb'){ const b=await body(req); const r=await db.addFrameDb(b,U); return send(res, r.ok?201:400, r); }
-    if(req.method==='POST' && url.pathname==='/api/exams'){ const b=await body(req); const c=b.customer_id?await db.getCustomer(b.customer_id):null; if(c&&!scopeOK(c.store)) return send(res,403,{ok:false,error:'다른 매장 손님이에요'}); const r=await db.addExam(b,U); return send(res, r.ok?201:400, r); }
+    if(req.method==='POST' && url.pathname==='/api/exams')return send(res,409,{ok:false,error:'검안 화면을 새로 열고 손님 확인 후 검안 기록에서 저장하세요.'});
     if(req.method==='GET' && url.pathname==='/api/production/plan'){ return send(res,200, await db.productionPlan()); }
     if(req.method==='GET' && url.pathname==='/api/measurements/mine'){
       const cid=url.searchParams.get('customer_id'); if(!cid) return send(res,400,{ok:false,error:'customer_id 필요'});
@@ -430,6 +440,10 @@ async function serveStatic(req,res,url){
   let p; try{ p=decodeURIComponent(url.pathname); }catch(e){ res.writeHead(400); return res.end('bad request'); }
   if(p==='/')p='/index.html';
   if(isBlockedPage(p)){ res.writeHead(404,{'content-type':TYPES['.html']}); return res.end('Not found'); }
+  if(p==='/refraction.html'||p==='/refraction'){
+    res.setHeader('Cache-Control','private, no-store');
+    res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
+  }
   if(!(await pageGate(req,res,p))) return;
   let fp=path.join(ROOT,p);
   if(!fp.startsWith(ROOT)){res.writeHead(403);return res.end('forbidden');}
