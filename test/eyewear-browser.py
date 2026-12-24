@@ -15,6 +15,7 @@ with sync_playwright() as p:
   assert '150 mm' in page.inner_text('#candidate')
   assert '흘러내림' in page.inner_text('#history')
   assert page.evaluate('document.documentElement.scrollWidth-innerWidth')<=1
+  page.click('#centering summary')
   page.fill('#pdR','32')
   page.click('#review');assert '좌우' in page.inner_text('#message')
   page.fill('#pdL','31');page.click('#review');page.click('#save')
