@@ -487,7 +487,7 @@ private struct ExamView: UIViewRepresentable {
         }
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             guard let u = webView.url else { return }
-            if u.path == "/login.html" { owner.status = "매장 계정으로 로그인하세요."; return }
+            if u.path == "/login.html" { delivered = false; owner.status = "매장 계정으로 로그인하세요."; return }
             guard u == ExamView.endpoint, !delivered else { return }
             webView.callAsyncJavaScript("return window.receiveBVFit ? window.receiveBVFit(packet) : false",
                                         arguments: ["packet":owner.reading.json],
