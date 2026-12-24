@@ -1,22 +1,27 @@
 'use strict';
+const pairs=require('./eyewear'),pairCore=require('./public/assets/eyewear-core');
 const core=require('./public/assets/refraction-core');
 const send=(res,status,obj)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store'});res.end(JSON.stringify(obj))};
 const fail=(status,message)=>{throw Object.assign(new Error(message),{visitStatus:status})};
-async function parse(req) {
+async function parse(req,link) {
   if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')||req.headers['x-bv-visit']!=='1'||req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin')fail(403,'같은 OS 창에서 다시 시도하세요.');
   let buf='',size=0;req.setEncoding('utf8');
   for await(const chunk of req){size+=Buffer.byteLength(chunk);if(size<=8192)buf+=chunk}
   if(size>8192)fail(413,'입력이 너무 큽니다.');
-  try{return core.request(JSON.parse(buf))}catch{fail(400,'측정값과 좌우 도수, 확인 항목을 점검하세요.')}
+  try{return (link?pairCore:core).request(JSON.parse(buf))}catch{fail(400,link?'연결할 안경과 확인 항목을 점검하세요.':'측정값과 좌우 도수, 확인 항목을 점검하세요.')}
 }
 const schema=`CREATE TABLE IF NOT EXISTS bv_optical_visits(
   id SERIAL PRIMARY KEY, request_id UUID NOT NULL UNIQUE, customer_id INT NOT NULL REFERENCES customers(id),
   store TEXT NOT NULL, staff TEXT NOT NULL, consent_id INT NOT NULL REFERENCES consents(id),
   record JSONB NOT NULL, exam_id INT REFERENCES vision_exams(id), created_at TIMESTAMPTZ NOT NULL DEFAULT now())`;
 let init;
-async function access(pool,staff,id,write=null){
+async function initialize(pool){
   if(!init)init=pool.query(schema).then(()=>pool.query('CREATE INDEX IF NOT EXISTS bv_optical_history ON bv_optical_visits(customer_id,store,id DESC)')).catch(e=>{init=null;throw e});
   await init;
+}
+async function access(pool,staff,id,write=null,link=false){
+  await initialize(pool);
+  if(link)await pairs.ensure(pool);
   const tx=await pool.connect();
   try{
     await tx.query('BEGIN');
@@ -25,6 +30,11 @@ async function access(pool,staff,id,write=null){
     if(!customer)fail(403,'현재 지점의 손님만 확인할 수 있습니다.');
     const [consent]=await q('SELECT id,required FROM consents WHERE customer_id=$1 ORDER BY id DESC LIMIT 1',[id]);
     if(!consent?.required||write&&write.consentId!==consent.id)fail(409,'고객 이력에서 동의를 확인하고 새로 시작하세요.');
+    if(link){
+      const data=await pairs.handle(q,staff,id,write);
+      await tx.query('COMMIT');
+      return {ok:true,customer,consentId:consent.id,...data}
+    }
     let receipt=null;
     if(write){
       const {requestId,record}=write;
@@ -58,10 +68,14 @@ async function api(req,res,url,staff,pool,authOn){
       const {rows}=await pool.query("SELECT id,name,right(regexp_replace(coalesce(phone,''),'[^0-9]','','g'),4) AS tail FROM customers WHERE store=$1 ORDER BY name,id",[staff.store]);
       return send(res,200,{ok:true,store:staff.store,customers:rows});
     }
-    const m=url.pathname.match(/^\/api\/optical-visits\/([1-9]\d{0,9})$/);
+    if(url.pathname==='/api/optical-visits/due'&&req.method==='GET'){
+      await initialize(pool);
+      return send(res,200,{ok:true,items:await pairs.due(pool,staff)});
+    }
+    const m=url.pathname.match(/^\/api\/optical-visits\/([1-9]\d{0,9})(\/eyewear)?$/);
     if(!m||+m[1]>2147483647||!['GET','POST'].includes(req.method))fail(400,'손님을 선택하세요.');
-    const data=req.method==='POST'?await parse(req):null;
-    const result=await access(pool,staff,+m[1],data);
+    const data=req.method==='POST'?await parse(req,!!m[2]):null;
+    const result=await access(pool,staff,+m[1],data,!!m[2]);
     send(res,data?201:200,result)
   }catch(e){send(res,e.visitStatus||503,{ok:false,error:e.visitStatus?e.message:'DB 처리 결과를 확인할 수 없습니다. 재시도 전 기록을 확인하세요.'})}
 }

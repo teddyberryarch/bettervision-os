@@ -1,0 +1,18 @@
+name: Temporary optical records integration check
+on:
+  push:
+    branches: [bv/verify-eyewear-20261224]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: npm install --ignore-scripts --no-fund --no-audit
+      - name: Test synthetic records in a disposable local database
+        run: |
+          pg_virtualenv bash -c 'export BV_TEST_DATABASE="postgresql://$PGUSER@localhost:$PGPORT/postgres"; node --test test/optical-visits.test.js'

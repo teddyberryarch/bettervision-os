@@ -125,7 +125,7 @@ function render(){
   document.getElementById('out').innerHTML='<div class="grid2"><div>'+
     '<div class="pc"><div class="nm">'+esc(c.name)+'</div><div class="sub2">'+esc(c.phone||'')+' · '+esc(c.store||'')+'</div>'+
       '<div style="margin-top:12px"><div class="kv"><span class="k">9사이즈</span><span>'+esc(c.size||'-')+'</span></div><div class="kv"><span class="k">PD</span><span>'+esc(c.pd||'-')+'</span></div><div class="kv"><span class="k">최근 처방</span><span>'+esc(c.rx||'-')+'</span></div><div class="kv"><span class="k">포인트</span><span>'+Number(c.points||0).toLocaleString('ko-KR')+'</span></div></div>'+
-      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:14px"><a class="btn" href="measure.html">측정</a><a class="btn ghost" href="exam.html">검안</a><a class="btn ghost" href="refraction.html?customer='+c.id+'">측정·도수 기록</a><a class="btn ghost" href="quote.html?customer='+c.id+'">견적</a><a class="btn ghost" href="fit.html">피팅</a></div></div>'+
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:14px"><a class="btn" href="measure.html">측정</a><a class="btn ghost" href="exam.html">검안</a><a class="btn ghost" href="refraction.html?customer='+c.id+'">측정·도수 기록</a><a class="btn ghost" href="eyewear.html?customer='+c.id+'">안경별 착용 이력</a><a class="btn ghost" href="quote.html?customer='+c.id+'">견적</a><a class="btn ghost" href="fit.html?customer='+c.id+'">피팅</a></div></div>'+
     '<div id="visitCount" class="pc" style="margin-top:14px" hidden></div>'+
     '<div class="pc" style="margin-top:14px"><div class="ttl">검사 시기</div>'+vis+'</div>'+
     '<div class="pc" style="margin-top:14px"><div class="ttl">개인정보 동의</div>'+consentHtml()+'</div>'+
@@ -135,12 +135,17 @@ function render(){
   '</div></div>';
   var dest=document.getElementById('visitCount');
   if(dest && CT.consent && CT.consent.required){
-    fetch('/api/optical-visits/'+c.id,{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){
+    fetch('/api/optical-visits/'+c.id+'/eyewear',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){
       if(!j||!j.visits.length||!dest.isConnected||j.customer.id!==c.id)return;
       var h=document.createElement('div');h.className='ttl';h.textContent='최근 측정·검안 기록';dest.append(h);
       j.visits.slice(0,3).forEach(function(v){
         var row=document.createElement('div'),d=v.record;
         row.className='note';row.textContent=new Date(v.created_at).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'})+' · '+[d.depth?'TrueDepth':'',d.objective?'타각':'',d.subjective?'자각':'',v.exam_id?'최종 도수':''].filter(Boolean).join(' · ');dest.append(row);
+      });
+      j.pairs.slice(0,3).forEach(function(pair){
+        var o=j.orders.find(function(w){return w.id===pair.record.order}),a=document.createElement('a');
+        a.href='eyewear.html?customer='+c.id+'&pair='+pair.id;a.className='note';a.style.display='block';
+        a.textContent=pair.day+' · '+(o?o.frame:'안경')+' · '+pair.record.front+' / '+pair.record.temple+' · '+(pair.checks.length?pair.checks[0].record.issue:'착용 이력 보기');dest.append(a);
       });
       dest.hidden=false;
     }).catch(function(){});

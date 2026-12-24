@@ -1369,11 +1369,16 @@ async function addExam(b, who){
 
 
 /* [09.24] 피팅 자동 입력: 손님 최신 측정값·처방, 가공 지시서에서 고른 테 치수 */
-async function fitPrefill(customerId, frameDbId){
+async function fitPrefill(customerId, frameDbId, orderId){
   var c=await getCustomer(customerId); if(!c) return {ok:false,error:'손님이 없어요'};
-  var ms=await listMeasurements(c.id), m=ms[0]||null;
+  var ms=await listMeasurements(c.id), m=ms.find(x=>x.provisional===false&&x.store===c.store)||null;
   var o=await _custRx(c.id), rx=o.rx||null;
-  var wos=(await _all('workorders')).filter(function(w){return +w.customer_id===+c.id;}).sort(function(a,b){return b.id-a.id;}), wo=wos[0]||null, spec=null, fname=null, fsrc=null;
+  var wos=(await _all('workorders')).filter(function(w){return +w.customer_id===+c.id&&w.store===c.store;}).sort(function(a,b){return b.id-a.id;}), wo=orderId?wos.find(w=>String(w.id)===String(orderId)):wos[0], spec=null, fname=null, fsrc=null;
+  if(orderId&&!wo)return {ok:false,error:'해당 손님의 가공 지시서가 아닙니다.'};
+  if(wo&&!frameDbId){
+    rx=typeof wo.rx==='string'?JSON.parse(wo.rx):wo.rx;
+    o.rxDate='가공 지시서 #'+wo.id;
+  }
   if(frameDbId){ var fd=(await _all('frame_db')).filter(function(x){return +x.id===+frameDbId;})[0];
     if(fd){ spec={a:fd.a,B:fd.b||null,dbl:fd.dbl,temple:fd.temple,pad:fd.pad==='고정형'?'고정형':'조절형',mat:({titan:'티타늄',metal:'금속',tr:'TR',acet:'아세테이트'})[fd.material]||'아세테이트',hw:fd.hinge_w||null,ff:fd.face_form!=null?fd.face_form:(fd.face_angle!=null?fd.face_angle:null),tshape:fd.temple_shape||null,spring:!!fd.spring,tcurve:fd.temple_curve!=null?fd.temple_curve:null,est:[]}; fname=fd.brand+' '+fd.model; fsrc='타사 테 DB'; } }
   else if(wo){ try{ var calc=typeof wo.calc==='string'?JSON.parse(wo.calc):wo.calc; spec=calc&&calc.spec||null; }catch(e){} spec=Object.assign({}, spec||{}, FRAME_SPECS[wo.sku]||{}); fname=wo.frame; fsrc='가공 지시서 No.'+String(wo.id).padStart(4,'0'); }
@@ -1382,7 +1387,7 @@ async function fitPrefill(customerId, frameDbId){
   var f={name:c.name};
   var faceTxt=_num1(c.face), pdTxt=_num1(c.pd);
   f.faceW=m&&m.face_width||faceTxt||null; f.pd=m&&m.pd||pdTxt||null;
-  if(f.pd){ f.pdR=Math.round(f.pd/2*10)/10; f.pdL=f.pdR; }
+  // Monocular PD must be measured separately. Never infer symmetry from a binocular value.
   f.earGap=(m&&m.ear_l&&m.ear_r)?Math.round((+m.ear_l+ +m.ear_r)*10)/10:null;
   f.earDepth=m&&m.ear_depth||null; f.noseH=m&&m.nose_height||null; f.faceWrap=(m&&m.wrap_angle!=null)?m.wrap_angle:null;
   if(rx){ f.sphMax=Math.max(Math.abs(rx.R.S||0),Math.abs(rx.L.S||0)); f.rxR=rx.R; f.rxL=rx.L; f.rxAdd=rx.ADD||''; }
@@ -1437,6 +1442,11 @@ async function addFitResult(b, who){
   var reason=off.length?(OVERRIDE_REASONS.fit_below.indexOf(b.reason)>=0?b.reason:null):null;
   if(off.length && !reason) return {ok:false,error:'목표와 차이가 있어요. 사유를 골라 주세요', off:off, reasons:OVERRIDE_REASONS.fit_below};
   var c=await getCustomer(cid);
+  if(!c||(who?.store&&who.store!==c.store))return {ok:false,error:'손님과 지점을 확인하세요.'};
+  if(b.workorder_id!=null){
+    var linked=(await _all('workorders')).find(w=>w.id===+b.workorder_id&&w.customer_id===cid&&w.store===c.store);
+    if(!linked||linked.frame!==b.frame)return {ok:false,error:'가공 지시서와 피팅 대상을 다시 확인하세요.'};
+  }
   var row={customer_id:cid, workorder_id:/^\d+$/.test(String(b.workorder_id||''))?+b.workorder_id:null, store:(who&&who.store)||(c&&c.store)||null, frame:String(b.frame||'').slice(0,60),
     target:JSON.stringify(target), actual:JSON.stringify(actual), off:off.length>0, reason:reason, created_by:who?who.username:null};
   if(ready){ const r=await pool.query('INSERT INTO fit_results(customer_id,workorder_id,store,frame,target,actual,off,reason,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id',[row.customer_id,row.workorder_id,row.store,row.frame,row.target,row.actual,row.off,row.reason,row.created_by]); row.id=r.rows[0].id; }
