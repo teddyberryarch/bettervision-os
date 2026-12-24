@@ -977,7 +977,7 @@ function _demoExams(){
 }
 function _se(o){ return o.S+(o.C||0)/2; }
 async function listExams(customerId){
-  if(ready){ const r=await pool.query('SELECT member,grp,date,rx FROM vision_exams WHERE customer_id=$1 ORDER BY date',[customerId]); return r.rows; }
+  if(ready){ const r=await pool.query('SELECT member,grp,date,rx FROM vision_exams WHERE customer_id=$1 ORDER BY date,id',[customerId]); return r.rows; }
   return (mem.exams||[]).filter(function(x){return +x.customer_id===+customerId;}).sort(function(a,b){return a.date<b.date?-1:1;});
 }
 async function visionFor(customerId){
@@ -1411,7 +1411,7 @@ async function addConsent(b, who){
   var cid=/^\d+$/.test(String(b.customer_id||''))?+b.customer_id:null; if(!cid) return {ok:false,error:'손님이 없어요'};
   var row={customer_id:cid, required:b.required===true||b.required==='true', marketing:b.marketing===true||b.marketing==='true',
     version:CONSENT_VERSION, source:String(b.source||'매장').slice(0,20), created_by:who?who.username:null};
-  if(ready){ const r=await pool.query('INSERT INTO consents(customer_id,required,marketing,version,source,created_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,created_at',[row.customer_id,row.required,row.marketing,row.version,row.source,row.created_by]); row.id=r.rows[0].id; row.created_at=r.rows[0].created_at; }
+  if(ready){ const r=await pool.query('INSERT INTO consents(customer_id,required,marketing,version,source,created_by) SELECT id,$2,$3,$4,$5,$6 FROM customers WHERE id=$1 FOR UPDATE RETURNING id,created_at',[row.customer_id,row.required,row.marketing,row.version,row.source,row.created_by]); row.id=r.rows[0].id; row.created_at=r.rows[0].created_at; }
   else { row.id=mem.consents.length+1; row.created_at=new Date().toISOString(); mem.consents.push(row); }
   return {ok:true, consent:row};
 }
@@ -1511,7 +1511,11 @@ async function customerTimeline(id){
   return {ok:true, customer:c, consent:await getConsent(id), consentText:CONSENT_TEXT, consentVersion:CONSENT_VERSION, vision:v.members.map(function(m){return {member:m.member,grp:m.grp,last:m.last,next:m.next,due:m.due};}), events:ev};
 }
 
-module.exports={ init, CONSENT_VERSION, CONSENT_TEXT, addConsent, getConsent, consentHistory, consentMap, marketingOkIds, FIT_TOL, addFitResult, fitSummary, RECALL_RULE, recallList, addRecallLog, customerTimeline, fitPrefill, hqBoard, planKpis, trendFrames, addFrameDb, listFrameDb, addExam, BOARD_RULE, addNotice, listNotices, addOutbox, listOutbox, OUTBOX_CH, openASByCustomer, productionPlan, measurementsForCustomer, quoteOverSummary, quotesForCustomer, catalogWithPolicy, createQuote, getQuote, listQuotes, markQuotePaid, QUOTE_VALID_DAYS, OVERRIDE_REASONS, recordOverride, overrideSummary, judgeFrames, judgeByMeasure, createWorkorder, listWorkorders, FRAME_SPECS, visionFor, CARE_GROUPS, AS_CAUSES, CARE_ISSUES, CARE_QUESTIONS, CARE_JUDGE, judgeAftercare, calibration, listStandards, deployStandard, isPBFrame, listAftercare, getAftercare, recordAftercare, pendingAftercareFor, openAS, getAS, listAS, closeAS, careSummary, createMeasureSession, getMeasureSession, saveMeasurement, listMeasurements, logMeasureAccess, STORES, CATALOG, refundSale, recentSales, createOrder, pushOrder, respondPush, autoConfirmPushes, listOrders, updateOrder, lowStock, salesRange, restockSuggest, pbMargin, settlement, login, userByToken, logout,
+// Optical records have no demo-memory fallback. Always use the authenticated visit handler.
+function opticalVisits(req,res,url,staff,authOn){
+  return require('./optical-visits').api(req,res,url,staff,ready?pool:null,authOn);
+}
+module.exports={ opticalVisits,init, CONSENT_VERSION, CONSENT_TEXT, addConsent, getConsent, consentHistory, consentMap, marketingOkIds, FIT_TOL, addFitResult, fitSummary, RECALL_RULE, recallList, addRecallLog, customerTimeline, fitPrefill, hqBoard, planKpis, trendFrames, addFrameDb, listFrameDb, addExam, BOARD_RULE, addNotice, listNotices, addOutbox, listOutbox, OUTBOX_CH, openASByCustomer, productionPlan, measurementsForCustomer, quoteOverSummary, quotesForCustomer, catalogWithPolicy, createQuote, getQuote, listQuotes, markQuotePaid, QUOTE_VALID_DAYS, OVERRIDE_REASONS, recordOverride, overrideSummary, judgeFrames, judgeByMeasure, createWorkorder, listWorkorders, FRAME_SPECS, visionFor, CARE_GROUPS, AS_CAUSES, CARE_ISSUES, CARE_QUESTIONS, CARE_JUDGE, judgeAftercare, calibration, listStandards, deployStandard, isPBFrame, listAftercare, getAftercare, recordAftercare, pendingAftercareFor, openAS, getAS, listAS, closeAS, careSummary, createMeasureSession, getMeasureSession, saveMeasurement, listMeasurements, logMeasureAccess, STORES, CATALOG, refundSale, recentSales, createOrder, pushOrder, respondPush, autoConfirmPushes, listOrders, updateOrder, lowStock, salesRange, restockSuggest, pbMargin, settlement, login, userByToken, logout,
   createPickup, listPickups, updatePickup,
   listCustomers, getCustomer, customerHistory, addCustomer, moveCustomer, segCounts,
   listBookings, countSlot, addBooking,
