@@ -40,12 +40,12 @@
   return any?BVVisit.pair(v):null
  }
  function depthText(d){
-  return 'TrueDepth · 시험값 '+d.samples+'프레임\n동공 간격 '+d.gapMM.toFixed(1)+' mm · 변동폭 '+d.rangeMM.toFixed(1)+' mm · 센서 거리 '+d.distanceMM.toFixed(0)+' mm\n모델 단면 (눈 아래 8 / 14 mm)\n폭 '+d.width8MM.toFixed(1)+' / '+d.width14MM.toFixed(1)+' mm · 중앙 돌출 '+d.relief8MM.toFixed(1)+' / '+d.relief14MM.toFixed(1)+' mm'
+  return 'TrueDepth · 시험값 '+d.samples+'프레임\n동공 간격 '+d.gapMM.toFixed(1)+' mm · 변동폭 '+d.rangeMM.toFixed(1)+' mm · 센서 거리 '+d.distanceMM.toFixed(0)+' mm\n모델 단면 (눈 아래 8 / 14 mm)\n폭 '+d.width8MM.toFixed(1)+' / '+d.width14MM.toFixed(1)+' mm · 중앙 돌출 '+d.relief8MM.toFixed(1)+' / '+d.relief14MM.toFixed(1)+' mm'+BVVisit.describe(d)
  }
  function display(v){
   const lines=v.depth?[depthText(v.depth)]:[];
   for(const [i,k] of groups.entries())if(v[k]){
-   lines.push(labels[i]+(i===0?(v.source==='csv'?' · CSV':' · 수기'):'')+'   SPH / CYL / AXIS');
+   lines.push(labels[i]+(i===0?(v.source==='csv'?' · 파일':' · 수기'):'')+'   SPH / CYL / AXIS');
    for(const e of eyes){const x=v[k][e];lines.push(e+'   '+x.S.toFixed(2)+' / '+x.C.toFixed(2)+' / '+(x.A===null?'—':x.A+'°'))}
   }
   if(v.final)lines.push('ADD '+v.ADD.toFixed(2)+' D · 최종 도수 갱신');
@@ -87,8 +87,8 @@
   try{
    if(f.size>2048)throw Error('양쪽 눈 수치만 있는 CSV를 사용하세요.');
    const v=BVVisit.csv(await f.text());if(n!==version||writing||submitted)return;
-   setPair('objective',v);changed();source='csv';say('sourceV','CSV에서 R과 L을 읽었습니다. 양쪽 눈의 부호와 축을 확인하세요.')
-  }catch(err){if(n===version){setPair('objective',null);manual();changed();say('sourceV','불러오지 못했습니다. '+err.message)}}finally{if(!submitted&&!writing)el('review').disabled=false}
+   setPair('objective',v);changed();source='csv';say('sourceV','검사 파일에서 오른눈과 왼눈을 읽었습니다. 양쪽 눈의 부호와 축을 확인하세요.')
+  }catch(err){if(n===version){changed();say('sourceV','불러오지 못했습니다. 기존 값은 유지했습니다. '+err.message)}}finally{if(!submitted&&!writing)el('review').disabled=false}
  };
  on('useSubj',()=>{
   try{const v=readPair('subjective');if(!v)throw Error('자각검사값을 먼저 입력하세요.');
@@ -153,7 +153,7 @@
  on('example',()=>{
   if(person||writing||submitted||dirty)return;
   demo=true;show('example',false);
-  setDepth(BVVisit.depth({format:'BV-FIT-1',samples:12,gapMM:62,distanceMM:410,rangeMM:0.8,width8MM:140,width14MM:138,relief8MM:6,relief14MM:7}));
+  setDepth(BVVisit.depth({format:'BV-FIT-2',landmarks:{nose:19,temples:142,leftEar:81,rightEar:83},samples:12,gapMM:62,distanceMM:410,rangeMM:0.8,width8MM:140,width14MM:138,relief8MM:6,relief14MM:7}));
   setPair('objective',BVVisit.csv('EYE,SPH,CYL,AXIS\nR,-1,-0.5,170\nL,-1,0,'));source='csv';
   setPair('subjective',{R:{S:-1,C:-0.25,A:170},L:{S:-1,C:0,A:null}});
   say('sourceV','예시 CSV · 가상 손님');say('stateV','가상 예시입니다. CRM에 저장되지 않습니다.');el('review').click()

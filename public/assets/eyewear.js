@@ -18,16 +18,18 @@
    if(!v?.record.final)return '';
    const r=v.record,d=r.depth;
    const text=['R','L'].map(k=>{const e=r.final[k];return k+'  '+e.S.toFixed(2)+' / '+e.C.toFixed(2)+' / '+(e.A??'—')}).join('     ');
-   return '검안 #'+v.id+' · SPH / CYL / AXIS\n'+text+' · ADD '+r.ADD.toFixed(2)+(d?'\nTrueDepth 참고 · 동공 간격 '+d.gapMM+' mm · 변동폭 '+d.rangeMM+' mm · '+d.samples+'프레임':'')
+   return '검안 #'+v.id+' · SPH / CYL / AXIS\n'+text+' · ADD '+r.ADD.toFixed(2)+(d?'\nTrueDepth 참고 · 동공 간격 '+d.gapMM+' mm · 변동폭 '+d.rangeMM+' mm · '+d.samples+'프레임'+BVVisit.describe(d):'')
  }
  function measurements(r){
-   return [r.pdR!==null?'실측 단안 PD 우 / 좌  '+r.pdR+' / '+r.pdL+' mm':'',r.hR!==null?'피팅 높이 우 / 좌  '+r.hR+' / '+r.hL+' mm':''].filter(Boolean).join('\n')
+   const o=r.optics;
+   return [o?.vdR!=null?'정점거리 우 / 좌  '+o.vdR+' / '+o.vdL+' mm':'',o?.panto!=null?'전경각 '+o.panto+'°':'',o?.wrap!=null?'안면각 '+o.wrap+'°':'',r.pdR!==null?'실측 단안 PD 우 / 좌  '+r.pdR+' / '+r.pdL+' mm':'',r.hR!==null?'피팅 높이 우 / 좌  '+r.hR+' / '+r.hL+' mm':''].filter(Boolean).join('\n')
  }
  function size(){
    const faceWidth=+val('width'),earDepth=+val('ear'),vd=+val('vd');
    if(!(faceWidth>=130&&faceWidth<=172&&earDepth>0&&vd>0&&vd<50))return write('candidate','세 실측값을 확인하세요. 현재 얼굴 폭 기준은 130–172 mm입니다.');
    const z=BVSizeEngine.toCode({faceWidth,earDepth,vd});
-   write('candidate',Math.abs(z.templeNeed-z.templeLen)>=5?'계산 길이 '+z.templeNeed+' mm · 표준 템플과 차이가 커서 직접 비교가 필요합니다.':'시착 후보 · 프런트 '+z.front+' / 템플 '+z.temple+' ('+z.templeLen+' mm) · '+z.nine+'\n실제 조합은 아래에서 직접 확인하세요.')
+   const advice=BVPair.shortlist(data,current('orders','order'),z);
+   write('candidate',Math.abs(z.templeNeed-z.templeLen)>=5?'계산 길이 '+z.templeNeed+' mm · 표준 템플과 차이가 커서 직접 비교가 필요합니다.':'시착 후보 · 프런트 '+z.front+' / 템플 '+z.temple+' ('+z.templeLen+' mm) · '+z.nine+'\n실제 조합은 아래에서 직접 확인하세요.'+(advice?'\n'+advice:''))
  }
  $('sizeSource').onchange=()=>{
    const s=current('sizes','sizeSource');$('width').value=s?.face_width??'';$('ear').value=s?.ear_depth??'';size()
@@ -41,7 +43,7 @@
    const w=current('orders','order');
    set('fitting',data.fittings.filter(f=>w&&(f.workorder_id===w.id||f.workorder_id===null&&f.frame===w.frame)&&!data.pairs.some(p=>p.record.fitting===f.id)).map(f=>[f.id,fitLabel(f)]),'미연결');
    set('sale',data.sales.filter(s=>w&&w.sku===s.sku&&data.pairs.filter(p=>p.record.sale===s.id).length<s.qty).map(s=>[s.id,'#'+s.id+' · '+s.date+' · '+s.sku]),'외부 POS 또는 미연결');
-   care();write('product',w?describe(w):'');
+   care();write('product',w?describe(w):'');if(val('width'))size();
  }
  function visit(){
    const v=current('visits','visit');
@@ -97,7 +99,7 @@
    }
    set('sizeSource',data.sizes.map(m=>[m.id,'#'+m.id+' · '+date(m.measured_at)+' · '+m.face_width+' mm']),'직접 입력');
    for(const key of ['front','temple'])set(key,['S','M','L','기타'],'선택');
-   for(const k of ['pdR','pdL','hR','hL','width','ear','vd'])$(k).value='';
+   for(const k of ['pdR','pdL','hR','hL','vdR','vdL','panto','wrap','width','ear','vd'])$(k).value='';
    write('candidate','');$('sizing').open=$('centering').open=false;
    set('pair',data.pairs.map(p=>[p.id,'#'+p.id+' · '+p.day+' · '+(BVPair.by(data.orders,p.record.order)?.frame||'안경')]));
    if(BVPair.by(data.pairs,selected))$('pair').value=selected;
@@ -107,7 +109,7 @@
    trial=true;const today=date(new Date()),past=BVPair.plus(today,-32);
    const final={R:{S:-1,C:-0.25,A:170},L:{S:-1,C:0,A:null}};
    const order={frame:'로마 클래식 M',lens:'단초점',sku:'CL-M',rx:{...final,ADD:0}};
-   data={consentId:1,visits:[{id:11,exam_id:1,created_at:past,record:{final,ADD:0,depth:{samples:12,gapMM:62,rangeMM:0.8}}}],
+   data={consentId:1,visits:[{id:11,exam_id:1,created_at:past,record:{final,ADD:0,depth:{samples:12,gapMM:62,rangeMM:0.8,landmarks:{nose:19,temples:142,leftEar:81,rightEar:83}}}}],
     orders:[{id:22,...order},{id:21,...order}],fittings:[{id:33,frame:order.frame,workorder_id:22,actual:{gap:148,pressure:'없음',vd:12,panto:8,bendAt:102,bendAngle:30}}],
     sales:[{id:41,sku:'CL-M',date:today,qty:1}],cares:[{id:51,sale_date:today,due_date:BVPair.plus(today,7),status:'예정'}],cases:[],
     sizes:[{id:61,face_width:152,ear_depth:112,measured_at:today}],
@@ -124,6 +126,11 @@
    for(const k of ['pdR','pdL','hR','hL']){
      const s=val(k).trim();r[k]=s===''?null:/^\d+(?:\.\d{1,2})?$/.test(s)?Number(s):NaN
    }
+   const optics={};
+   for(const k of ['vdR','vdL','panto','wrap']){
+     const s=val(k).trim().replace(/−/g,'-');optics[k]=s===''?null:/^[+-]?\d+(?:\.\d{1,2})?$/.test(s)?Number(s):NaN;
+   }
+   if(Object.values(optics).some(x=>x!==null))r.optics=optics;
    return r
  }
  function lock(b){

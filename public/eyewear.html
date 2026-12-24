@@ -48,8 +48,11 @@ details,.part{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
 <div class="gridP"><label>얼굴 폭 (mm)<input id="width" inputmode="decimal"></label><label>각막에서 귀까지 (mm)<input id="ear" inputmode="decimal"></label><label>정점거리 (mm)<input id="vd" inputmode="decimal"></label></div>
 <output id="candidate"></output></details>
 <div class="part gridP two"><label>실제 프런트<select id="front"></select></label><label>실제 템플<select id="temple"></select></label></div>
-<details id="centering"><summary>매장에서 확인한 단안 PD·피팅 높이 입력</summary><p>안경사가 직접 확인한 값만 입력하세요. 미측정 시 좌우 모두 비워 둡니다. 기존 도수와 가공값은 바뀌지 않습니다.</p>
-<div class="gridP two"><label>오른쪽 PD (mm)<input id="pdR" inputmode="decimal"></label><label>왼쪽 PD (mm)<input id="pdL" inputmode="decimal"></label><label>오른쪽 높이 (mm)<input id="hR" inputmode="decimal"></label><label>왼쪽 높이 (mm)<input id="hL" inputmode="decimal"></label></div></details>
+<details id="centering"><summary>매장에서 확인한 단안 PD·피팅 높이·정점거리·각도 입력</summary><p>안경사가 직접 확인한 값만 입력하세요. 미측정 시 좌우 모두 비워 둡니다. 기존 도수와 가공값은 바뀌지 않습니다.</p>
+<div class="gridP two"><label>오른쪽 PD (mm)<input id="pdR" inputmode="decimal"></label><label>왼쪽 PD (mm)<input id="pdL" inputmode="decimal"></label><label>오른쪽 높이 (mm)<input id="hR" inputmode="decimal"></label><label>왼쪽 높이 (mm)<input id="hL" inputmode="decimal"></label>
+<label>오른쪽 정점거리 (mm)<input id="vdR" inputmode="decimal"></label><label>왼쪽 정점거리 (mm)<input id="vdL" inputmode="decimal"></label>
+<label>전경각 (°)<input id="panto" inputmode="text"></label><label>안면각 (°)<input id="wrap" inputmode="text"></label></div>
+<p>착용 상태를 직접 확인한 값입니다. 각도는 매장 장비의 기준과 부호를 확인하세요. 미측정 시 비워 두세요.</p></details>
 <p>인도 후 7일과 30일에 매장 확인 목록에 표시됩니다. 연결한 기존 7일 일정은 그대로 유지됩니다. 자동 발송은 없습니다.</p>
 </section>
 <section class="card pad" id="follow" hidden><h3>착용 확인·재조정</h3><p>선택한 안경의 착용 결과를 남깁니다. 기존 7일 일정이 있으면 매장 홈에서 응답을 기록하세요.</p>
@@ -60,5 +63,5 @@ details,.part{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
 <div class="rowP"><button class="btn" id="save" disabled>이력에 저장</button><button class="btn ghost" id="edit">수정</button></div></div>
 <output id="message" role="status"></output></section></div>
 </main>
-<script src="/assets/bv-size-engine.js"></script><script src="/assets/eyewear-core.js"></script><script src="/assets/eyewear.js"></script>
+<script src="/assets/refraction-core.js"></script><script src="/assets/bv-size-engine.js"></script><script src="/assets/eyewear-core.js"></script><script src="/assets/eyewear.js"></script>
 </body></html>

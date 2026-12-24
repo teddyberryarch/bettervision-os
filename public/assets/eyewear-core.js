@@ -14,7 +14,15 @@ const BVPair=(()=>{
    check(v.reviewed===true,'손님과 기록을 확인하세요.');
    const r=v.record;
    if(r?.kind==='pair'){
-     keys(r,['kind','visit','order','fitting','sale','care','front','temple','pdR','pdL','hR','hL']);
+     keys(r,['kind','visit','order','fitting','sale','care','front','temple','pdR','pdL','hR','hL',...(Object.hasOwn(r,'optics')?['optics']:[])]);
+     if(Object.hasOwn(r,'optics')){
+       keys(r.optics,['vdR','vdL','panto','wrap']);
+       check((r.optics.vdR===null)===(r.optics.vdL===null),'정점거리는 좌우 한 쌍으로 입력하세요.');
+       for(const [k,v] of Object.entries(r.optics)){
+         if(v===null)continue;
+         check(Number.isFinite(v)&&Math.abs(v*100-Math.round(v*100))<1e-8&&(k.startsWith('vd')?v>0&&v<=50:Math.abs(v)<=90),'정점거리와 각도를 확인하세요.')
+       }
+     }
      id(r.visit);id(r.order);optional(r.fitting);optional(r.sale);optional(r.care);
      check(['S','M','L','기타'].includes(r.front)&&['S','M','L','기타'].includes(r.temple),'실제로 건넨 프런트와 템플을 각각 선택하세요.');
      for(const [a,b] of [['pdR','pdL'],['hR','hL']]){
@@ -56,6 +64,31 @@ const BVPair=(()=>{
    if(sale&&!r.care)check(!data.cares.some(c=>c.sale_date===sale.date&&!data.pairs.some(p=>p.record.care===c.id)),'같은 판매일의 기존 7일 확인 일정을 먼저 연결하세요.');
  }
  function plus(day,n){const d=new Date(day+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}
- return {issue,action,result,by,request,validate,plus,sameRx}
+ // Most recent feedback for an actual combination overrides earlier feedback.
+ // Do not substitute a similar model or turn a missing response into success.
+ function shortlist(data,order,code){
+   if(!order||!code)return '';
+   const used=new Map();
+   for(const p of data.pairs){
+     const o=by(data.orders,p.record.order);
+     if(o?.sku!==order.sku)continue;
+     const key=p.record.front+' / '+p.record.temple;
+     if(key.includes('기타'))continue;
+     const c=by(data.cares,p.record.care);
+     const events=p.checks.map(x=>({day:x.day,stage:x.record.stage,issue:x.record.issue}));
+     if(c?.status==='완료'&&['편함','불편'].includes(c.comfort))events.push({day:c.done_at?new Date(c.done_at).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}):c.due_date,issue:c.comfort,stage:'7'});
+     for(const e of events){
+       if(!used.has(key)||e.day>used.get(key).day)used.set(key,e);
+     }
+   }
+   const proposed=code.front+' / '+code.temple,prior=used.get(proposed);
+   const good=Array.from(used).filter(([k,v])=>v.stage==='30'&&v.issue==='편함').sort((a,b)=>b[1].day.localeCompare(a[1].day));
+   if(prior?.issue==='편함'&&prior.stage==='30')return '같은 제품의 '+proposed+' 조합을 먼저 시착하세요. 이전 30일 확인 때 편했습니다.';
+   const advice=[];
+   if(prior&&prior.issue!=='편함')advice.push(proposed+' 조합에서 이전에 '+prior.issue+' 기록이 있습니다. 같은 부위를 먼저 확인하세요.');
+   if(good.length)advice.push('비교 시착 · '+good[0][0]+' 조합은 같은 제품의 30일 확인 때 편했습니다.');
+   return advice.join(' ');
+ }
+ return {issue,action,result,by,request,validate,plus,sameRx,shortlist}
 })();
 if(typeof module!=='undefined')module.exports=BVPair;
