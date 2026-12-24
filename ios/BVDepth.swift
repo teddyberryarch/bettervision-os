@@ -489,11 +489,12 @@ private struct ExamView: UIViewRepresentable {
             guard let u = webView.url else { return }
             if u.path == "/login.html" { delivered = false; owner.status = "매장 계정으로 로그인하세요."; return }
             guard u == ExamView.endpoint, !delivered else { return }
-            webView.callAsyncJavaScript("return window.receiveBVFit ? window.receiveBVFit(packet) : false",
-                                        arguments: ["packet":owner.reading.json],
-                                        in: nil, contentWorld: .page) { [weak self] result in
+            guard let data = try? JSONEncoder().encode(owner.reading.json) else { return }
+            let encoded = String(decoding:data,as:UTF8.self)
+            let script = "typeof window.receiveBVFit === 'function' && window.receiveBVFit(\(encoded))"
+            webView.evaluateJavaScript(script) { [weak self] value, error in
                 guard let self = self else { return }
-                if case .success(let ok) = result, ok as? Bool == true {
+                if error == nil, value as? Bool == true {
                     self.delivered = true
                     self.owner.status = "측정값을 불러왔습니다. 저장 전 손님을 확인하세요."
                 } else {
