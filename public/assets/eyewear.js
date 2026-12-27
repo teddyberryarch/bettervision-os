@@ -74,6 +74,36 @@
    set('stage',[...stages,['extra','추가 확인·재조정']]);
    for(const key of ['issue','action','result'])set(key,BVPair[key],'선택')
  }
+ function showComparison(){
+   const before=choose('compareBefore'),after=choose('compareAfter'),body=$('compareRows');
+   body.replaceChildren();write('compareProducts','');
+   try{
+     const rows=BVPair.comparePairs(data,before,after);
+     const product=id=>{
+       const p=BVPair.by(data.pairs,id),o=BVPair.by(data.orders,p.record.order);
+       return p.day+' · '+describe(o)+' · '+p.record.front+' / '+p.record.temple
+     };
+     write('compareProducts','기존: '+product(before)+'\n새 안경: '+product(after));
+     const fmt=(v,signed)=>v===null?'—':(signed&&v>0?'+':'')+v.toFixed(2);
+     for(const r of rows){
+       const tr=document.createElement('tr');
+       for(const t of [r.label+' ('+r.unit+')',fmt(r.before),fmt(r.after),fmt(r.delta,true)]){
+         const td=document.createElement('td');td.textContent=t;tr.append(td)
+       }
+       body.append(tr)
+     }
+   }catch(e){write('compareProducts',e.message)}
+ }
+ $('compareBefore').onchange=$('compareAfter').onchange=showComparison;
+ function setupComparison(){
+   const sorted=[...data.pairs].sort((a,b)=>a.day.localeCompare(b.day)||a.id-b.id);
+   show('comparison',sorted.length>=2);
+   if(sorted.length<2)return;
+   const options=sorted.map(p=>[p.id,'#'+p.id+' · '+p.day+' · '+(BVPair.by(data.orders,p.record.order)?.frame||'안경')]);
+   set('compareBefore',options);set('compareAfter',options);
+   $('compareBefore').value=sorted.at(-2).id;$('compareAfter').value=sorted.at(-1).id;
+   showComparison()
+ }
  function change(kind){
    mode=kind;show('handover',kind==='pair');show('follow',kind==='check');show('reviewBox',kind!=='view');write('message','');
    if(kind==='check')showPair();
@@ -103,7 +133,7 @@
    write('candidate','');$('sizing').open=$('centering').open=false;
    set('pair',data.pairs.map(p=>[p.id,'#'+p.id+' · '+p.day+' · '+(BVPair.by(data.orders,p.record.order)?.frame||'안경')]));
    if(BVPair.by(data.pairs,selected))$('pair').value=selected;
-   showPair();change(data.pairs.length&&(selected||(!hint&&!w))?'view':'pair')
+   setupComparison();showPair();change(data.pairs.length&&(selected||(!hint&&!w))?'view':'pair')
  }
  function loadDemo(){
    trial=true;const today=date(new Date()),past=BVPair.plus(today,-32);
