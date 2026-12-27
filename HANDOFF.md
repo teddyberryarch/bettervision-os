@@ -23,3 +23,4 @@ C-01/02/03 구현, C-04/05/06 미완료. 새 통합 시나리오(test/pilot-http
 ## 12/28 C-04~06 구현 우선 묶음
 pos-connector.js(외부 정규화 CSV 원장/매핑/대조), identity.js(개별 계정+별도 고객 인증/착용 응답), pilot-env.js 및 scripts/pilot-db.js(엄격 마커/암호화 백업/빈 대상 복원), 각 신규 UI와 PILOT_RUNBOOK.md. 6개 C 작업축 모두 1차 구현. CI 결과 확인 대기. 테스트는 /test/pilot-http.test.js 확장 및 /test/pilot-environment.test.js(신규 일회용 DB), 브라우저 데모 확인.
 정확한 다음 재개: CI 로그 실패 시 수정 → 성공 시 별도 Railway/DB 개설 승인 및 공급사 POS 샘플·장비·실물 준비 → PILOT_RUNBOOK 실행 → D 현장 검증. 기존 main b91fdc3/Railway 운영 변경 없음. 실제 POS 연결, 보안 최종 감사, 고객 확인 정책, 실제 백업 일정/보존·현장 운영 미완료.
+- 최종 검증 1ae0c5c / Actions 52128879404 전체 성공. C 6/6 작업축 1차 코드 및 합성 데이터/로컬 격리 DB 검증, 실제 운영 준비와 보안·법률·실측 검증 별도. 다음 D-01: 별도 Railway 환경 및 신규 DB (PILOT_RUNBOOK.md) 개설 승인/접근 확보, 코드 검증 버전 배포 및 가상 고객 화면 확인. 공급사 POS 실 파일·제품 실측 및 장비 수신 사양도 수집. 기존 운영 main 미변경.
