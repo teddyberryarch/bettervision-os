@@ -61,11 +61,10 @@ async function api(req, res, url){
       //  - POST /api/bookings, /api/pickups  고객 예약·주문 접수
       //  /api/customer(단건)는 공개 예외에서 제외
       const PUBLIC_ANY=['/api/catalog'];
-      //  - 고객 앱: 7일째 착용 확인 응답(본인 건만), 자가측정 결과 제출(항상 임시값으로 저장)
-      const PUBLIC_GET=['/api/trend','/api/bookings','/api/aftercare/mine','/api/quotes/mine','/api/measurements/mine','/api/shop/items'];
-      const PUBLIC_POST=['/api/bookings','/api/pickups','/api/aftercare/respond','/api/as/mine','/api/outbox/subscribe'];
+      // 파일럿: 고객 본인 인증이 구현될 때까지 ID 기반 고객 기록 경로는 직원만 허용.
+      const PUBLIC_GET=['/api/trend','/api/bookings','/api/shop/items'];
+      const PUBLIC_POST=['/api/bookings','/api/pickups'];
       const isPublic = PUBLIC_ANY.indexOf(url.pathname)>=0
-        || (req.method==='POST' && /^\/api\/measure\/sessions\/[^/]+\/result$/.test(url.pathname))
         || (req.method==='GET' && PUBLIC_GET.indexOf(url.pathname)>=0)
         || (req.method==='POST' && PUBLIC_POST.indexOf(url.pathname)>=0);
       const u=await db.userByToken(getCookie(req,'bv_token'));
@@ -113,6 +112,7 @@ async function api(req, res, url){
     if(req.method==='POST' && url.pathname==='/api/pickups'){
       const b=await body(req);
       if(!b.store||!b.kind) return send(res,400,{ok:false,error:'필수값 누락'});
+      if(AUTH_ON && b.customerId){ const c=await db.getCustomer(b.customerId); if(!req.bvUser||!c||(req.bvUser.role==='store'&&c.store!==req.bvUser.store))return send(res,403,{ok:false,error:'고객 계정 확인이 필요해요'}); }
       return send(res,201,{ok:true, id:await db.createPickup(b)});
     }
     // An exam is only visible through routes for the customer's store.
@@ -178,6 +178,7 @@ async function api(req, res, url){
     if(req.method==='POST' && url.pathname==='/api/sales'){
       const b=await body(req);
       if(!b.store||!b.date||!b.lines||!b.lines.length) return send(res,400,{ok:false,error:'필수값 누락'});
+      if(AUTH_ON&&b.customerId){const c=await db.getCustomer(b.customerId); if(!c||(req.bvUser?.role==='store'&&c.store!==req.bvUser.store))return send(res,403,{ok:false,error:'다른 지점 고객이에요'});}
       const r=await db.recordSale(b.store, b.date, b.method||'카드', b.lines, b.customerId, b.redeem, b.fit);
       return send(res, r.ok?201:409, r);
     }
@@ -282,6 +283,7 @@ async function api(req, res, url){
 
     // ===== [09.24] 판 다음 확인 (7일째 착용 확인) =====
     const U=req.bvUser; const scopeOK=function(st){ return !U || U.role!=='store' || st===U.store; };
+    const ownLegacy=async cid=>{ const c=await db.getCustomer(cid); return !!c&&scopeOK(c.store); };
     if(req.method==='GET' && url.pathname==='/api/aftercare'){
       return send(res,200,{ok:true, items:await db.listAftercare(url.searchParams.get('store'), url.searchParams.get('status')), issues:db.CARE_ISSUES, questions:db.CARE_QUESTIONS, judges:db.CARE_JUDGE});
     }
@@ -299,11 +301,12 @@ async function api(req, res, url){
     }
     if(req.method==='GET' && url.pathname==='/api/aftercare/mine'){
       const cid=url.searchParams.get('customer_id'); if(!cid) return send(res,400,{ok:false,error:'customer_id 필요'});
+      if(AUTH_ON && !await ownLegacy(cid)) return send(res,403,{ok:false,error:'소속 매장 고객을 확인하세요'});
       return send(res,200,{ok:true, items:await db.pendingAftercareFor(cid), issues:db.CARE_ISSUES, questions:db.CARE_QUESTIONS});
     }
     if(req.method==='POST' && url.pathname==='/api/aftercare/respond'){
       const b=await body(req); const cur=await db.getAftercare(b.id);
-      if(!cur || +cur.customer_id!==+b.customer_id) return send(res,404,{ok:false,error:'확인 건이 없어요'});
+      if(!cur || +cur.customer_id!==+b.customer_id || (AUTH_ON && (!scopeOK(cur.store)||!await ownLegacy(b.customer_id)))) return send(res,404,{ok:false,error:'확인 건이 없어요'});
       const r=await db.recordAftercare(b.id,{comfort:b.comfort,issues:b.issues,note:b.note,source:'손님 앱',onlyPending:true});
       return send(res, r.ok?200:400, {ok:r.ok, error:r.error, comfort:r.comfort});
     }
@@ -329,8 +332,10 @@ async function api(req, res, url){
     if(req.method==='POST' && url.pathname==='/api/outbox'){ const b=await body(req); const r=await db.addOutbox(b,U); return send(res, r.ok?201:400, r); }
     if(req.method==='POST' && url.pathname==='/api/outbox/subscribe'){ // 손님 앱 구독 신청: 결제 연동 전이라 신청만 받는다
       const b=await body(req); const c=b.customer_id?await db.getCustomer(b.customer_id):null; if(!c) return send(res,400,{ok:false,error:'손님 정보가 없어요'});
+      if(AUTH_ON && !scopeOK(c.store)) return send(res,403,{ok:false,error:'다른 지점 고객이에요'});
       const r=await db.addOutbox({channel:'구독',kind:String(b.kind||'콘택트렌즈 정기 배송').slice(0,40),store:c.store,target:c.name,count:1,body:'손님 앱 신청'},null); return send(res, r.ok?201:400, r); }
     if(req.method==='POST' && url.pathname==='/api/as/mine'){ const b=await body(req); if(!b.customer_id||!String(b.symptom||'').trim()) return send(res,400,{ok:false,error:'증상을 적어 주세요'});
+      if(AUTH_ON && !await ownLegacy(b.customer_id)) return send(res,403,{ok:false,error:'소속 매장 고객을 확인하세요'});
       const r=await db.openASByCustomer(b.customer_id,b.symptom); return send(res, r.ok?201:400, r); }
     // [09.24] 사업계획서 싱크: 본사 현황판·지표, 손님 앱 트렌드, 타사 테 DB, 검안 저장
     if(req.method==='GET' && url.pathname==='/api/fit/prefill'){ const c=await db.getCustomer(url.searchParams.get('customer_id')); if(c&&!scopeOK(c.store)) return send(res,403,{ok:false,error:'다른 매장 손님이에요'}); const r=await db.fitPrefill(url.searchParams.get('customer_id'), url.searchParams.get('frame_db'),url.searchParams.get('order')); return send(res, r.ok?200:400, r); }
@@ -343,6 +348,7 @@ async function api(req, res, url){
     if(req.method==='GET' && url.pathname==='/api/production/plan'){ return send(res,200, await db.productionPlan()); }
     if(req.method==='GET' && url.pathname==='/api/measurements/mine'){
       const cid=url.searchParams.get('customer_id'); if(!cid) return send(res,400,{ok:false,error:'customer_id 필요'});
+      if(AUTH_ON && !await ownLegacy(cid)) return send(res,403,{ok:false,error:'소속 매장 고객을 확인하세요'});
       return send(res,200,{ok:true, items:await db.measurementsForCustomer(cid)}); }
     if(req.method==='GET' && url.pathname==='/api/shop/items'){
       // 온라인 스토어: 도수 없는 품목만 (도수 안경·콘택트렌즈는 의료기사법상 온라인 판매 금지)
@@ -350,6 +356,7 @@ async function api(req, res, url){
     if(req.method==='GET' && url.pathname==='/api/quotes/over'){ return send(res,200,Object.assign({ok:true}, await db.quoteOverSummary(url.searchParams.get('store')))); }
     if(req.method==='GET' && url.pathname==='/api/quotes/mine'){
       const cid=url.searchParams.get('customer_id'); if(!cid) return send(res,400,{ok:false,error:'customer_id 필요'});
+      if(AUTH_ON && !await ownLegacy(cid)) return send(res,403,{ok:false,error:'소속 매장 고객을 확인하세요'});
       return send(res,200,{ok:true, items:await db.quotesForCustomer(cid)}); }
     if(req.method==='GET' && url.pathname==='/api/quotes'){ return send(res,200,{ok:true, items:await db.listQuotes(url.searchParams.get('store'), url.searchParams.get('customer_id'))}); }
     if(req.method==='POST' && url.pathname==='/api/quotes'){
@@ -406,10 +413,6 @@ async function api(req, res, url){
         const ss=mm[1]!=='adhoc'?await db.getMeasureSession(mm[1]):null;
         const c=await db.getCustomer(ss?ss.customer_id:b.customer_id);
         if(!c || !scopeOK(c.store)) return send(res,403,{ok:false,error:'다른 지점 고객이에요'});
-      }
-      if(AUTH_ON && !U){ // 로그인 안 한 자가측정: 고객 존재만 확인, 결과는 임시값
-        if(!/^\d+$/.test(String(b.customer_id||''))) return send(res,400,{ok:false,error:'customer_id 필요'});
-        const c=await db.getCustomer(b.customer_id); if(!c) return send(res,404,{ok:false,error:'고객 없음'});
       }
       const r=await db.saveMeasurement(mm[1], b, AUTH_ON?U:(U||{username:'(인증 꺼짐)'}));
       return send(res, r.ok?201:400, r);
