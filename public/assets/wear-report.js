@@ -30,5 +30,22 @@
      draw(j.items)
    }catch{el('wearState').textContent='본사 계정과 DB 연결 상태를 확인하세요.'}
  }
- load()
+ async function quality(){
+   try{
+     const r=await fetch('/api/optical-visits/quality',{cache:'no-store'}),j=await r.json();
+     if(!r.ok||!j.ok)throw Error();
+     const rows=j.demo?[{store:'가상 매장',delivered:20,fit_linked:18,frame_measured:15,due7:17,answered7:14,due30:10,answered30:8,measured_adjustments:6,resolved:4}]:j.items;
+     el('qualityState').textContent=j.demo?'가상 예시 · 실적 아님':rows.length?'전체 기간 · 유효한 동의의 기록만 집계':'아직 손님 5명 이상인 매장이 없습니다.';
+     el('qualityRows').replaceChildren();
+     for(const r of rows){
+       const tr=node('tr','');
+       for(const v of [r.store,r.delivered,pct(r.fit_linked,r.delivered),pct(r.frame_measured,r.delivered),pct(r.answered7,r.due7),pct(r.answered30,r.due30),r.measured_adjustments,pct(r.resolved,r.measured_adjustments)]){
+         const td=node('td',v);td.style.padding='10px 8px';tr.append(td)
+       }
+       el('qualityRows').append(tr)
+     }
+     el('qualityTable').hidden=!rows.length
+   }catch{el('qualityState').textContent='본사 계정과 DB 연결을 확인하세요.'}
+ }
+ load();quality()
 })();

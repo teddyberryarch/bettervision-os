@@ -6,6 +6,10 @@ const {Readable}=require('node:stream');
 const csv='EYE,SPH,CYL,AXIS\nL,0,0,\nR,-1.25,-0.75,180';
 const fit={format:'BV-FIT-1',samples:12,gapMM:64,rangeMM:1,distanceMM:389,width8MM:144,width14MM:142,relief8MM:8,relief14MM:9};
 const staff={role:'store',store:'A',username:'test'};
+const pairCore=require('../public/assets/eyewear-core');
+const blank=keys=>Object.fromEntries(keys.map(k=>[k,null]));
+const measure=(v={})=>({...blank(pairCore.measureFields),...v});
+const geometry=(v={})=>({...blank(pairCore.frameFields),...v});
 function input(){return {requestId:crypto.randomUUID(),consentId:1,reviewed:true,record:{depth:fit,objective:core.csv(csv),source:'csv',subjective:null,final:null,ADD:null}}}
 test('CSV order, zero sphere, empty cylinder axis and malformed fields',()=>{
  assert.deepEqual(core.csv('\uFEFF'+csv),{L:{S:0,C:0,A:null},R:{S:-1.25,C:-.75,A:180}});
@@ -65,6 +69,8 @@ test('PostgreSQL: one transaction per visit, guarded updates and revocation',{sk
   INSERT INTO aftercare VALUES(1,1,'A','2026-01-01','2026-01-08','완료','불편','흘러내림','다시 맞춤');
   INSERT INTO as_cases VALUES(1,1,'A',1,'열림',NULL,NULL);
   INSERT INTO measurements VALUES(1,1,'A',true,150,107,now()),(2,1,'A',false,149,107,now());`);
+  await pool.query("ALTER TABLE workorders ADD COLUMN calc text");
+  await pool.query("UPDATE workorders SET calc=$1 WHERE id=1",[JSON.stringify({spec:{a:53,B:41,dbl:18,temple:145},R:{ed:58.3,pd:31.5},L:{pd:31.5}})]);
   const post=r=>submit(staff,pool,true,r,'same-origin','/eyewear');
   const wrap=record=>({...input(),record});
   const rec={kind:'pair',visit:a.data.receipt.id,order:1,fitting:1,sale:1,care:1,front:'M',temple:'L',pdR:32.1,pdL:31,hR:null,hL:null};
@@ -75,6 +81,23 @@ test('PostgreSQL: one transaction per visit, guarded updates and revocation',{sk
   assert.equal(h.code,201);assert.equal(h.data.sizes.length,1);assert.equal(h.data.cases[0].aftercare_id,1);
   assert.equal(h.data.saved,(await post(req)).data.saved);
   assert.equal((await post(wrap(rec))).code,409);
+  assert.equal(h.data.orders.find(o=>o.id===1).calc.spec.a,53);
+  const previous={kind:'external',method:'manual',label:'기존 검정 뿔테',values:measure({pdR:31,pdL:32}),frame:geometry({A:52,B:40,DBL:18,ED:57})};
+  const prevReq=wrap(previous),prev=await post(prevReq);
+  assert.equal(prev.code,201);assert.equal(prev.data.pairs.length,1);
+  assert.equal((await post(prevReq)).data.saved,prev.data.saved);
+  assert.equal((await post({...prevReq,record:rec})).code,409);
+  assert.equal((await submit({...staff,store:'B'},pool,true,prevReq,'same-origin','/eyewear')).code,403);
+  assert.equal((await post(wrap({...previous,method:'camera'}))).code,400);
+  const frame={kind:'frame',method:'manual',pair:h.data.saved,frame:geometry({A:54,B:41,DBL:18,ED:60,frontWidth:150,hingeGap:140,templeLength:150,faceWidth:146,templeWidth:139})};
+  assert.equal((await post(wrap({...frame,pair:999}))).code,409);
+  assert.equal((await post(wrap(frame))).code,201);
+  const adjustment={kind:'adjustment',method:'manual',pair:h.data.saved,issue:'흘러내림',action:'코받침 조정',result:'해소',before:measure({vdR:14,vdL:14}),after:measure({vdR:12,vdL:12})};
+  const adj=await post(wrap(adjustment));assert.equal(adj.code,201);
+  assert.equal(adj.data.observations.length,3);
+  assert.equal(adj.data.observations[0].record.after.vdR,12);
+  assert.equal(adj.data.pairs[0].record.pdR,32.1);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM workorders')).rows[0].n,5);
   const check={kind:'check',pair:h.data.saved,stage:'30',issue:'흘러내림',action:'코받침 조정',result:'해소'};
   assert.equal((await post(wrap(check))).code,409);
   await pool.query("UPDATE bv_eyewear SET created_at=now()-interval '40 days'");
@@ -89,9 +112,9 @@ test('PostgreSQL: one transaction per visit, guarded updates and revocation',{sk
   assert.equal((await post(ext)).code,201);
   await pool.query("UPDATE bv_eyewear SET created_at=now()-interval '40 days'");
   assert.deepEqual((await due()).map(x=>x.stage),[7,30]);
-  const outcomes=async(user,enabled=true)=>{
+  const outcomes=async(user,enabled=true,path='outcomes')=>{
     const res={writeHead(n){this.code=n},end(s){this.data=JSON.parse(s)}};
-    await api({method:'GET'},res,new URL('https://demo.test/api/optical-visits/outcomes'),user,pool,enabled);return res
+    await api({method:'GET'},res,new URL('https://demo.test/api/optical-visits/'+path),user,pool,enabled);return res
   };
   const hq={role:'hq',username:'hq'};
   assert.equal((await outcomes(staff)).code,403);
@@ -107,7 +130,13 @@ test('PostgreSQL: one transaction per visit, guarded updates and revocation',{sk
       SELECT md5('test'||id)::uuid,customer_id,store,staff,consent_id,id,'30','{"issue":"편함","action":"조정 없음"}' FROM bv_eyewear WHERE order_id>100`);
   const report=await outcomes(hq);
   assert.equal(report.code,200);assert.deepEqual(report.data.items,[{sku:'CL-M',front:'M',temple:'L',delivered:6,responses:5,issues:1,adjustments:1,replies30:5,comfortable30:4}]);
-  await consent(false);assert.deepEqual((await outcomes(hq)).data.items,[]);assert.equal((await due()).length,0);assert.equal((await post(req)).code,409);assert.equal((await submit(staff,pool,true,input())).code,409);
+  assert.equal((await outcomes(staff,true,'quality')).code,403);
+  const quality=await outcomes(hq,true,'quality');
+  assert.equal(quality.code,200);
+  assert.deepEqual(quality.data.items,[{store:'A',delivered:6,fit_linked:1,frame_measured:1,due7:2,answered7:1,due30:2,answered30:1,measured_adjustments:1,resolved:null}]);
+  await consent(false);assert.deepEqual((await outcomes(hq,true,'quality')).data.items,[]);
+  assert.equal((await post(prevReq)).code,409);
+  assert.deepEqual((await outcomes(hq)).data.items,[]);assert.equal((await due()).length,0);assert.equal((await post(req)).code,409);assert.equal((await submit(staff,pool,true,input())).code,409);
  }finally{await pool.end()}
 });
 test('Delivery requires separate sizes, bilateral manual measurements and structured reviews',()=>{
@@ -156,4 +185,37 @@ test('Same-customer pair comparison: explicit selection, signed differences, mis
  assert.equal(p.comparePairs(data,1,3)[0].after,null);
  assert.throws(()=>p.comparePairs(data,1,1));assert.throws(()=>p.comparePairs(data,1,99));
  assert.equal(p.comparePairs(data,2,1)[0].delta,-.5);
+});
+
+test('External eyewear and frame snapshots are explicit, bilateral and do not create a delivery',()=>{
+ const e=pairCore,v=record=>e.request({...input(),record});
+ const external={kind:'external',method:'manual',label:'검정 뿔테',values:measure({pdR:32,pdL:31}),frame:geometry({A:53,B:41,DBL:18,ED:60})};
+ assert.deepEqual(v(external).record,external);
+ for(const patch of [{label:''},{method:'estimated'},{values:measure({pdR:32})},{values:measure(),frame:geometry()},{frame:geometry({A:53,ED:50})},{patientId:5}])assert.throws(()=>v({...external,...patch}));
+ const frame={kind:'frame',method:'manual',pair:1,frame:geometry({frontWidth:145,faceWidth:141,hingeGap:135,templeWidth:134,A:53,DBL:18})};
+ assert.deepEqual(e.geometryReview(frame.frame),{framePD:71,frontFace:4,hingeTemple:1});
+ assert.equal(e.geometryReview(geometry()).frontFace,null);
+ e.validate({pairs:[{id:1}]},frame);assert.throws(()=>e.validate({pairs:[]},frame));
+ const audit=e.orderCheck({calc:{spec:{a:52,dbl:18,temple:145},R:{ed:58,pd:32}}},frame.frame,external.values);
+ assert.equal(audit.find(x=>x.key==='A').delta,1);assert.equal(audit.find(x=>x.key==='ED').delta,null);assert.equal(audit.find(x=>x.key==='pdR').delta,0);
+ assert.equal(e.frameComparison(external.frame,frame.frame).find(x=>x.key==='A').delta,0);
+});
+test('Measured adjustment requires matching fields before/after and remains a short-term outcome',()=>{
+ const e=pairCore,v=record=>e.request({...input(),record});
+ const adjustment={kind:'adjustment',method:'manual',pair:1,issue:'흘러내림',action:'코받침 조정',result:'해소',before:measure({vdR:14,vdL:14}),after:measure({vdR:12,vdL:12})};
+ assert.deepEqual(v(adjustment).record,adjustment);
+ for(const patch of [{after:measure({pdR:32,pdL:32})},{action:'조정 없음'},{issue:'편함'},{result:'해당 없음'},{after:measure({vdR:12})}])assert.throws(()=>v({...adjustment,...patch}));
+ assert.equal(e.compareValues(adjustment.before,adjustment.after).find(r=>r.key==='vdR').delta,-2);
+ const d={orders:[{id:8,sku:'CL-M'}],cares:[],pairs:[{id:1,record:{order:8,front:'M',temple:'L'},checks:[{day:'2026-01-01',record:{stage:'30',issue:'편함'}}]}],observations:[{day:'2026-01-02',record:adjustment}]};
+ assert.match(e.shortlist(d,d.orders[0],{front:'M',temple:'L'}),/장기 착용감은 다시 확인/);
+ assert.equal(e.shortlist(d,{sku:'OTHER'},{front:'M',temple:'L'}),'');
+});
+test('Pilot configuration preflight fails closed without exposing credentials or connecting to the database',()=>{
+ const check=require('../scripts/pilot-preflight');
+ assert.equal(check({}).ok,false);
+ const env={AUTH_ON:'true',DEMO_SEED:'off',DATABASE_URL:'postgres://demo:synthetic@localhost/pilot',HQ_PASS:'hq-test-secret',STORE_PASS:'store-test-secret'};
+ const result=check(env);assert.equal(result.ok,true);assert.equal(result.manual.length,4);
+ for(const secret of [env.DATABASE_URL,env.HQ_PASS,env.STORE_PASS])assert.ok(!JSON.stringify(result).includes(secret));
+ assert.equal(check({...env,DEMO_SEED:'on'}).ok,false);assert.equal(check({...env,STORE_PASS:env.HQ_PASS}).ok,false);
+ assert.equal(check({...env,DATABASE_URL:'http://localhost/database'}).ok,false);
 });

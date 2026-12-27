@@ -13,7 +13,17 @@ const schema=`CREATE TABLE IF NOT EXISTS bv_eyewear (
  CHECK ((pair_id IS NULL AND visit_id IS NOT NULL AND order_id IS NOT NULL AND stage IS NULL)
  OR (pair_id IS NOT NULL AND visit_id IS NULL AND order_id IS NULL AND stage IN ('7','30','extra'))));
  CREATE INDEX IF NOT EXISTS bv_pair_customer ON bv_eyewear(customer_id,store,id DESC);
- CREATE UNIQUE INDEX IF NOT EXISTS bv_pair_day ON bv_eyewear(pair_id,stage) WHERE stage IN ('7','30')`;
+ CREATE UNIQUE INDEX IF NOT EXISTS bv_pair_day ON bv_eyewear(pair_id,stage) WHERE stage IN ('7','30');
+ CREATE TABLE IF NOT EXISTS bv_eyewear_observations (
+ id SERIAL PRIMARY KEY, request_id UUID UNIQUE NOT NULL,
+ customer_id INT NOT NULL REFERENCES customers(id), store TEXT NOT NULL,
+ staff TEXT NOT NULL, consent_id INT NOT NULL REFERENCES consents(id),
+ kind TEXT NOT NULL CHECK(kind IN ('external','adjustment','frame')),
+ pair_id INT REFERENCES bv_eyewear(id), record JSONB NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ CHECK ((kind='external' AND pair_id IS NULL) OR (kind IN ('adjustment','frame') AND pair_id IS NOT NULL)));
+ CREATE INDEX IF NOT EXISTS bv_observation_customer ON bv_eyewear_observations(customer_id,store,id DESC);
+ CREATE INDEX IF NOT EXISTS bv_observation_pair ON bv_eyewear_observations(pair_id,kind,id DESC)`;
 let ready;
 async function ensure(pool){
  if(!ready)ready=pool.query(schema).catch(e=>{ready=null;throw e});
@@ -23,8 +33,8 @@ const obj=x=>{try{return typeof x==='string'?JSON.parse(x):x}catch{return null}}
 async function read(q,args){
  const mine=sql=>q(sql+' WHERE customer_id=$1 AND store=$2 ORDER BY id DESC',args);
  const visits=await mine('SELECT id,created_at,exam_id,record FROM bv_optical_visits');
- const orders=await mine('SELECT id,frame,sku,lens,rx,created_at FROM workorders');
- for(const o of orders)o.rx=obj(o.rx);
+ const orders=await mine('SELECT id,frame,sku,lens,rx,calc,created_at FROM workorders');
+ for(const o of orders){o.rx=obj(o.rx);o.calc=obj(o.calc)}
  const fittings=await mine('SELECT id,workorder_id,frame,actual,created_at FROM fit_results');
  for(const f of fittings)f.actual=obj(f.actual);
  const sales=(await mine('SELECT id,sku,qty,cat,date FROM sales')).filter(x=>x.cat==='테'&&x.qty>0);
@@ -34,19 +44,27 @@ async function read(q,args){
  const logs=await mine("SELECT id,pair_id,record,to_char(created_at AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD') AS day FROM bv_eyewear");
  const pairs=logs.filter(x=>!x.pair_id);
  for(const p of pairs)p.checks=logs.filter(x=>x.pair_id===p.id);
- return {visits,orders,fittings,sales,cares,cases,sizes,pairs}
+ const observations=await mine("SELECT id,pair_id,record,to_char(created_at AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD') AS day FROM bv_eyewear_observations");
+ return {visits,orders,fittings,sales,cares,cases,sizes,pairs,observations}
 }
 async function handle(q,staff,id,write){
  const args=[id,staff.store];
  if(write){
    const {requestId,consentId,record:r}=write;
-   const [old]=await q('SELECT id,record,staff,consent_id FROM bv_eyewear WHERE customer_id=$1 AND store=$2 AND request_id=$3',[...args,requestId]);
+   const observed=['external','adjustment','frame'].includes(r.kind);
+   const [old]=await q('SELECT id,record,staff,consent_id FROM '+(observed?'bv_eyewear_observations':'bv_eyewear')+' WHERE customer_id=$1 AND store=$2 AND request_id=$3',[...args,requestId]);
+   const [other]=await q('SELECT id FROM '+(observed?'bv_eyewear':'bv_eyewear_observations')+' WHERE customer_id=$1 AND store=$2 AND request_id=$3',[...args,requestId]);
+   if(other)reject('이미 처리된 다른 종류의 요청입니다. 이력을 확인하세요.');
    if(old){
      if(old.staff!==staff.username||old.consent_id!==consentId||!isDeepStrictEqual(old.record,r))reject('이미 처리된 요청입니다. 이력을 확인하세요.');
      return {...await read(q,args),saved:old.id}
    }
    const data=await read(q,args);
    try{core.validate(data,r)}catch(e){reject(e.message)}
+   if(observed){
+     const [saved]=await q('INSERT INTO bv_eyewear_observations(customer_id,store,request_id,consent_id,staff,kind,pair_id,record) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',[...args,requestId,consentId,staff.username,r.kind,r.pair??null,JSON.stringify(r)]);
+     return {...await read(q,args),saved:saved.id}
+   }
    if(r.kind==='check'&&r.stage!=='extra'){
      const [today]=await q("SELECT to_char(now() AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD') AS day");
      if(core.plus(core.by(data.pairs,r.pair).day,+r.stage)>today.day)reject('아직 예정일 전입니다. 추가 확인으로 기록하세요.');

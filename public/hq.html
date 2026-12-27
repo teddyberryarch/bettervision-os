@@ -250,6 +250,18 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
     </div>
     <p class="label" style="line-height:1.7">안경 한 벌당 한 번만 셉니다. 불편 경험과 재조정은 응답한 안경, 30일째 편함은 해당 시점에 응답한 안경이 기준입니다. 재조정은 착용 이력에 기록한 물리적 조정만 포함합니다. 손님 5명 미만의 조합은 숨기고, 응답자가 5명 미만인 결과는 — 로 표시합니다.</p>
   </section>
+  <section id="wearQuality" class="card pad" style="margin-bottom:14px;scroll-margin-top:88px">
+    <div class="eyebrow">매장별 기록 품질</div>
+    <h3 style="margin:8px 0">피팅 및 사후 확인</h3>
+    <p class="label" id="qualityState" role="status">기록 품질을 집계합니다.</p>
+    <div style="overflow:auto;margin:12px 0" id="qualityTable" hidden>
+      <table style="width:100%;white-space:nowrap;text-align:left;font-size:14px;font-variant-numeric:tabular-nums">
+        <thead><tr><th>매장</th><th>인도</th><th>피팅 연결</th><th>테 실측</th><th>7일 응답</th><th>30일 응답</th><th>전후 실측 조정</th><th>조정 직후 해소</th></tr></thead>
+        <tbody id="qualityRows"></tbody>
+      </table>
+    </div>
+    <p class="label" style="line-height:1.7">인도한 안경 중 피팅 기록 연결과 테 실측 등록 여부를 집계합니다. 응답률 분모는 확인 예정일이 지난 안경입니다. 조정 결과는 마지막 실측 조정의 기록이며 장기 만족도나 임상 정확도를 의미하지 않습니다. 손님 5명 미만 매장 및 조정 결과는 제한 표시합니다.</p>
+  </section>
   <script src="/assets/wear-report.js"></script>
   <!-- 본사 분석 리포트 -->
   <div class="card pad" style="margin-bottom:6px">

@@ -1,7 +1,7 @@
 name: Optical records and pair comparison verification
 on:
   push:
-    branches: [bv/resume-20261227]
+    branches: [bv/pilot-batch-20261227]
 permissions:
   contents: read
 jobs:
