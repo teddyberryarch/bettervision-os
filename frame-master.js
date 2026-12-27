@@ -185,4 +185,4 @@ async function api(req,res,url,staff,pool,authOn){
   return send(201,await ({workorder:makeOrder,pos:posLink,'void-pos':voidLink}[m[2]])(pool,staff,id,v))
  }catch(e){send(e.status|| (e.code==='23505'?409:503),{ok:false,error:e.status?e.message:e.code==='23505'?'이미 연결된 코드 또는 판매 참조입니다.':'DB 처리 결과를 확인하세요.'})}
 }
-module.exports={api,normalize,worksheet,orderInput,posInput};
+module.exports={api,normalize,worksheet,orderInput,posInput,ensure};

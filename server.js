@@ -15,17 +15,17 @@ const TYPES = {
 };
 const CAP = 2; // 30분당 정원
 
-function send(res, code, obj, extraHeaders){ var h={'content-type':'application/json; charset=utf-8'}; if(extraHeaders)for(var k in extraHeaders)h[k]=extraHeaders[k]; res.writeHead(code, h); res.end(JSON.stringify(obj)); }
+function send(res, code, obj, extraHeaders){ var h={'content-type':'application/json; charset=utf-8','Cache-Control':'private, no-store'}; if(extraHeaders)for(var k in extraHeaders)h[k]=extraHeaders[k]; res.writeHead(code, h); res.end(JSON.stringify(obj)); }
 // [09.24] 클로즈드 베타 동안 로그인 없이 운영 (지근 결정). 실제 손님 데이터를 넣기 전에 Railway에 AUTH_ON=true 추가
 const AUTH_ON = process.env.AUTH_ON === 'true';
 // 로그인 없이 열리는 페이지 (고객 대면·데모)
-const PUBLIC_PAGES = ['/index.html','/login.html','/customer.html','/refraction.html','/scan.html','/catalog.html','/lookbook.html','/pricing.html','/shop.html','/trust.html'];
+const PUBLIC_PAGES = ['/index.html','/login.html','/customer.html','/customer-access.html','/activate-account.html','/refraction.html','/scan.html','/catalog.html','/lookbook.html','/pricing.html','/shop.html','/trust.html'];
 // [09.24] 서비스하지 않는 페이지 — 방향결정 v2.6 이전 내부 문서. 파일은 그대로 두고(삭제 금지) 404로 막음
 //  기준 문서는 구글드라이브 01_코어·02_문서세트
 // [09.29] recommend.html(옛 6기준 추천)은 테 판정(workorder)으로 합침 → 막음 (OS 모듈 기획 v1.1 3장)
 function isBlockedPage(p){ return p==='/receipt.html' || p==='/receipt' || p==='/recommend.html' || /^\/BETTERVISION_[^/]*\.html$/.test(p) || /^\/BETTERVISION_[^/.]*$/.test(p); }
 // 본부 계정만 여는 페이지 (내부 전략·재무)
-const HQ_PAGES = ['/hq.html','/frame-master.html','/development.html','/a.html','/finance.html','/insights.html','/todo.html','/painmap.html','/production.html','/engine.html']; // [09.29] 생산·9사이즈 엔진 설정은 본부만
+const HQ_PAGES = ['/hq.html','/frame-master.html','/staff-accounts.html','/development.html','/a.html','/finance.html','/insights.html','/todo.html','/painmap.html','/production.html','/engine.html']; // [09.29] 생산·9사이즈 엔진 설정은 본부만
 function isSecure(req){ return (req.headers['x-forwarded-proto']||'').split(',')[0].trim()==='https'; }
 function tokenCookie(req, token, maxAge){ return 'bv_token='+token+'; Path=/; Max-Age='+maxAge+'; HttpOnly; SameSite=Lax'+(isSecure(req)?'; Secure':''); }
 function getCookie(req,name){ var c=req.headers.cookie||''; var m=c.match(new RegExp('(?:^|; )'+name+'=([^;]+)')); return m?decodeURIComponent(m[1]):null; }
@@ -37,10 +37,11 @@ async function api(req, res, url){
     // ===== 인증 게이트 (AUTH_ON일 때만) =====
     // 로그인/세션
     if(req.method==='POST' && url.pathname==='/api/login'){
-      const b=await body(req); const r=await db.login(b.username, b.pass);
+      if(AUTH_ON&&(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')||req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin'))return send(res,403,{ok:false,error:'같은 OS 화면에서 로그인하세요.'});
+      const b=await body(req); let r;try{r=await db.login(b.username,b.pass)}catch(e){return send(res,e.status||503,{ok:false,error:e.status?e.message:'로그인 처리 결과를 확인하세요.'})}
       if(!r.ok) return send(res,401,r);
       return send(res,200,{ok:true,role:r.role,store:r.store,username:r.username},
-        {'Set-Cookie':tokenCookie(req,r.token,86400)});
+        {'Set-Cookie':tokenCookie(req,r.token,r.token.startsWith('id_')?28800:86400)});
     }
     if(req.method==='POST' && url.pathname==='/api/logout'){
       await db.logout(getCookie(req,'bv_token'));
@@ -49,6 +50,19 @@ async function api(req, res, url){
     if(req.method==='GET' && url.pathname==='/api/me'){
       const u=await db.userByToken(getCookie(req,'bv_token'));
       return send(res,200,{ok:true, authOn:AUTH_ON, user:u||null});
+    }
+    if(url.pathname==='/api/identity'||url.pathname.startsWith('/api/identity/')){
+      const staff=AUTH_ON?await db.userByToken(getCookie(req,'bv_token')):null;
+      return await db.identityApi(req,res,url,staff,AUTH_ON,getCookie(req,'bv_customer'),isSecure(req));
+    }
+    if(AUTH_ON){
+      const u=await db.userByToken(getCookie(req,'bv_token'));
+      const operationsAllowed=(req.method==='GET'&&['/api/catalog','/api/inventory','/api/shop/items'].includes(url.pathname))||url.pathname==='/api/pos-connector'||url.pathname.startsWith('/api/pos-connector/');
+      if(u?.permission==='operations'&&!operationsAllowed)return send(res,403,{ok:false,error:'운영 담당 계정에는 고객·검안·피팅 접근 권한이 없습니다.'});
+    }
+    if(url.pathname==='/api/pos-connector'||url.pathname.startsWith('/api/pos-connector/')){
+      const staff=AUTH_ON?await db.userByToken(getCookie(req,'bv_token')):null;
+      return await db.posConnector(req,res,url,staff,AUTH_ON);
     }
     if(url.pathname==='/api/frame-master'||url.pathname.startsWith('/api/frame-master/')){
       const staff=AUTH_ON?await db.userByToken(getCookie(req,'bv_token')):null;
@@ -73,11 +87,12 @@ async function api(req, res, url){
         || (req.method==='POST' && PUBLIC_POST.indexOf(url.pathname)>=0);
       const u=await db.userByToken(getCookie(req,'bv_token'));
       req.bvUser=u||null;
+      if(u?.role==='store'&&url.pathname==='/api/bookings'){const qs=url.searchParams.get('store');if(qs&&qs!==u.store)return send(res,403,{ok:false,error:'다른 지점 예약은 조회할 수 없어요'});url.searchParams.set('store',u.store);}
       if(!isPublic){
         if(!u) return send(res,401,{ok:false,error:'로그인이 필요해요'});
         if(u.role==='store'){
           const HQ_ONLY=['/api/sales/range','/api/pb-margin','/api/orders/status','/api/customers/move',
-            '/api/analytics','/api/forecast','/api/activity','/api/orders/push','/api/price-policy','/api/notices/new','/api/production/plan','/api/hq/board','/api/hq/kpis'];
+            '/api/analytics','/api/forecast','/api/activity','/api/orders/push','/api/price-policy','/api/notices/new','/api/production/plan','/api/hq/board','/api/hq/kpis','/api/calibration'];
           const HQ_ONLY_GET_OK=['/api/price-policy']; // 권장가 조회는 가맹점도 가능, 수정은 본부만
           if(HQ_ONLY.indexOf(url.pathname)>=0 && !(req.method==='GET' && HQ_ONLY_GET_OK.indexOf(url.pathname)>=0))
             return send(res,403,{ok:false,error:'본사 전용이에요'});
@@ -137,7 +152,7 @@ async function api(req, res, url){
       if(req.method==='GET' && m) return send(res,200,Object.assign({ok:true}, await db.visionFor(+m[1]))); }
     // POST /api/pickups/status {id,status}
     if(req.method==='POST' && url.pathname==='/api/pickups/status'){
-      const b=await body(req); return send(res,200, await db.updatePickup(b.id,b.status));
+      const b=await body(req);const r=await db.updatePickup(b.id,b.status,req.bvUser?.role==='store'?req.bvUser.store:null);return send(res,r.ok?200:403,r);
     }
     // GET /api/customers?store=&seg= -> 고객 목록
     if(req.method==='GET' && url.pathname==='/api/customers'){
@@ -228,7 +243,7 @@ async function api(req, res, url){
     }
     // POST /api/orders/respond {id,accept} -> 가맹점 푸시 응답(승인/거절)
     if(req.method==='POST' && url.pathname==='/api/orders/respond'){
-      const b=await body(req); return send(res,200, await db.respondPush(b.id, !!b.accept));
+      const b=await body(req);const r=await db.respondPush(b.id,!!b.accept,req.bvUser?.role==='store'?req.bvUser.store:null);return send(res,r.ok?200:403,r);
     }
     // POST /api/orders {store,sku,name,cat,qty} -> 발주 생성(대기)
     if(req.method==='POST' && url.pathname==='/api/orders'){
@@ -320,6 +335,8 @@ async function api(req, res, url){
     }
     if(req.method==='POST' && url.pathname==='/api/as'){
       const b=await body(req); if(!b.store) return send(res,400,{ok:false,error:'store 필요'});
+      if(AUTH_ON&&b.customer_id&&!await ownLegacy(b.customer_id))return send(res,403,{ok:false,error:'해당 매장 고객을 확인하세요.'});
+      if(AUTH_ON&&b.aftercare_id){const x=await db.getAftercare(b.aftercare_id);if(!x||!scopeOK(x.store)||+x.customer_id!==+b.customer_id)return send(res,403,{ok:false,error:'사후관리 대상을 확인하세요.'});}
       const r=await db.openAS(b); return send(res, r.ok?201:400, r);
     }
     if(req.method==='POST' && url.pathname==='/api/as/close'){
@@ -374,7 +391,7 @@ async function api(req, res, url){
     // ===== [09.24] D-12 막지 않고 기록 =====
     if(req.method==='GET' && url.pathname==='/api/overrides/reasons'){ return send(res,200,{ok:true, reasons:db.OVERRIDE_REASONS}); }
     if(req.method==='POST' && url.pathname==='/api/overrides'){
-      const b=await body(req); const r=await db.recordOverride(b, U); return send(res, r.ok?201:400, r);
+      const b=await body(req);if(AUTH_ON&&b.customer_id&&!await ownLegacy(b.customer_id))return send(res,403,{ok:false,error:'다른 지점 고객이에요'}); const r=await db.recordOverride(b, U); return send(res, r.ok?201:400, r);
     }
     // ===== [09.29] P0 모듈: 동의(CM-PRV-01) · 손님 이력(ST-CRM-02) · 리콜(ST-CRM-03) · 피팅 결과(ST-FIT-02) =====
     const ownCust = async function(cid){ const c=await db.getCustomer(cid); if(!c) return {err:[404,'손님이 없어요']}; if(U && U.role==='store' && c.store!==U.store) return {err:[403,'다른 지점 손님이에요']}; return {c:c}; };
@@ -438,6 +455,7 @@ async function pageGate(req,res,p){
   if(!page || PUBLIC_PAGES.indexOf(page)>=0) return true;   // css·js·이미지, 공개 페이지
   const u=await db.userByToken(getCookie(req,'bv_token'));
   var need = HQ_PAGES.indexOf(page)>=0 ? 'hq' : 'any';
+  if(u?.permission==='operations'&&!['/pos-connector.html'].includes(page)){res.writeHead(302,{location:'/pos-connector.html'});res.end();return false;}
   if(u && (need==='any' || u.role==='hq')) return true;
   if(u){ res.writeHead(403,{'content-type':TYPES['.html']}); res.end('본사 계정만 볼 수 있는 페이지예요. <a href="/index.html">처음으로</a>'); return false; }
   res.writeHead(302,{location:'/login.html?next='+encodeURIComponent(page.slice(1))}); res.end(); return false;
@@ -474,6 +492,7 @@ const server=http.createServer(function(req,res){
 db.init().then(function(){
   server.listen(PORT,function(){ console.log('BETTERVISION OS up on '+PORT+(db.ready?' (DB ready)':' (DB OFF — 메모리 폴백)')); });
 }).catch(function(e){
+  if(process.env.PILOT_MODE==='true'){console.error('Pilot startup refused: DB marker/configuration/initialization failed');process.exit(1)}
   console.error('DB init failed, 정적만 동작:',e.message);
   server.listen(PORT,function(){ console.log('BETTERVISION OS up on '+PORT+' (DB OFF)'); });
 });

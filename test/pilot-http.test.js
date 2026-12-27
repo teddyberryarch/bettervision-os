@@ -29,7 +29,7 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
     for(let i=0;i<100;i++){try{const r=await fetch(base+'/api/me');if(r.ok){up=true;break}}catch{}await delay(200)}
     assert.ok(up,'server failed to start: '+logs);
     const req=async(method,path,cookie,body,expect=200)=>{
-      const r=await fetch(base+path,{method,headers:{...(cookie?{cookie}:{}),...(body?{'content-type':'application/json','x-bv-visit':'1','x-bv-master':'1'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+      const r=await fetch(base+path,{method,headers:{...(cookie?{cookie}:{}),...(body?{'content-type':'application/json','x-bv-visit':'1','x-bv-master':'1','x-bv-pos':'1','x-bv-identity':'1'}:{})},...(body?{body:JSON.stringify(body)}:{})});
       const d=await r.json();assert.equal(r.status,expect,method+' '+path+': '+JSON.stringify(d));return {d,r};
     };
     const login=async(username,pass)=>(await req('POST','/api/login',null,{username,pass})).r.headers.get('set-cookie').split(';')[0];
@@ -109,6 +109,47 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
     assert.equal((await req('POST',client+'/pos',store,pos,201)).d.link.id,linked.id);
     await req('POST',client+'/pos',store,{...pos,order:order.id},409);
     assert.equal((await req('GET',pairPath,store)).d.pos[0].id,linked.id);
+    const posApi='/api/pos-connector';
+    const mapping={store:'성수점',provider:'EXTERNAL',externalSku:'EXT-1',localSku:'BV-SAMPLE',expected:0};
+    await req('POST',posApi+'/mapping',store,mapping,403);
+    await req('POST',posApi+'/mapping',hq,mapping,201);
+    const csv='event_id,receipt,line,sku,date,kind,qty,amount_krw,original_event\nE1,SALE-01,1,EXT-1,'+pos.date+',SALE,2,100000,\nE2,RETURN-01,1,EXT-1,'+pos.date+',RETURN,1,50000,E1';
+    const importBody={provider:'EXTERNAL',type:'sales',csv};
+    assert.equal((await req('POST',posApi+'/preview',store,importBody)).d.newRows,2);
+    assert.equal((await req('GET',posApi,store)).d.activity.length,0);
+    assert.equal((await req('POST',posApi+'/import',store,importBody,201)).d.newRows,2);
+    assert.equal((await req('POST',posApi+'/import',store,importBody,201)).d.duplicate,true);
+    assert.equal((await req('GET',posApi,store)).d.links.find(x=>x.id===linked.id).state,'일부 반품');
+    await req('POST',posApi+'/import',store,{...importBody,csv:csv.split('\n')[0]+'\nE3,RETURN-02,1,EXT-1,'+pos.date+',RETURN,2,50000,E1'},409);
+    await req('POST',posApi+'/import',store,{provider:'EXTERNAL',type:'stock',csv:'sku,date,count\nEXT-1,'+pos.date+',4'},201);
+    assert.equal((await req('GET',posApi,store)).d.stock[0].external_count,4);
+    assert.equal((await req('GET',posApi,other)).d.activity.length,0);
+    assert.equal((await pg.query('SELECT count(*)::int n FROM sales')).rows[0].n,0);
+    const identity='/api/identity';
+    const staffInvite=(await req('POST',identity+'/staff/invite',hq,{username:'pilot-operator',role:'store',permission:'operations',store:'성수점'},201)).d;
+    const accountPass='generated-test-'+randomUUID();
+    await req('POST',identity+'/activate',null,{username:staffInvite.username,code:staffInvite.code,password:accountPass});
+    await req('POST',identity+'/activate',null,{username:staffInvite.username,code:staffInvite.code,password:accountPass},401);
+    const operator=await login(staffInvite.username,accountPass);
+    await req('GET',posApi,operator);
+    await req('GET','/api/customers',operator,undefined,403);
+    await req('GET',pairPath,operator,undefined,403);
+    await req('POST',identity+'/staff/action',hq,{username:staffInvite.username,action:'disable'});
+    await req('GET',posApi,operator,undefined,401);
+    const customerInvite=(await req('POST',identity+'/invite-customer',store,{customerId:cid},201)).d;
+    await req('POST',identity+'/invite-customer',other,{customerId:cid},403);
+    await req('POST',identity+'/activate',null,{username:customerInvite.username,code:customerInvite.code,password:accountPass});
+    const customerCookie=(await req('POST',identity+'/customer/login',null,{username:customerInvite.username,password:accountPass})).r.headers.get('set-cookie').split(';')[0];
+    const self=(await req('GET',identity+'/customer/me',customerCookie)).d;
+    assert.equal(self.pairs.length,2);
+    await req('GET','/api/customers',customerCookie,undefined,401);
+    const feedback={pair:self.pairs[0].id,issue:'흘러내림',requestId:randomUUID()};
+    await req('POST',identity+'/customer/feedback',customerCookie,{...feedback,pair:999},403);
+    const submitted=(await req('POST',identity+'/customer/feedback',customerCookie,feedback,201)).d.id;
+    assert.equal((await req('GET',identity+'/feedback',other)).d.items.length,0);
+    assert.equal((await req('GET',identity+'/feedback',store)).d.items[0].id,submitted);
+    await req('POST',identity+'/feedback/seen',store,{id:submitted});
+    assert.ok((await req('GET',identity+'/customer/me',customerCookie)).d.feedback[0].seen_at);
     await req('POST',client+'/void-pos',other,{consentId:consent,id:linked.id,reason:'test correction'},403);
     await req('POST',client+'/void-pos',store,{consentId:consent,id:linked.id,reason:'test correction'},201);
     assert.ok((await req('GET',client,store)).d.pos[0].void_at);
@@ -116,6 +157,7 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
     await req('POST','/api/consent',store,{customer_id:cid,required:false},201);
     await req('GET',pairPath,store,undefined,409);
     await req('GET',client,store,undefined,409);
+    await req('GET',identity+'/customer/me',customerCookie,undefined,409);
     await req('POST',visit,store,examCode,409);
   }finally{
     if(child){child.kill();await new Promise(r=>{if(child.exitCode!==null||child.signalCode!==null)r();else child.once('exit',r)})}

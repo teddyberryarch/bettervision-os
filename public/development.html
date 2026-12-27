@@ -4,7 +4,7 @@
 <section class="card"><h2>개발 단계</h2><table class="master-table"><thead><tr><th>단계</th><th>상태</th><th>다음 확인</th></tr></thead><tbody>
 <tr><td> A · 복원 및 설계</td><td>완료</td><td>원본 전체 모듈 대조는 별도</td></tr>
 <tr><td>B · 검안·피팅·착용 데이터</td><td>핵심 흐름 검증</td><td>실기기·광학 검증</td></tr>
-<tr><td>C · 매장 운영·제품·연동</td><td>개발 중</td><td>상품 등록·POS 참조, 고객 인증·권한·백업·실제 POS 연동</td></tr>
+<tr><td>C · 매장 운영·제품·연동</td><td>6개 코드 1차 구현</td><td>실제 POS 사양·보안 감사·분리 Railway·장비/실물 검증</td></tr>
 <tr><td>D · 파일럿 운영</td><td>미착수</td><td>별도 DB·장비·현장 검증, 배포 승인</td></tr>
 </tbody></table></section>
 <section class="card"><h2>핵심 10개 과제</h2>
@@ -20,10 +20,10 @@
 <tr><td>09 매장 품질</td><td>집계 1차</td><td>실제 분모 및 오차</td></tr>
 <tr><td>10 장기 착용 추천</td><td>이력 활용 1차</td><td>장기 표본</td></tr>
 </tbody></table></section>
-<section class="card"><h2>C단계 · 운영 연결 6개 중 3개 1차 구현</h2><p class="muted">6개 신규 작업축을 기준으로 한 구현 진척이며, 실제 운영 완료율은 아닙니다.</p><div class="master-list">
+<section class="card"><h2>C단계 · 운영 연결 6개 중 6개 1차 구현</h2><p class="muted">6개 신규 작업축을 기준으로 한 구현 진척이며, 실제 운영 완료율은 아닙니다.</p><div class="master-list">
 <div class="master-item"><div><strong>상품·프런트·템플 마스터</strong><p>규격 개정 및 호환 조합, 과거 규격 보존</p></div><a href="/frame-master.html" class="btn small ghost">화면</a></div>
 <div class="master-item"><div><strong>등록 상품 검토·피팅 연결</strong><p>직접 입력 단안 PD·높이, 확정 검안과 규격 연결</p></div><a href="/master-order.html" class="btn small ghost">화면</a></div>
 <div class="master-item"><div><strong>외부 POS 참조</strong><p>한 안경 지시서와 판매 항목 연결·해제. 실제 결제 연동은 미완료.</p></div><a href="/master-order.html" class="btn small ghost">화면</a></div>
-</div><table class="master-table" style="margin-top:14px"><tbody><tr><td>실제 POS 연동·재고 정합성</td><td>미착수</td></tr><tr><td>직원별 계정·고객 본인 인증 및 권한</td><td>미완료</td></tr><tr><td>파일럿 전용 DB·복구·운영 환경</td><td>미완료</td></tr></tbody></table><div class="master-note" style="margin-top:14px">최신 구현 검증: 1e2315b · 12개 자동 테스트와 모바일/PC 회귀·신규 페이지 데모 확인 통과. 실제 기기·실 POS·운영 배포는 별도입니다.</div>
+</div><table class="master-table" style="margin-top:14px"><tbody><tr><td>공급사 중립 CSV 수신·재고 대조</td><td>1차 구현 · 실 POS 확인 필요 <a href="/pos-connector.html">화면</a></td></tr><tr><td>직원별 계정·고객 초대·권한</td><td>1차 구현 · 보안 감사/현장 확인 필요 <a href="/staff-accounts.html">화면</a></td></tr><tr><td>파일럿 격리 DB 가드·암호화 복원</td><td>1차 구현 · 실제 환경 미개설</td></tr></tbody></table><div class="master-note" style="margin-top:14px">직전 검증: 1e2315b. C-04~06 신규 검증은 GitHub Actions의 최신 결과를 확인하세요. 실제 기기·실 POS·운영 배포는 별도입니다.</div>
 <div class="master-tools"><a class="btn small ghost" href="https://github.com/teddyberryarch/bettervision-os/pull/2">검증 브랜치 PR</a><a class="btn small ghost" href="https://github.com/teddyberryarch/bettervision-os/blob/bv/pilot-batch-20261227/STATUS.md">기능별 상태</a><a class="btn small ghost" href="https://github.com/teddyberryarch/bettervision-os/blob/bv/pilot-batch-20261227/HANDOFF.md">재개 지점</a></div>
 </section></main></body></html>

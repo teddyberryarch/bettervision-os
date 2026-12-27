@@ -89,6 +89,11 @@ with sync_playwright() as p:
   page.goto(url+'master-order.html')
   page.wait_for_function("document.querySelector('#state').textContent.includes('데모 모드')")
   assert page.locator('#workCard').is_hidden()
+  page.goto(url+'pos-connector.html')
+  page.wait_for_function("document.querySelector('#state').textContent.includes('데모 모드')")
+  assert page.locator('#importCard').is_hidden()
+  page.goto(url+'customer-access.html')
+  assert '나의 안경' in page.inner_text('h1')
   page.goto(url+'development.html')
   assert '파일럿 개발 현황' in page.inner_text('h1')
   assert not errors

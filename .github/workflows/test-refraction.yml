@@ -19,6 +19,9 @@ jobs:
       - name: Authenticated HTTP pilot on fresh local PostgreSQL
         run: |
           pg_virtualenv bash -c 'export BV_PILOT_TEST_DATABASE="postgresql://$PGUSER@localhost:$PGPORT/postgres"; node --test test/pilot-http.test.js'
+      - name: Encrypted backup and isolated pilot restore
+        run: |
+          pg_virtualenv bash -c 'createdb bv_pilot_source; createdb bv_pilot_target; export BV_PILOT_SOURCE_URL="postgresql://$PGUSER@localhost:$PGPORT/bv_pilot_source" BV_PILOT_TARGET_URL="postgresql://$PGUSER@localhost:$PGPORT/bv_pilot_target"; node --test test/pilot-environment.test.js'
       - name: Mobile and desktop browser regression
         run: |
           python3 -m venv "$RUNNER_TEMP/bvenv"

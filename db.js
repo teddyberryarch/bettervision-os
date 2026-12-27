@@ -6,8 +6,8 @@ const mem={ bookings:[], inventory:[], sales:[], orders:[], customers:[], pickup
 try{
   if(process.env.DATABASE_URL){
     const { Pool } = require('pg');
-    pool = new Pool({ connectionString: process.env.DATABASE_URL,
-      ssl: process.env.PGSSL==='off'? false : { rejectUnauthorized:false } });
+    if(process.env.PILOT_MODE==='true'){const pilot=require('./pilot-env');pool=new Pool(pilot.poolOptions(pilot.config(process.env).url,process.env));}
+    else pool = new Pool({ connectionString: process.env.DATABASE_URL,ssl: process.env.PGSSL==='off'? false : { rejectUnauthorized:false } });
   }
 }catch(e){ console.warn('pg 모듈 없음 — 메모리 폴백'); }
 
@@ -114,6 +114,7 @@ function seedStock(sku, store){
 }
 
 async function init(){
+  if(process.env.PILOT_MODE==='true')await require('./pilot-env').verify(pool,process.env);
   if(!pool){ ready=false; seedMem(); return; }
   await pool.query(`CREATE TABLE IF NOT EXISTS bookings(
     id SERIAL PRIMARY KEY, store TEXT, date TEXT, time TEXT, name TEXT, phone TEXT, created_at TIMESTAMPTZ DEFAULT now())`);
@@ -189,7 +190,7 @@ async function init(){
       else if(!String(u.pass||'').startsWith('scrypt$')){ await pool.query('UPDATE users SET pass=$2, token=NULL WHERE id=$1',[u.id,seedPassHash(u)]); }
     } }
   // [09.24] 라이브 DB에 이미 들어간 데모 데이터 정리 (실명·실제 형식 전화번호 → 가상 데이터, 오디오 품목명 교체)
-  { const MAP=[['양지근','010-2480-1001','윤서진','010-0000-0001'],['김서연','010-3391-2210',null,'010-0000-0002'],
+  if(DEMO_SEED){ const MAP=[['양지근','010-2480-1001','윤서진','010-0000-0001'],['김서연','010-3391-2210',null,'010-0000-0002'],
       ['박도현','010-7782-5503',null,'010-0000-0003'],['이수민','010-5519-8834',null,'010-0000-0004'],
       ['정하준','010-6640-1199',null,'010-0000-0005'],['최우진','010-2231-7788',null,'010-0000-0006'],['한지우','010-9982-3344',null,'010-0000-0007']];
     for(const m of MAP){ for(const t of ['customers','pickups']){
@@ -245,7 +246,7 @@ async function init(){
     for(const x of d.care){ await pool.query('INSERT INTO aftercare(customer_id,store,sale_date,due_date,status,comfort,issues,note,source,done_at,fit,judge) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',[x.customer_id,x.store,x.sale_date,x.due_date,x.status,x.comfort,x.issues,x.note,x.source,x.done_at,x.fit,x.judge]); }
     for(const a of d.as){ await pool.query('INSERT INTO as_cases(customer_id,store,symptom,cause,action,status,closed_at) VALUES($1,$2,$3,$4,$5,$6,$7)',[a.customer_id,a.store,a.symptom,a.cause,a.action,a.status,a.closed_at]); } }
   // [09.24] 예전 7일 확인 항목(코·귀·어지러움·흐림)을 새 질문 3개로 옮긴다. 기준 보정 데모 기록이 없으면 채운다
-  const oldc=await pool.query("SELECT COUNT(*)::int AS c FROM aftercare WHERE issues ~ '(코|귀|어지러움|흐림)'");
+  if(DEMO_SEED){ const oldc=await pool.query("SELECT COUNT(*)::int AS c FROM aftercare WHERE issues ~ '(코|귀|어지러움|흐림)'");
   if(oldc.rows[0].c>0){
     await pool.query("UPDATE aftercare SET issues=REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(REGEXP_REPLACE(issues,'어지러움','가까운 곳','g'),'흐림','먼 곳','g'),'코','흘러내림','g'),'귀','흘러내림','g')");
     await pool.query("UPDATE aftercare SET judge='다시 맞춤' WHERE comfort='불편' AND judge IS NULL");
@@ -254,6 +255,7 @@ async function init(){
   await pool.query("UPDATE as_cases SET action=REPLACE(action,'다리 끝','템플 끝') WHERE action LIKE '%다리 끝%'");
   await pool.query("UPDATE as_cases SET symptom=REPLACE(symptom,'다리 흘러내림','안경 흘러내림') WHERE symptom LIKE '%다리 흘러내림%'");
   await pool.query("UPDATE as_cases SET symptom=REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(symptom,'귀 (7일 확인)','흘러내림 (7일째 확인)'),'흐림 (7일 확인)','먼 곳 (7일째 확인)'),'코 (7일 확인)','흘러내림 (7일째 확인)'),'어지러움 (7일 확인)','가까운 곳 (7일째 확인)'),'(7일 확인)','(7일째 확인)') WHERE symptom LIKE '%(7일 확인)%'");
+  }
   const fc=await pool.query('SELECT COUNT(*)::int AS c FROM aftercare WHERE fit IS NOT NULL');
   if(fc.rows[0].c===0 && DEMO_SEED){ const d=_demoCare();
     for(const x of d.care.filter(function(x){return x.fit!=null&&x.status==='완료';})){ await pool.query('INSERT INTO aftercare(customer_id,store,sale_date,due_date,status,comfort,issues,note,source,done_at,fit,judge) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',[x.customer_id,x.store,x.sale_date,x.due_date,x.status,x.comfort,x.issues,x.note,x.source,x.done_at,x.fit,x.judge]); } }
@@ -264,7 +266,7 @@ async function init(){
   const vec=await pool.query('SELECT COUNT(*)::int AS c FROM vision_exams');
   if(vec.rows[0].c===0 && DEMO_SEED){ for(const x of _demoExams()) await pool.query('INSERT INTO vision_exams(customer_id,member,grp,date,rx) VALUES($1,$2,$3,$4,$5)',[x.customer_id,x.member,x.grp,x.date,x.rx]); }
   const stc=await pool.query('SELECT COUNT(*)::int AS c FROM standards');
-  if(stc.rows[0].c===0){ for(const x of _demoStandards()) await pool.query('INSERT INTO standards(kind,version,note,released_at) VALUES($1,$2,$3,$4)',[x.kind,x.version,x.note,x.released_at]);
+  if(stc.rows[0].c===0 && DEMO_SEED){ for(const x of _demoStandards()) await pool.query('INSERT INTO standards(kind,version,note,released_at) VALUES($1,$2,$3,$4)',[x.kind,x.version,x.note,x.released_at]);
     for(const x of _demoDeploy()) await pool.query('INSERT INTO standard_deploy(store,kind,version) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[x.store,x.kind,x.version]); }
   for(const it of CATALOG.filter(function(x){return x.sku[0]==='Y'||x.sku[0]==='L';})){ for(const st of STORES){
     await pool.query('INSERT INTO inventory(store,sku,name,cat,price,medical,stock,sold) VALUES($1,$2,$3,$4,$5,$6,$7,0) ON CONFLICT DO NOTHING',[st,it.sku,it.name,it.cat,it.price,it.medical,seedStock(it.sku,st)]); }
@@ -276,12 +278,13 @@ async function init(){
     for(const st of STORES){ for(let i=0;i<9;i++){ const it=ycat[i%ycat.length]; const d=new Date(Date.now()-((i*5+STORES.indexOf(st)*2)%45)*864e5);
       await pool.query('INSERT INTO sales(store,date,sku,name,cat,qty,amount,medical,method) VALUES($1,$2,$3,$4,$5,1,$6,false,$7)',[st,_iso(d),it.sku,it.name,it.cat,it.price,'카드']); } } }
   // PB 테는 견본만 (D-03): 견본 1개로 맞추고, 쌓여 있던 PB 테 발주는 취소
-  await pool.query("UPDATE inventory SET stock=1 WHERE sku ~ '^(CL|WD|SL|RD)-' AND stock<>1");
-  await pool.query("UPDATE orders SET status='취소' WHERE sku ~ '^(CL|WD|SL|RD)-' AND status IN ('대기','푸시대기','승인')");
+  if(DEMO_SEED){await pool.query("UPDATE inventory SET stock=1 WHERE sku ~ '^(CL|WD|SL|RD)-' AND stock<>1");
+  await pool.query("UPDATE orders SET status='취소' WHERE sku ~ '^(CL|WD|SL|RD)-' AND status IN ('대기','푸시대기','승인')");}
   // [09.29] P0: 개인정보 동의 기록(CM-PRV-01) · 피팅 결과(ST-FIT-02) · 리콜 연락 기록(ST-CRM-03)
   await pool.query(`CREATE TABLE IF NOT EXISTS consents(id SERIAL PRIMARY KEY, customer_id INT, required BOOLEAN, marketing BOOLEAN, version TEXT, source TEXT, created_by TEXT, created_at TIMESTAMPTZ DEFAULT now())`);
   await pool.query(`CREATE TABLE IF NOT EXISTS fit_results(id SERIAL PRIMARY KEY, customer_id INT, workorder_id INT, store TEXT, frame TEXT, target TEXT, actual TEXT, off BOOLEAN, reason TEXT, created_by TEXT, created_at TIMESTAMPTZ DEFAULT now())`);
   await pool.query(`CREATE TABLE IF NOT EXISTS recall_log(id SERIAL PRIMARY KEY, customer_id INT, store TEXT, reason TEXT, how TEXT, result TEXT, created_by TEXT, created_at TIMESTAMPTZ DEFAULT now())`);
+  if(process.env.PILOT_MODE==='true')await require('./identity').bootstrap(pool,process.env);
   ready=true;
 }
 // ---- 데모 히스토리 생성기 (최근 30일 매출 + 발주/픽업) ----
@@ -616,10 +619,10 @@ async function pushOrder(store, sku, name, cat, qty, deadline){
   if(ready){const r=await pool.query("INSERT INTO orders(store,sku,name,cat,qty,status,deadline) VALUES($1,$2,$3,$4,$5,'푸시대기',$6) RETURNING id",[store,sku,name,cat,qty,deadline||null]);return r.rows[0].id;}
   const id=mem.orders.length+1; mem.orders.push({id:id,store:store,sku:sku,name:name,cat:cat,qty:qty,status:'푸시대기',deadline:deadline||null}); return id;
 }
-async function respondPush(id, accept){
+async function respondPush(id, accept, scope){
   // 가맹점 응답: 승인 -> '승인'(입고대기), 거절 -> '취소'
   var to = accept? '승인' : '취소';
-  if(ready){ await pool.query("UPDATE orders SET status=$2, updated_at=now() WHERE id=$1 AND status='푸시대기'",[id,to]); return {ok:true}; }
+  if(ready){const r=await pool.query("UPDATE orders SET status=$2, updated_at=now() WHERE id=$1 AND status='푸시대기' AND ($3::text IS NULL OR store=$3)",[id,to,scope||null]);return r.rowCount?{ok:true}:{ok:false,error:'해당 매장 대기 발주가 없어요'};}
   var o=mem.orders.find(function(x){return x.id===id;}); if(o&&o.status==='푸시대기')o.status=to; return {ok:true};
 }
 async function autoConfirmPushes(){
@@ -709,7 +712,8 @@ async function listPickups(store, status){
   if(ready){const r=await pool.query('SELECT id,store,name,phone,kind,items,rx,date,time,pay_type,amount,deposit,status FROM pickups WHERE ($1::text IS NULL OR store=$1) AND ($2::text IS NULL OR status=$2) ORDER BY id DESC',[store||null,status||null]);return r.rows;}
   return mem.pickups.filter(x=>(!store||x.store===store)&&(!status||x.status===status)).slice().reverse();
 }
-async function updatePickup(id, status){
+async function updatePickup(id, status, scope){
+  if(scope){const rows=await listPickups(scope,null);if(!rows.some(x=>+x.id===+id))return {ok:false,error:'해당 매장 예약이 없어요'};}
   if(ready){await pool.query('UPDATE pickups SET status=$2 WHERE id=$1',[id,status]);return {ok:true};}
   var x=mem.pickups.find(p=>p.id==id); if(x)x.status=status; return {ok:true};
 }
@@ -851,6 +855,11 @@ async function settlement(store, from, to){
 
 function _genToken(){ return 'tk_'+crypto.randomBytes(32).toString('hex'); }
 async function login(username, pass){
+  if(ready){
+    const identity=require('./identity');
+    if(process.env.PILOT_MODE==='true'||await identity.staffExists(pool,username||''))return identity.signIn(pool,username,pass,'staff');
+    identity.throttle('legacy:'+String(username||'').slice(0,40));
+  }
   let u;
   if(ready){const r=await pool.query('SELECT id,username,pass,role,store FROM users WHERE username=$1',[username]); u=r.rows[0];}
   else { u=mem.users.find(function(x){return x.username===username;}); }
@@ -862,11 +871,14 @@ async function login(username, pass){
 }
 async function userByToken(token){
   if(!token) return null;
+  if(ready&&String(token).startsWith("id_"))return require("./identity").byToken(pool,token,"staff");
+  if(process.env.PILOT_MODE==="true")return null;
   if(ready){const r=await pool.query('SELECT username,role,store FROM users WHERE token=$1',[token]); return r.rows[0]||null;}
   var u=mem.users.find(function(x){return x.token===token;}); return u? {username:u.username,role:u.role,store:u.store||null}:null;
 }
 async function logout(token){
   if(!token) return;
+  if(ready&&String(token).startsWith("id_"))return require("./identity").logout(pool,token,"staff");
   if(ready){ await pool.query('UPDATE users SET token=NULL WHERE token=$1',[token]); }
   else { var u=mem.users.find(function(x){return x.token===token;}); if(u)u.token=null; }
 }
@@ -1522,11 +1534,13 @@ async function customerTimeline(id){
 }
 
 // Optical records have no demo-memory fallback. Always use the authenticated visit handler.
+function identityApi(req,res,url,staff,authOn,token,secure){return require('./identity').api(req,res,url,staff,ready?pool:null,authOn,STORES,token,secure);}
+function posConnector(req,res,url,staff,authOn){return require('./pos-connector').api(req,res,url,staff,ready?pool:null,authOn,STORES,CATALOG.map(x=>x.sku));}
 function frameMaster(req,res,url,staff,authOn){return require('./frame-master').api(req,res,url,staff,ready?pool:null,authOn);}
 function opticalVisits(req,res,url,staff,authOn){
   return require('./optical-visits').api(req,res,url,staff,ready?pool:null,authOn);
 }
-module.exports={ frameMaster,opticalVisits,init, CONSENT_VERSION, CONSENT_TEXT, addConsent, getConsent, consentHistory, consentMap, marketingOkIds, FIT_TOL, addFitResult, fitSummary, RECALL_RULE, recallList, addRecallLog, customerTimeline, fitPrefill, hqBoard, planKpis, trendFrames, addFrameDb, listFrameDb, addExam, BOARD_RULE, addNotice, listNotices, addOutbox, listOutbox, OUTBOX_CH, openASByCustomer, productionPlan, measurementsForCustomer, quoteOverSummary, quotesForCustomer, catalogWithPolicy, createQuote, getQuote, listQuotes, markQuotePaid, QUOTE_VALID_DAYS, OVERRIDE_REASONS, recordOverride, overrideSummary, judgeFrames, judgeByMeasure, createWorkorder, listWorkorders, FRAME_SPECS, visionFor, CARE_GROUPS, AS_CAUSES, CARE_ISSUES, CARE_QUESTIONS, CARE_JUDGE, judgeAftercare, calibration, listStandards, deployStandard, isPBFrame, listAftercare, getAftercare, recordAftercare, pendingAftercareFor, openAS, getAS, listAS, closeAS, careSummary, createMeasureSession, getMeasureSession, saveMeasurement, listMeasurements, logMeasureAccess, STORES, CATALOG, refundSale, recentSales, createOrder, pushOrder, respondPush, autoConfirmPushes, listOrders, updateOrder, lowStock, salesRange, restockSuggest, pbMargin, settlement, login, userByToken, logout,
+module.exports={ identityApi,posConnector,frameMaster,opticalVisits,init, CONSENT_VERSION, CONSENT_TEXT, addConsent, getConsent, consentHistory, consentMap, marketingOkIds, FIT_TOL, addFitResult, fitSummary, RECALL_RULE, recallList, addRecallLog, customerTimeline, fitPrefill, hqBoard, planKpis, trendFrames, addFrameDb, listFrameDb, addExam, BOARD_RULE, addNotice, listNotices, addOutbox, listOutbox, OUTBOX_CH, openASByCustomer, productionPlan, measurementsForCustomer, quoteOverSummary, quotesForCustomer, catalogWithPolicy, createQuote, getQuote, listQuotes, markQuotePaid, QUOTE_VALID_DAYS, OVERRIDE_REASONS, recordOverride, overrideSummary, judgeFrames, judgeByMeasure, createWorkorder, listWorkorders, FRAME_SPECS, visionFor, CARE_GROUPS, AS_CAUSES, CARE_ISSUES, CARE_QUESTIONS, CARE_JUDGE, judgeAftercare, calibration, listStandards, deployStandard, isPBFrame, listAftercare, getAftercare, recordAftercare, pendingAftercareFor, openAS, getAS, listAS, closeAS, careSummary, createMeasureSession, getMeasureSession, saveMeasurement, listMeasurements, logMeasureAccess, STORES, CATALOG, refundSale, recentSales, createOrder, pushOrder, respondPush, autoConfirmPushes, listOrders, updateOrder, lowStock, salesRange, restockSuggest, pbMargin, settlement, login, userByToken, logout,
   createPickup, listPickups, updatePickup,
   listCustomers, getCustomer, customerHistory, addCustomer, moveCustomer, segCounts,
   listBookings, countSlot, addBooking,
