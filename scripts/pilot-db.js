@@ -11,6 +11,12 @@ function pgEnv(u,env){
 function run(cmd,args,u,env){
  return new Promise((resolve,reject)=>{const p=spawn(cmd,args,{env:pgEnv(u,env),stdio:['ignore','ignore','pipe']});let stderr='';p.stderr.on('data',x=>{stderr=(stderr+x).slice(-8000)});p.once('error',()=>reject(Error(cmd+' unavailable')));p.once('exit',n=>{if(n===0)return resolve();const reason=/password|authentication/i.test(stderr)?'authentication required or rejected':/version mismatch|server version/i.test(stderr)?'server/client version mismatch':/already exists/i.test(stderr)?'target schema already exists':/permission denied/i.test(stderr)?'permission denied':/connection|could not connect/i.test(stderr)?'connection failed':'check PostgreSQL tool output in the authorized environment';reject(Error(cmd+' failed; '+reason))});})
 }
+async function restoreList(dump,list){
+ const toc=await new Promise((resolve,reject)=>{const p=spawn('pg_restore',['--list',dump],{stdio:['ignore','pipe','ignore']});let data='';p.stdout.on('data',x=>{data+=x;if(data.length>8*1024*1024){p.kill();reject(Error('Backup manifest exceeds limit'))}});p.once('error',()=>reject(Error('pg_restore unavailable')));p.once('exit',n=>n===0?resolve(data):reject(Error('Cannot read backup manifest')))});
+ // A new PostgreSQL database already has public. Preserve it rather than dropping it.
+ const filtered=toc.split('\n').filter(line=>!/^\d+;\s+\d+\s+\d+\s+SCHEMA\s+-\s+public(?:\s|$)/.test(line)&&!/^\d+;\s+\d+\s+\d+\s+COMMENT\s+-\s+SCHEMA\s+public(?:\s|$)/.test(line)).join('\n');
+ await fsp.writeFile(list,filtered,{flag:'wx',mode:0o600})
+}
 async function withPool(u,env,fn){const {Pool}=require('pg'),p=new Pool(pilot.poolOptions(u,env));try{return await fn(p)}finally{await p.end()}}
 async function init(env,c){
  return withPool(c.url,env,async p=>{
@@ -47,7 +53,8 @@ async function restore(env,c,file){
   // Authenticate the entire backup before pg_restore receives any data.
   await pipeline(fs.createReadStream(file,{start:headLen,end:size-17}),decipher,fs.createWriteStream(dump,{flags:'wx',mode:0o600}));
   await withPool(t,env,p=>pilot.empty(p));
-  await run('pg_restore',['--exit-on-error','--single-transaction','--no-owner','--no-privileges','--dbname='+decodeURIComponent(t.pathname.slice(1)),dump],t,env);
+  const list=path.join(dir,'restore.list');await restoreList(dump,list);
+  await run('pg_restore',['--exit-on-error','--single-transaction','--no-owner','--no-privileges','--use-list='+list,'--dbname='+decodeURIComponent(t.pathname.slice(1)),dump],t,env);
   await withPool(t,env,async p=>{
    await pilot.verify(p,env);const client=await p.connect();try{await client.query('BEGIN');
     // A restored copy must require fresh authentication and never impersonate the source.
