@@ -89,6 +89,26 @@ const BVPair=(()=>{
    if(good.length)advice.push('비교 시착 · '+good[0][0]+' 조합은 같은 제품의 30일 확인 때 편했습니다.');
    return advice.join(' ');
  }
- return {issue,action,result,by,request,validate,plus,sameRx,shortlist}
+ // Compare only confirmed values recorded on two distinct delivered pairs.
+ // Do not fall back to camera estimates or a single fitting-sheet measurement.
+ const comparisonFields=[
+   ['pdR','오른쪽 단안 PD','mm'],['pdL','왼쪽 단안 PD','mm'],
+   ['hR','오른쪽 피팅 높이','mm'],['hL','왼쪽 피팅 높이','mm'],
+   ['vdR','오른쪽 정점거리','mm'],['vdL','왼쪽 정점거리','mm'],
+   ['panto','전경각','°'],['wrap','안면각','°']
+ ];
+ function comparePairs(data,olderId,newerId){
+   const older=by(data?.pairs||[],olderId),newer=by(data?.pairs||[],newerId);
+   check(older&&newer&&older.id!==newer.id,'서로 다른 안경 두 벌을 선택하세요.');
+   const read=(p,k)=>{
+     const v=['vdR','vdL','panto','wrap'].includes(k)?p.record.optics?.[k]:p.record[k];
+     return Number.isFinite(v)?v:null
+   };
+   return comparisonFields.map(([key,label,unit])=>{
+     const before=read(older,key),after=read(newer,key);
+     return {key,label,unit,before,after,delta:before===null||after===null?null:Math.round((after-before)*100)/100||0}
+   })
+ }
+ return {issue,action,result,by,request,validate,plus,sameRx,shortlist,comparePairs}
 })();
 if(typeof module!=='undefined')module.exports=BVPair;
