@@ -140,3 +140,20 @@ test('Fitting fields and same-product prior comfort without cross-product fallba
  checks.unshift({day:'2026-12-04',record:{stage:'extra',issue:'코 눌림'}});
  assert.match(e.shortlist(data,order,rec),/코 눌림/);
 });
+
+test('Same-customer pair comparison: explicit selection, signed differences, missing values never inferred',()=>{
+ const p=require('../public/assets/eyewear-core');
+ const data={pairs:[
+   {id:1,record:{pdR:31.5,pdL:32,hR:19,hL:null,optics:{vdR:13,vdL:12,panto:-3,wrap:5}}},
+   {id:2,record:{pdR:32,pdL:32,hR:20,hL:21,optics:{vdR:12,vdL:null,panto:2,wrap:0}}},
+   {id:3,record:{pdR:'32',pdL:null}}
+ ]};
+ const values=Object.fromEntries(p.comparePairs(data,1,2).map(v=>[v.key,v]));
+ assert.equal(values.pdR.delta,.5);assert.equal(values.pdL.delta,0);
+ assert.equal(values.hR.delta,1);assert.equal(values.hL.delta,null);
+ assert.equal(values.vdR.delta,-1);assert.equal(values.vdL.delta,null);
+ assert.equal(values.panto.delta,5);assert.equal(values.wrap.delta,-5);
+ assert.equal(p.comparePairs(data,1,3)[0].after,null);
+ assert.throws(()=>p.comparePairs(data,1,1));assert.throws(()=>p.comparePairs(data,1,99));
+ assert.equal(p.comparePairs(data,2,1)[0].delta,-.5);
+});
