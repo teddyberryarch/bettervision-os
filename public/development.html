@@ -1,0 +1,29 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BETTERVISION OS · 개발 현황</title><link rel="stylesheet" href="/assets/app.css"><link rel="stylesheet" href="/assets/bv-toss.css"><link rel="stylesheet" href="/assets/frame-master.css"></head>
+<body><div class="topbar"><div class="topbar-in"><div class="brand"><span class="mark">BETTER<b>VISION</b><sup>™</sup></span></div><div class="nav-links"><a href="/index.html">홈</a><a href="/hq.html">본사</a></div></div></div>
+<main class="master-wrap"><header><div class="eyebrow">BETTERVISION OS · 개발 관리</div><h1>파일럿 개발 현황</h1><p class="muted">기준: 2026-12-27 · 문서에 저장된 개발 체크포인트. 계정 사용량이나 실시간 배포 상태는 표시하지 않습니다.</p></header>
+<section class="card"><h2>개발 단계</h2><table class="master-table"><thead><tr><th>단계</th><th>상태</th><th>다음 확인</th></tr></thead><tbody>
+<tr><td> A · 복원 및 설계</td><td>완료</td><td>원본 전체 모듈 대조는 별도</td></tr>
+<tr><td>B · 검안·피팅·착용 데이터</td><td>핵심 흐름 검증</td><td>실기기·광학 검증</td></tr>
+<tr><td>C · 매장 운영·제품·연동</td><td>개발 중</td><td>상품 등록·POS 참조, 고객 인증·권한·백업·실제 POS 연동</td></tr>
+<tr><td>D · 파일럿 운영</td><td>미착수</td><td>별도 DB·장비·현장 검증, 배포 승인</td></tr>
+</tbody></table></section>
+<section class="card"><h2>핵심 10개 과제</h2>
+<table class="master-table"><thead><tr><th>과제</th><th>구현</th><th>남은 일</th></tr></thead><tbody>
+<tr><td>01 TrueDepth</td><td>부분</td><td>기기·기준계측 반복</td></tr>
+<tr><td>02 착용 위치·각도</td><td>수동 실측 기록</td><td>실기기 검증·측정 기준</td></tr>
+<tr><td>03 검안 장비</td><td>파일 연동</td><td>실제 장비별 수신 및 직접 접속</td></tr>
+<tr><td>04 본사 분석</td><td>1차</td><td>현장 데이터 검증</td></tr>
+<tr><td>05 제품 추천</td><td>시착 후보</td><td>추천 타당성</td></tr>
+<tr><td>06 안경 비교</td><td>실측 이력 연결</td><td>현장 검증</td></tr>
+<tr><td>07 프레임 규격</td><td>규격 마스터 및 조합</td><td>실물 등록·호환·3D</td></tr>
+<tr><td>08 가공 지시</td><td>규격 스냅샷·검토용 기록</td><td>안경사 및 장비 검증</td></tr>
+<tr><td>09 매장 품질</td><td>집계 1차</td><td>실제 분모 및 오차</td></tr>
+<tr><td>10 장기 착용 추천</td><td>이력 활용 1차</td><td>장기 표본</td></tr>
+</tbody></table></section>
+<section class="card"><h2>C단계 · 운영 연결 6개 중 3개 1차 구현</h2><p class="muted">6개 신규 작업축을 기준으로 한 구현 진척이며, 실제 운영 완료율은 아닙니다.</p><div class="master-list">
+<div class="master-item"><div><strong>상품·프런트·템플 마스터</strong><p>규격 개정 및 호환 조합, 과거 규격 보존</p></div><a href="/frame-master.html" class="btn small ghost">화면</a></div>
+<div class="master-item"><div><strong>등록 상품 검토·피팅 연결</strong><p>직접 입력 단안 PD·높이, 확정 검안과 규격 연결</p></div><a href="/master-order.html" class="btn small ghost">화면</a></div>
+<div class="master-item"><div><strong>외부 POS 참조</strong><p>한 안경 지시서와 판매 항목 연결·해제. 실제 결제 연동은 미완료.</p></div><a href="/master-order.html" class="btn small ghost">화면</a></div>
+</div><table class="master-table" style="margin-top:14px"><tbody><tr><td>실제 POS 연동·재고 정합성</td><td>미착수</td></tr><tr><td>직원별 계정·고객 본인 인증 및 권한</td><td>미완료</td></tr><tr><td>파일럿 전용 DB·복구·운영 환경</td><td>미완료</td></tr></tbody></table><div class="master-note" style="margin-top:14px">기존 구현 검증: c51629a · 12개 자동 테스트와 모바일/PC 통과. 이번 신규 묶음의 검증 상태와 운영 배포 여부는 GitHub에서 확인하세요.</div>
+<div class="master-tools"><a class="btn small ghost" href="https://github.com/teddyberryarch/bettervision-os/pull/2">검증 브랜치 PR</a><a class="btn small ghost" href="https://github.com/teddyberryarch/bettervision-os/blob/bv/pilot-batch-20261227/STATUS.md">기능별 상태</a><a class="btn small ghost" href="https://github.com/teddyberryarch/bettervision-os/blob/bv/pilot-batch-20261227/HANDOFF.md">재개 지점</a></div>
+</section></main></body></html>

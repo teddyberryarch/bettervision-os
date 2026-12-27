@@ -25,7 +25,7 @@ const PUBLIC_PAGES = ['/index.html','/login.html','/customer.html','/refraction.
 // [09.29] recommend.html(옛 6기준 추천)은 테 판정(workorder)으로 합침 → 막음 (OS 모듈 기획 v1.1 3장)
 function isBlockedPage(p){ return p==='/receipt.html' || p==='/receipt' || p==='/recommend.html' || /^\/BETTERVISION_[^/]*\.html$/.test(p) || /^\/BETTERVISION_[^/.]*$/.test(p); }
 // 본부 계정만 여는 페이지 (내부 전략·재무)
-const HQ_PAGES = ['/hq.html','/a.html','/finance.html','/insights.html','/todo.html','/painmap.html','/production.html','/engine.html']; // [09.29] 생산·9사이즈 엔진 설정은 본부만
+const HQ_PAGES = ['/hq.html','/frame-master.html','/development.html','/a.html','/finance.html','/insights.html','/todo.html','/painmap.html','/production.html','/engine.html']; // [09.29] 생산·9사이즈 엔진 설정은 본부만
 function isSecure(req){ return (req.headers['x-forwarded-proto']||'').split(',')[0].trim()==='https'; }
 function tokenCookie(req, token, maxAge){ return 'bv_token='+token+'; Path=/; Max-Age='+maxAge+'; HttpOnly; SameSite=Lax'+(isSecure(req)?'; Secure':''); }
 function getCookie(req,name){ var c=req.headers.cookie||''; var m=c.match(new RegExp('(?:^|; )'+name+'=([^;]+)')); return m?decodeURIComponent(m[1]):null; }
@@ -49,6 +49,10 @@ async function api(req, res, url){
     if(req.method==='GET' && url.pathname==='/api/me'){
       const u=await db.userByToken(getCookie(req,'bv_token'));
       return send(res,200,{ok:true, authOn:AUTH_ON, user:u||null});
+    }
+    if(url.pathname==='/api/frame-master'||url.pathname.startsWith('/api/frame-master/')){
+      const staff=AUTH_ON?await db.userByToken(getCookie(req,'bv_token')):null;
+      return await db.frameMaster(req,res,url,staff,AUTH_ON);
     }
     if(url.pathname==='/api/optical-visits'||url.pathname.startsWith('/api/optical-visits/')){
       const staff=AUTH_ON?await db.userByToken(getCookie(req,'bv_token')):null;

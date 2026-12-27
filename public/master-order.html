@@ -1,0 +1,26 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>BETTERVISION OS · 실측 상품 가공 검토</title><link rel="stylesheet" href="/assets/app.css"><link rel="stylesheet" href="/assets/bv-toss.css"><link rel="stylesheet" href="/assets/frame-master.css"></head>
+<body><div class="topbar"><div class="topbar-in"><div class="brand"><span class="mark">BETTER<b>VISION</b><sup>™</sup></span></div><div class="nav-links"><a href="/index.html">홈</a><a href="/store.html">매장</a><a href="/workorder.html">기존 테 판정</a><a href="/eyewear.html">안경 이력</a></div></div></div>
+<main class="master-wrap"><header><div class="eyebrow">가맹점 · 테 판정 및 가공</div><h1>등록 상품 가공 검토 · 판매 연결</h1><p class="muted">본사가 등록한 프런트·템플 조합의 규격, 고객별 확정 검안 및 직접 측정값을 연결합니다.</p></header>
+<p id="state" class="master-note" role="status">로그인 상태를 확인합니다.</p>
+<section class="card no-print" id="customerCard" hidden><label class="master-field">고객<select id="customer"></select></label><div class="master-tools"><a id="consentLink" class="btn small ghost" href="/profile.html">고객·동의 기록</a><a id="visitLink" class="btn small ghost" href="/refraction.html">검안 기록</a></div></section>
+<section class="card" id="workCard" hidden>
+<h2>상품 조합과 확정 처방 선택</h2>
+<form id="workForm"><div class="master-grid">
+<label class="wide">제품 조합<select id="product" required></select></label>
+<output id="productInfo" class="wide master-note"></output>
+<label class="wide">확정 검안 기록<select id="visit" required></select></label>
+<output id="rxInfo" class="wide master-note"></output>
+<label class="wide">렌즈 제품·종류<input id="lens" maxlength="60" required placeholder="안경사가 선택한 렌즈 제품"></label>
+<label>우안 단안 PD (mm)<input id="pdR" type="number" step=".01" required></label><label>좌안 단안 PD (mm)<input id="pdL" type="number" step=".01" required></label>
+<label>우안 피팅 높이 (mm)<input id="hR" type="number" step=".01" required></label><label>좌안 피팅 높이 (mm)<input id="hL" type="number" step=".01" required></label></div>
+<p class="master-note">재고·체결 적합성·블랭크·렌즈 도수 보정은 실물과 장비를 확인해야 합니다. 이 화면은 기하 검토용이며 가공기 제어 또는 확정 가공지시가 아닙니다.</p>
+<label class="master-check"><input id="reviewed" type="checkbox" required> 해당 고객과 실물 제품을 확인했고 단안 PD·높이를 직접 측정했습니다.</label>
+<button class="btn" id="make">가공 검토 기록 저장</button><div class="master-status" id="workStatus" role="status"></div>
+</form></section>
+<section class="card" id="orderPreview" hidden><h2 id="previewTitle">가공 검토 기록</h2><p id="previewSpec" class="master-note"></p><div id="preview"></div><p class="master-note">가공 전 안경사가 실물 렌즈 및 테의 치수·처방·블랭크·광학중심을 확인하세요.</p><div class="master-tools no-print"><button type="button" class="btn small ghost" id="print">인쇄</button><a class="btn small" id="fitLink">피팅으로</a><a class="btn small ghost" id="pairLink">안경 인도·이력</a></div></section>
+<section class="card" id="posCard" hidden><h2>외부 POS 판매 참조</h2><p class="master-note">결제는 외부 POS에서 처리합니다. 판매번호와 항목을 안경별 지시서에 연결하거나 해제합니다. 결제 금액·카드번호·고객 전화번호는 가져오지 않으며 재고·매출은 변경하지 않습니다.</p>
+<form id="posForm"><div class="master-grid">
+<label class="wide">연결할 지시서<select id="posOrder" required></select></label><label>POS 공급사 코드<input id="provider" required maxlength="40" placeholder="예: EXTERNAL"></label><label>판매 참조번호<input id="receipt" required maxlength="40" placeholder="영문 대문자·숫자 등"></label><label>판매 항목 코드<input id="line" required maxlength="40" placeholder="예: 1"></label><label>판매일<input type="date" id="date" required></label></div><button type="submit" class="btn" id="linkPos">판매 참조 연결</button><div id="posStatus" role="status" class="master-status"></div></form>
+<h2 style="margin-top:20px">연결 이력</h2><div id="posList" class="master-list"></div></section>
+<section class="card" id="orderListCard" hidden><h2>고객 가공 지시서 이력</h2><div id="orders" class="master-list"></div></section>
+</main><script src="/assets/master-order-ui.js"></script></body></html>

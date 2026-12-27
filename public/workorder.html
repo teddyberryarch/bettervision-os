@@ -50,7 +50,7 @@
       <div class="fld"><label>손님</label><select id="wCust"></select></div>
       <div class="fld"><label>렌즈</label><select id="wLens"><option>알도R 1.60 렌즈</option><option>청광 렌즈</option><option>변색 렌즈</option><option>누진 렌즈</option></select></div>
     </div>
-    <div class="cinfo" id="wInfo"></div>
+    <div class="cinfo" id="wInfo"></div><div style="margin-top:12px"><a class="btn small ghost" id="masterLink" href="master-order.html">등록 상품 조합 · 가공 검토 · POS 참조</a></div>
   </div>
 
   <div class="card pad sec noprint">
@@ -82,7 +82,7 @@ function loadCust(){
   });
 }
 function judge(){
-  var version=++workVersion;J=null;$('wJudge').replaceChildren();$('wInfo').replaceChildren();var cid=$('wCust').value; $('woCard').style.display='none'; if(!cid){ $('wJudge').innerHTML='<div class="muted">손님 없음</div>'; return; }
+  var version=++workVersion;J=null;$('wJudge').replaceChildren();$('wInfo').replaceChildren();var cid=$('wCust').value; $('masterLink').href='master-order.html?customer='+encodeURIComponent(cid); $('woCard').style.display='none'; if(!cid){ $('wJudge').innerHTML='<div class="muted">손님 없음</div>'; return; }
   fetch('/api/frames/judge?customer_id='+cid+'&store='+encodeURIComponent($('wStore').value)).then(function(r){return r.json();}).then(function(j){
     if(version!==workVersion)return;
     if(!j.ok){ $('wJudge').innerHTML='<div class="muted">'+esc(j.error)+'</div>'; $('wInfo').innerHTML=''; return; }

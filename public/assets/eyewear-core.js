@@ -96,6 +96,7 @@ const BVPair=(()=>{
    const visit=by(data.visits,r.visit),order=by(data.orders,r.order);
    check(visit?.exam_id&&order&&sameRx(order.rx,{...visit.record.final,ADD:visit.record.ADD}),'확정한 도수와 가공 지시서의 좌우 도수·가입도가 일치해야 합니다.');
    check(!data.pairs.some(p=>p.record.order===r.order),'이미 인도를 기록한 지시서입니다.');
+   if(order.calc?.master){const m=order.calc.master;check(r.visit===m.visit&&r.front===m.front.data.size&&r.temple===m.temple.data.size,'가공 검토 당시 검안 및 실제 제품 조합을 확인하세요. 다른 부품을 사용했다면 새 규격의 검토 기록을 저장하세요.');}
    if(r.fitting){
      const fit=by(data.fittings,r.fitting);
      check(fit&&(fit.workorder_id===r.order||fit.workorder_id===null&&fit.frame===order.frame)&&!data.pairs.some(p=>p.record.fitting===r.fitting),'해당 안경의 피팅 결과를 선택하세요.');
@@ -170,8 +171,8 @@ const BVPair=(()=>{
    const fields=[
      ['A','렌즈 가로 A',s?.a,actual?.A],['B','렌즈 세로 B',s?.B,actual?.B],
      ['DBL','브리지 DBL',s?.dbl,actual?.DBL],['templeLength','템플 길이',s?.temple,actual?.templeLength],
-     ['ED','유효 지름 ED (지시서 추정)',c?.R?.ed,actual?.ED],
-     ['pdR','우 단안 PD (지시서 계산)',c?.R?.pd,manual?.pdR],['pdL','좌 단안 PD (지시서 계산)',c?.L?.pd,manual?.pdL]
+     ['ED','유효 지름 ED ('+(c?.master?(c.master.front.data.source==='manual'?'마스터 실측':'공급사 명시'):'지시서 추정')+')',c?.R?.ed,actual?.ED],
+     ['pdR','우 단안 PD ('+(c?.master?'직접 확인':'지시서 계산')+')',c?.R?.pd,manual?.pdR],['pdL','좌 단안 PD ('+(c?.master?'직접 확인':'지시서 계산')+')',c?.L?.pd,manual?.pdL]
    ];
    return fields.map(([key,label,before,after])=>{
      before=Number.isFinite(before)?before:null;after=Number.isFinite(after)?after:null;

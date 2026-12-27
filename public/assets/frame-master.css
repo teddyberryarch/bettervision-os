@@ -1,0 +1,24 @@
+[hidden]{display:none!important}
+.master-wrap{max-width:1080px;margin:0 auto;padding:28px 18px 72px}
+.master-wrap h1{font-size:27px;letter-spacing:-.04em;margin:0 0 8px}
+.master-wrap h2{font-size:19px;margin:0 0 14px}
+.master-wrap .card{margin:16px 0;padding:20px}
+.master-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.master-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.master-grid label,.master-field{display:flex;flex-direction:column;gap:5px;font-size:14px;min-width:0}
+.master-grid input,.master-grid select,.master-field input,.master-field select{box-sizing:border-box;width:100%;padding:10px;border:1px solid #ddd;border-radius:8px;font:inherit;background:#fff;color:#151515;min-width:0}
+.master-grid .wide{grid-column:1/-1}
+.master-check{display:flex;gap:8px;align-items:flex-start;margin:14px 0;font-size:14px}
+.master-note{padding:12px 14px;border-radius:10px;background:#f4f6f8;color:#495367;font-size:14px;line-height:1.55;white-space:pre-line}
+.master-list{display:grid;gap:8px}
+.master-item{border:1px solid #e5e7eb;border-radius:12px;padding:12px 14px;display:flex;gap:10px;justify-content:space-between;align-items:center}
+.master-item p{margin:4px 0;font-size:13px;color:#646b76;overflow-wrap:anywhere}
+.master-item strong{font-size:15px;overflow-wrap:anywhere}
+.master-item button{flex-shrink:0}
+.master-table{width:100%;border-collapse:collapse;font-size:14px}
+.master-table th,.master-table td{text-align:left;padding:9px 6px;border-bottom:1px solid #e5e7eb;overflow-wrap:anywhere}
+.master-status{font-size:14px;white-space:pre-line;margin-top:10px}
+.master-top{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.master-tag{font-size:12px;background:#f0f4fb;padding:4px 8px;border-radius:20px;color:#344d74}
+@media(max-width:640px){.master-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.master-wrap{padding:18px 12px 48px}.master-wrap .card{padding:15px}.master-item{align-items:flex-start}.master-wrap h1{font-size:23px}}
+@media print{.topbar,.no-print,.master-wrap>header,.master-wrap>section:not(#orderPreview){display:none!important}.master-wrap{padding:0}.master-wrap .card{box-shadow:none;border:0}}

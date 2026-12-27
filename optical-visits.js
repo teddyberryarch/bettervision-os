@@ -88,4 +88,4 @@ async function api(req,res,url,staff,pool,authOn){
     send(res,data?201:200,result)
   }catch(e){send(res,e.visitStatus||503,{ok:false,error:e.visitStatus?e.message:'DB 처리 결과를 확인할 수 없습니다. 재시도 전 기록을 확인하세요.'})}
 }
-module.exports={api,access};
+module.exports={api,access,initialize};

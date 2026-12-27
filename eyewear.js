@@ -45,7 +45,9 @@ async function read(q,args){
  const pairs=logs.filter(x=>!x.pair_id);
  for(const p of pairs)p.checks=logs.filter(x=>x.pair_id===p.id);
  const observations=await mine("SELECT id,pair_id,record,to_char(created_at AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD') AS day FROM bv_eyewear_observations");
- return {visits,orders,fittings,sales,cares,cases,sizes,pairs,observations}
+ const [posSchema]=await q("SELECT to_regclass('bv_pos_links') AS relation");
+ const pos=posSchema?.relation?await mine('SELECT id,order_id,provider,receipt,line,sold_on::text AS day,void_at FROM bv_pos_links'):[];
+ return {visits,orders,fittings,sales,cares,cases,sizes,pairs,observations,pos}
 }
 async function handle(q,staff,id,write){
  const args=[id,staff.store];

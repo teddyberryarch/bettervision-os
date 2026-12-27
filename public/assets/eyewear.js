@@ -43,12 +43,12 @@
    const w=current('orders','order');
    set('fitting',data.fittings.filter(f=>w&&(f.workorder_id===w.id||f.workorder_id===null&&f.frame===w.frame)&&!data.pairs.some(p=>p.record.fitting===f.id)).map(f=>[f.id,fitLabel(f)]),'미연결');
    set('sale',data.sales.filter(s=>w&&w.sku===s.sku&&data.pairs.filter(p=>p.record.sale===s.id).length<s.qty).map(s=>[s.id,'#'+s.id+' · '+s.date+' · '+s.sku]),'외부 POS 또는 미연결');
-   care();write('product',w?describe(w):'');if(val('width'))size();
+   care();const m=w?.calc?.master;if(m){$('front').value=m.front.data.size;$('temple').value=m.temple.data.size;}write('product',w?describe(w)+(m?' · '+m.code+' v'+m.rev+' · '+m.front.code+' / '+m.temple.code:''):'');if(val('width'))size();
  }
  function visit(){
    const v=current('visits','visit');
    write('rx',rx(v));
-   const orders=data.orders.filter(o=>v&&BVPair.sameRx(o.rx,{...v.record.final,ADD:v.record.ADD})&&!data.pairs.some(p=>p.record.order===o.id));
+   const orders=data.orders.filter(o=>v&&BVPair.sameRx(o.rx,{...v.record.final,ADD:v.record.ADD})&&(!o.calc?.master||o.calc.master.visit===v.id)&&!data.pairs.some(p=>p.record.order===o.id));
    set('order',orders.map(o=>[o.id,describe(o)]),orders.length?'지시서 선택':'연결 가능한 지시서 없음');product()
  }
  $('visit').onchange=visit;$('order').onchange=product;$('sale').onchange=care;
@@ -56,7 +56,8 @@
  function showPair(){
    const p=current('pairs','pair');if(!p)return;
    const r=p.record,o=BVPair.by(data.orders,r.order),c=BVPair.by(data.cares,r.care),f=BVPair.by(data.fittings,r.fitting);
-   const lines=[p.day+' 인도 · '+describe(o),'프런트 '+r.front+' / 템플 '+r.temple+(r.sale?' · 판매 #'+r.sale:' · 판매 미연결')];
+   const external=(data.pos||[]).find(x=>x.order_id===r.order&&!x.void_at);
+   const lines=[p.day+' 인도 · '+describe(o),'프런트 '+r.front+' / 템플 '+r.temple+(r.sale?' · 판매 #'+r.sale:external?' · 외부 POS 참조 '+external.provider+' / '+external.receipt+' / '+external.line:' · 판매 미연결')];
    const stages=[];
    if(c){
      lines.push(['기존 7일 확인 '+c.due_date,c.status,c.comfort,c.issues,c.judge].filter(Boolean).join(' · '));
