@@ -60,13 +60,14 @@ async function access(pool,staff,id,write=null,link=false){
 }
 async function api(req,res,url,staff,pool,authOn){
   try{
-    if(url.pathname==='/api/optical-visits/outcomes'&&req.method==='GET'){
+    if(['/api/optical-visits/outcomes','/api/optical-visits/quality'].includes(url.pathname)&&req.method==='GET'){
       if(!authOn)return send(res,200,{ok:true,demo:true,items:[]});
       if(!staff)fail(401,'본사 로그인이 필요합니다.');
       if(staff.role!=='hq'||!staff.username)fail(403,'본사 계정만 볼 수 있습니다.');
       if(!pool)fail(503,'DB 연결을 확인하세요.');
       await initialize(pool);await pairs.ensure(pool);
-      return send(res,200,{ok:true,items:await require('./wear-report')(pool)});
+      const report=require('./wear-report');
+      return send(res,200,{ok:true,items:await (url.pathname.endsWith('/quality')?report.quality(pool):report(pool))});
     }
     if(!authOn)fail(503,'데모 모드입니다. 직원 로그인이 적용된 매장에서만 기록을 저장할 수 있습니다.');
     if(!staff)fail(401,'매장 로그인이 필요합니다.');

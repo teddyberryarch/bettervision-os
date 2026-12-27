@@ -11,7 +11,8 @@ a.btn,.nav-links a{text-decoration:none}.btn{line-height:1.45}.btn:disabled{opac
 input:not([type=checkbox]),select{display:block;width:100%;font:inherit;font-size:16px;color:var(--ink);background:white;padding:11px 9px;border:1px solid var(--line);border-radius:8px;margin-top:5px}
 h3{font-size:19px;margin-bottom:10px}label,summary,p,output,.values{font-size:15px;line-height:1.65}
 p{color:var(--muted);margin:8px 0 14px}summary{cursor:pointer}output,.values{display:block;white-space:pre-line;overflow-wrap:anywhere;margin:10px 0;font-variant-numeric:tabular-nums}
-details,.part{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+ .compareTable{width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed;font-variant-numeric:tabular-nums}.compareTable th,.compareTable td{padding:10px 5px;text-align:right;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}.compareTable th:first-child,.compareTable td:first-child{text-align:left;width:40%}.compareTable th{font-weight:400;background:#EFEEE9}
+ details,.part{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
 #state,#message,#candidate{color:var(--accent)}.wide{grid-column:1/-1}
 @media(max-width:600px){.wrap{padding-inline:12px}.card.pad{padding:16px}.gridP{grid-template-columns:1fr}.gridP.two{grid-template-columns:1fr 1fr;gap:9px}.topbar-in{padding-inline:14px}}
 </style></head><body>
@@ -31,7 +32,26 @@ details,.part{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
 <section class="card pad" id="previous" hidden><h3>건넨 안경</h3>
 <label>안경 선택<select id="pair"></select></label>
 <div id="history" class="values"></div><details><summary>검안·피팅 수치 보기</summary><div class="values" id="detail"></div></details>
+<details id="orderAudit" hidden><summary>가공 지시서 수치와 인도 실측 비교</summary>
+<table class="compareTable"><thead><tr><th scope="col">항목 (mm)</th><th scope="col">지시서</th><th scope="col">실측</th><th scope="col">차이</th></tr></thead><tbody id="orderAuditRows"></tbody></table>
+<p>발행 당시 지시서 저장값과 인도 실측값 차이입니다. 유효 지름·단안 PD 지시값은 기존 계산/추정값일 수 있습니다. 실제 가공·처방을 자동 수정하지 않습니다. 안경사가 다르면 확인하세요.</p></details>
+<details id="comparison" hidden><summary>기존 안경과 새 안경 실측 비교</summary>
+<p>같은 손님의 기존 안경(외부 안경 포함)과 인도 기록을 선택합니다. 매장에서 직접 확인해 기록한 값만 비교합니다. 촬영 추정치나 미측정값은 대입하지 않습니다.</p>
+<div class="gridP"><label>기존 안경<select id="compareBefore"></select></label><label>새 안경<select id="compareAfter"></select></label></div>
+<output id="compareProducts"></output>
+<table class="compareTable"><thead><tr><th scope="col">항목</th><th scope="col">기존</th><th scope="col">새 안경</th><th scope="col">차이</th></tr></thead><tbody id="compareRows"></tbody></table>
+<p>차이는 새 안경 − 기존 안경입니다. 각도는 같은 측정 기준과 부호로 기록한 경우에만 해석하세요. 차이만으로 착용 적합성을 판단하지 않습니다.</p>
+<div id="compareFrame" hidden><h3>프레임 실측 비교</h3><table class="compareTable"><thead><tr><th scope="col">항목 (mm)</th><th scope="col">기존</th><th scope="col">새 안경</th><th scope="col">차이</th></tr></thead><tbody id="compareFrameRows"></tbody></table><p>각 안경에서 직접 확인해 저장한 최신 프레임 치수입니다. 카탈로그·추천 치수는 대입하지 않습니다.</p></div></details>
 <div class="rowP"><button id="newCheck" class="btn small">착용 확인·재조정</button><button id="newPair" class="btn small ghost">다른 안경 인도</button></div>
+</section>
+<section class="card pad" id="obsPanel">
+<h3>매장 실측 기록</h3><p>인도 기록에 실측을 추가하거나 기존 안경을 먼저 등록합니다. 판매·처방·기존 피팅 기록은 바꾸지 않습니다.</p>
+<div class="rowP"><button class="btn small ghost" id="addExternal">기존 외부 안경 등록</button><button class="btn small ghost" id="addFrame">프레임 실측</button><button class="btn small ghost" id="addAdjustment">재조정 전후 실측</button><button class="btn small ghost" id="startHandover">새 안경 인도</button></div>
+<details id="obsHistory" hidden><summary>실측 이력 보기</summary><div id="obsHistoryList"></div></details>
+</section>
+<section class="card pad" id="observation" hidden><h3 id="obsTitle"></h3>
+<p id="obsHelp"></p><div id="obsForm"></div>
+<button class="btn small ghost" type="button" id="cancelObs">취소</button>
 </section>
 <section class="card pad" id="handover">
 <h3>오늘 건넨 안경</h3>
@@ -63,5 +83,5 @@ details,.part{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
 <div class="rowP"><button class="btn" id="save" disabled>이력에 저장</button><button class="btn ghost" id="edit">수정</button></div></div>
 <output id="message" role="status"></output></section></div>
 </main>
-<script src="/assets/refraction-core.js"></script><script src="/assets/bv-size-engine.js"></script><script src="/assets/eyewear-core.js"></script><script src="/assets/eyewear.js"></script>
+<script src="/assets/refraction-core.js"></script><script src="/assets/bv-size-engine.js"></script><script src="/assets/eyewear-core.js"></script><script src="/assets/eyewear-observations.js"></script><script src="/assets/eyewear.js"></script>
 </body></html>

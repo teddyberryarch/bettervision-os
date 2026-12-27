@@ -71,13 +71,59 @@
    for(const x of p.checks)lines.push(x.day+' · '+checkLine(x.record));
    write('history',lines.join('\n'));
    write('detail',[rx(BVPair.by(data.visits,r.visit)),measurements(r),f?fitLabel(f):'피팅 결과 미연결',f?.actual?'굽힘 위치 '+(f.actual.bendAt??'—')+' mm · 굽힘 각도 '+(f.actual.bendAngle??'—')+'° · 경사각 '+(f.actual.panto??'—')+'° · 정점거리 '+(f.actual.vd??'—')+' mm':''].filter(Boolean).join('\n'));
+   const audit=BVPair.orderCheck(o,BVObservationUI.frameFor(data,p.id),BVPair.legacySnapshot(r));
+   show('orderAudit',audit.some(x=>x.before!==null||x.after!==null));
+   BVObservationUI.drawRows($('orderAuditRows'),audit,x=>x.label);
    set('stage',[...stages,['extra','추가 확인·재조정']]);
    for(const key of ['issue','action','result'])set(key,BVPair[key],'선택')
  }
- function change(kind){
-   mode=kind;show('handover',kind==='pair');show('follow',kind==='check');show('reviewBox',kind!=='view');write('message','');
-   if(kind==='check')showPair();
+ function showComparison(){
+   const before=val('compareBefore'),after=choose('compareAfter'),body=$('compareRows');
+   body.replaceChildren();write('compareProducts','');show('compareFrame',false);
+   try{
+     const newer=BVPair.by(data.pairs,after);
+     if(!newer)throw Error('새 안경을 선택하세요.');
+     const product=p=>p.day+' · '+describe(BVPair.by(data.orders,p.record.order))+' · '+p.record.front+' / '+p.record.temple;
+     let rows,beforeLabel,frameBefore;
+     if(before.startsWith('external:')){
+       const prior=BVPair.by(data.observations||[],+before.split(':')[1]);
+       if(prior?.record.kind!=='external')throw Error('기존 안경을 선택하세요.');
+       rows=BVPair.compareValues(prior.record.values,BVPair.legacySnapshot(newer.record));
+       beforeLabel=prior.day+' · 외부 안경 '+prior.record.label;frameBefore=prior.record.frame
+     }else{
+       rows=BVPair.comparePairs(data,+before,after);
+       beforeLabel=product(BVPair.by(data.pairs,+before));frameBefore=BVObservationUI.frameFor(data,+before)
+     }
+     write('compareProducts','기존: '+beforeLabel+'\n새 안경: '+product(newer));
+     BVObservationUI.drawRows(body,rows,r=>r.label+' ('+r.unit+')');
+     const frameAfter=BVObservationUI.frameFor(data,after);
+     if(frameBefore||frameAfter){
+       show('compareFrame',true);
+       BVObservationUI.drawRows($('compareFrameRows'),BVPair.frameComparison(frameBefore,frameAfter),r=>BVObservationUI.fieldNames[r.key])
+     }
+   }catch(e){write('compareProducts',e.message)}
  }
+ $('compareBefore').onchange=$('compareAfter').onchange=showComparison;
+ function setupComparison(){
+   const sorted=[...data.pairs].sort((a,b)=>a.day.localeCompare(b.day)||a.id-b.id);
+   const ext=(data.observations||[]).filter(x=>x.record.kind==='external');
+   show('comparison',sorted.length>=2||sorted.length>=1&&ext.length>0);
+   if(!sorted.length||sorted.length===1&&!ext.length)return;
+   const options=sorted.map(p=>[p.id,'#'+p.id+' · '+p.day+' · '+(BVPair.by(data.orders,p.record.order)?.frame||'안경')]);
+   const externalOptions=ext.map(o=>['external:'+o.id,o.day+' · 외부 안경 '+o.record.label]);
+   set('compareBefore',[...options,...externalOptions]);set('compareAfter',options);
+   $('compareBefore').value=sorted.length>=2?sorted.at(-2).id:externalOptions[0][0];$('compareAfter').value=sorted.at(-1).id;
+   showComparison()
+ }
+ const obsMode=k=>['external','frame','adjustment'].includes(k);
+ function change(kind){
+   mode=kind;show('handover',kind==='pair');show('follow',kind==='check');show('observation',obsMode(kind));show('reviewBox',kind!=='view');write('message','');
+   if(kind==='check')showPair();
+   if(obsMode(kind))BVObservationUI.form(kind,data,choose('pair'));
+ }
+ $('addExternal').onclick=()=>change('external');
+ $('addFrame').onclick=()=>change('frame');$('addAdjustment').onclick=()=>change('adjustment');
+ $('startHandover').onclick=()=>change('pair');$('cancelObs').onclick=()=>change(data.pairs.length?'view':'pair');
  $('pair').onchange=()=>{showPair();change('view')};
  $('newPair').onclick=()=>change('pair');$('newCheck').onclick=()=>change('check');
  $('action').onchange=()=>{$('result').value=val('action')==='조정 없음'?'해당 없음':''};
@@ -103,16 +149,16 @@
    write('candidate','');$('sizing').open=$('centering').open=false;
    set('pair',data.pairs.map(p=>[p.id,'#'+p.id+' · '+p.day+' · '+(BVPair.by(data.orders,p.record.order)?.frame||'안경')]));
    if(BVPair.by(data.pairs,selected))$('pair').value=selected;
-   showPair();change(data.pairs.length&&(selected||(!hint&&!w))?'view':'pair')
+   BVObservationUI.history(data);setupComparison();showPair();change(data.pairs.length&&(selected||(!hint&&!w))?'view':'pair')
  }
  function loadDemo(){
    trial=true;const today=date(new Date()),past=BVPair.plus(today,-32);
    const final={R:{S:-1,C:-0.25,A:170},L:{S:-1,C:0,A:null}};
-   const order={frame:'로마 클래식 M',lens:'단초점',sku:'CL-M',rx:{...final,ADD:0}};
+   const order={frame:'로마 클래식 M',lens:'단초점',sku:'CL-M',rx:{...final,ADD:0},calc:{spec:{a:53,B:41,dbl:18,temple:145},R:{ed:58.3,pd:31.5},L:{pd:31.5}}};
    data={consentId:1,visits:[{id:11,exam_id:1,created_at:past,record:{final,ADD:0,depth:{samples:12,gapMM:62,rangeMM:0.8,landmarks:{nose:19,temples:142,leftEar:81,rightEar:83}}}}],
     orders:[{id:22,...order},{id:21,...order}],fittings:[{id:33,frame:order.frame,workorder_id:22,actual:{gap:148,pressure:'없음',vd:12,panto:8,bendAt:102,bendAngle:30}}],
     sales:[{id:41,sku:'CL-M',date:today,qty:1}],cares:[{id:51,sale_date:today,due_date:BVPair.plus(today,7),status:'예정'}],cases:[],
-    sizes:[{id:61,face_width:152,ear_depth:112,measured_at:today}],
+    sizes:[{id:61,face_width:152,ear_depth:112,measured_at:today}],observations:[],
     pairs:[{id:71,day:past,record:{kind:'pair',visit:11,order:21,front:'M',temple:'M',pdR:31,pdL:32,hR:20,hL:20},checks:[{day:BVPair.plus(past,7),record:{stage:'7',issue:'흘러내림',action:'코받침 조정',result:'일부 개선'}}]}]};
    write('state','가상 손님 · 안경 두 벌 비교 연습입니다. 이 화면을 떠나면 입력값이 사라집니다.');show('demo',false);
    render();change('pair');
@@ -121,6 +167,7 @@
  }
  $('demo').onclick=loadDemo;
  function read(){
+   if(obsMode(mode))return BVObservationUI.read(mode);
    if(mode==='check')return {kind:'check',pair:choose('pair'),stage:val('stage'),issue:val('issue'),action:val('action'),result:val('result')};
    const r={kind:'pair',visit:choose('visit'),order:choose('order'),fitting:choose('fitting'),sale:choose('sale'),care:choose('care'),front:val('front'),temple:val('temple')};
    for(const k of ['pdR','pdL','hR','hL']){
@@ -134,7 +181,8 @@
    return r
  }
  function lock(b){
-   for(const node of document.querySelectorAll('#previous button,#previous select,#handover input,#handover select,#follow select'))node.disabled=b;
+   for(const node of document.querySelectorAll('#previous button,#previous select,#handover input,#handover select,#follow select,#obsPanel button,#observation input,#observation select,#observation button'))node.disabled=b;
+   if(!b&&data){$('addFrame').disabled=$('addAdjustment').disabled=!data.pairs.length;}
    show('confirmBox',b);show('review',!b);$('agree').checked=false;$('save').disabled=!trial;show('agreeLabel',!trial);
    write('save',trial?'가상 이력에 반영':'이력에 저장')
  }
@@ -142,7 +190,7 @@
    try{
      const r=read();
      preview=BVPair.request({record:r,requestId:crypto.randomUUID(),consentId:data.consentId,reviewed:true});BVPair.validate(data,r);
-     const info=r.kind==='pair'?[describe(current('orders','order')),rx(current('visits','visit')),'프런트 '+r.front+' / 템플 '+r.temple,measurements(r),...['fitting','sale','care'].map(k=>$(k).selectedOptions[0].text)].filter(Boolean).join('\n'):$('pair').selectedOptions[0].text+'\n'+checkLine(r);
+     const info=obsMode(r.kind)?BVObservationUI.info(r):r.kind==='pair'?[describe(current('orders','order')),rx(current('visits','visit')),'프런트 '+r.front+' / 템플 '+r.temple,measurements(r),...['fitting','sale','care'].map(k=>$(k).selectedOptions[0].text)].filter(Boolean).join('\n'):$('pair').selectedOptions[0].text+'\n'+checkLine(r);
      write('summary',(trial?'가상 예시 · 서버 저장 안 함':data.customer.name+' · '+data.customer.store+' #'+data.customer.id)+'\n'+info);
      write('message','');lock(true)
    }catch(e){preview=null;write('message',e.message)}
@@ -160,12 +208,16 @@
    try{
      if(trial){
        const item={record:r,id:++serial,day:date(new Date())};
-       if(r.kind==='pair')data.pairs.unshift({...item,checks:[]});else BVPair.by(data.pairs,r.pair).checks.unshift(item);
+       if(r.kind==='pair')data.pairs.unshift({...item,checks:[]});else if(obsMode(r.kind))data.observations.unshift(item);else BVPair.by(data.pairs,r.pair).checks.unshift(item);
        data.saved=item.id
      }else data=await api('/'+data.customer.id+'/eyewear',preview);
      preview=null;lock(false);render(r.kind==='pair'?data.saved:r.pair);
+     if(obsMode(r.kind)){
+       change(data.pairs.length?'view':'pair');$('obsHistory').open=true;
+       if(r.kind==='external'&&data.pairs.length){$('compareBefore').value='external:'+data.saved;showComparison();$('comparison').open=true;}
+     }
      write('state',trial?'가상 이력 반영 완료 · 서버에는 저장하지 않았습니다.':data.customer.name+' · '+data.customer.store+' · 저장 완료 #'+data.saved);
-     $('previous').scrollIntoView({block:'start'})
+     $(obsMode(r.kind)?'obsPanel':'previous').scrollIntoView({block:'start'})
    }catch(e){write('message',e.message+' 이력을 확인하거나 같은 요청으로 다시 시도하세요.')}
    finally{busy=false;for(const id of ['save','agree','edit'])$(id).disabled=false}
  };
