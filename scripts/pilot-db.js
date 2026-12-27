@@ -6,10 +6,10 @@ const pilot=require('../pilot-env');
 const MAGIC=Buffer.from('BVPILOT1');
 function key(env){const k=Buffer.from(env.PILOT_BACKUP_KEY||'','base64');if(k.length!==32)throw Error('PILOT_BACKUP_KEY must be a base64-encoded 32-byte key');return k}
 function pgEnv(u,env){
- return {...process.env,PGHOST:u.hostname.replace(/^\[|\]$/g,''),PGPORT:u.port||'5432',PGDATABASE:decodeURIComponent(u.pathname.slice(1)),PGUSER:decodeURIComponent(u.username),PGPASSWORD:decodeURIComponent(u.password),PGSSLMODE:env.PGSSL==='off'?'disable':'verify-full',...(env.PILOT_CA_FILE?{PGSSLROOTCERT:env.PILOT_CA_FILE}:{}),PGCONNECT_TIMEOUT:'8'}
+ return {...process.env,PGHOST:u.hostname.replace(/^\[|\]$/g,''),PGPORT:u.port||'5432',PGDATABASE:decodeURIComponent(u.pathname.slice(1)),PGUSER:decodeURIComponent(u.username),PGPASSWORD:u.password?decodeURIComponent(u.password):(env.PGPASSWORD||''),PGSSLMODE:env.PGSSL==='off'?'disable':'verify-full',...(env.PILOT_CA_FILE?{PGSSLROOTCERT:env.PILOT_CA_FILE}:{}),PGCONNECT_TIMEOUT:'8'}
 }
 function run(cmd,args,u,env){
- return new Promise((resolve,reject)=>{const p=spawn(cmd,args,{env:pgEnv(u,env),stdio:'ignore'});p.once('error',()=>reject(Error(cmd+' unavailable')));p.once('exit',n=>n===0?resolve():reject(Error(cmd+' failed; check access and PostgreSQL tool version')));})
+ return new Promise((resolve,reject)=>{const p=spawn(cmd,args,{env:pgEnv(u,env),stdio:['ignore','ignore','pipe']});let stderr='';p.stderr.on('data',x=>{stderr=(stderr+x).slice(-8000)});p.once('error',()=>reject(Error(cmd+' unavailable')));p.once('exit',n=>{if(n===0)return resolve();const reason=/password|authentication/i.test(stderr)?'authentication required or rejected':/version mismatch|server version/i.test(stderr)?'server/client version mismatch':/already exists/i.test(stderr)?'target schema already exists':/permission denied/i.test(stderr)?'permission denied':/connection|could not connect/i.test(stderr)?'connection failed':'check PostgreSQL tool output in the authorized environment';reject(Error(cmd+' failed; '+reason))});})
 }
 async function withPool(u,env,fn){const {Pool}=require('pg'),p=new Pool(pilot.poolOptions(u,env));try{return await fn(p)}finally{await p.end()}}
 async function init(env,c){
