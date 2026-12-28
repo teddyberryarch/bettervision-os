@@ -14,7 +14,7 @@ jobs:
           persist-credentials: false
       - run: npm install --ignore-scripts --no-fund --no-audit
       - name: Guided exam workflow and validation
-        run: node --test test/guided-exam.test.js test/exam-evidence.test.js test/chart-core.test.js test/exam-decision.test.js test/instrument-core.test.js test/exam-route.test.js test/showcase.test.js
+        run: node --test test/guided-exam.test.js test/exam-evidence.test.js test/chart-core.test.js test/exam-decision.test.js test/instrument-core.test.js test/exam-route.test.js test/showcase.test.js test/exam-assist.test.js
       - name: Synthetic records in a disposable local database
         run: |
           pg_virtualenv bash -c 'export BV_TEST_DATABASE="postgresql://$PGUSER@localhost:$PGPORT/postgres"; node --test test/optical-visits.test.js'

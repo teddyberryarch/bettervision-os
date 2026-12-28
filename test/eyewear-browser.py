@@ -12,6 +12,7 @@ with sync_playwright() as p:
   url='http://127.0.0.1:4189/'
   page.goto(url+'guided-exam.html')
   page.click('#demo')
+  page.click('#modeAdvanced')
   assert '나안 원거리' in page.inner_text('#stepTitle')
   page.click('#openChart')
   chart=page.frame_locator('#chartFrame')
@@ -131,6 +132,22 @@ with sync_playwright() as p:
   assert '불확실' in page.inner_text('#simResult');page.click('#simRetry');assert page.locator('#simResponses [data-response=first]').is_visible()
   assert not posts and not errors
   assert page.evaluate('document.documentElement.scrollWidth-innerWidth')<=1
+  page.goto(url+'exam.html')
+  assert '가맹점' in page.inner_text('.topbar')
+  page.click('#nextBtn');assert '시표' in page.inner_text('#examAssist')
+  page.click('#nextBtn');assert '장비값 가져오기' in page.inner_text('#examAssist')
+  page.locator('#examAssist summary').click()
+  page.fill('#assistText','EYE,SPH,CYL,AXIS\nOD,-1.25,-0.50,90\nOS,-1.00,0,')
+  page.get_by_role('button',name='출력값 미리보기').click()
+  assert page.locator('#assistApply').is_disabled()
+  page.check('#assistVerify');page.click('#assistApply')
+  assert page.input_value('#obj_R_S')=='-1.25' and page.input_value('#obj_L_C')=='0'
+  page.click('#nextBtn');assert '타각값' in page.inner_text('#examAssist')
+  page.click('#nextBtn');assert '필요한 양안검사만' in page.inner_text('#examAssist')
+  page.once('dialog',lambda d:d.accept())
+  page.get_by_role('button',name='이번 검사는 해당 없음 · 다음').click()
+  assert '검사자 판단: 해당 없음' in page.inner_text('#resbox')
+  assert not posts and not errors
   page.goto(url+'exam-lab.html')
   assert '16/16' in page.inner_text('#labSummary')
   page.select_option('#caseSelect','C02')
