@@ -27,3 +27,7 @@ test('empty, invalid axis and mismatched summaries cannot create a record',()=>{
  const y=fixture();y.objective.pair.R={S:-1,C:-.5,A:null};const v=B.normalize(y);assert.equal(B.status(v).ready,false);assert.throws(()=>V.normalize({...record(v,null),objective:rx}));
  const z=fixture();z.intake.glasses=true;assert.equal(B.status(B.normalize(z)).ready,false);
 });
+test('database JSONB key reordering preserves canonical retry payload',()=>{
+ const v=B.normalize(fixture()),rev=x=>Array.isArray(x)?x.map(rev):x&&typeof x==='object'?Object.fromEntries(Object.entries(x).reverse().map(([k,v])=>[k,rev(v)])):x;
+ const a=V.normalize(record(v));assert.equal(JSON.stringify(V.normalize(rev(a))),JSON.stringify(a));
+});

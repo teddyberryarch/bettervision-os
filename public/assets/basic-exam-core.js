@@ -14,7 +14,7 @@ const BVBasicExam=(()=>{
  function pair(v,label){keys(v,eyes);return Object.fromEntries(eyes.map(k=>[k,single(v[k],label+' '+k)]))}
  function completeEye(x){return !!x&&x.S!==null&&x.C!==null&&(x.C===0||x.A!==null)}
  function completePair(x){return eyes.every(k=>completeEye(x[k]))?Object.fromEntries(eyes.map(k=>[k,E.rx(x[k])])):null}
- function acuity(v,near=false){keys(v,near?['B','distanceCm']:['R','L','distanceCm',...(Object.hasOwn(v,'B')?['B']:[])]);return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,k==='distanceCm'?value(x,1,2000,'검사 거리'):value(x,0,5,'시력 '+k)]))}
+ function acuity(v,near=false){const names=near?['B','distanceCm']:['R','L',...(Object.hasOwn(v,'B')?['B']:[]),'distanceCm'];keys(v,names);return Object.fromEntries(names.map(k=>[k,k==='distanceCm'?value(v[k],1,2000,'검사 거리'):value(v[k],0,5,'시력 '+k)]))}
  function imports(v){need(Array.isArray(v)&&v.length<=6,'장비 출력은 한 방문에 최대 6번 가져올 수 있습니다.');return v.map((item)=>{
   keys(item,['kind','source','readings','selected']);need(Object.hasOwn(I.instruments,item.kind)&&Object.hasOwn(I.sources,item.source));need(Array.isArray(item.readings)&&item.readings.length>0&&item.readings.length<=I.max);
   const seen=new Set();const readings=item.readings.map((x,i)=>{keys(x,['row','reading','eye','rx']);need(x.row===i+1&&Number.isInteger(x.reading)&&x.reading>=1&&x.reading<=30&&eyes.includes(x.eye)&&!seen.has(x.eye+':'+x.reading));seen.add(x.eye+':'+x.reading);return {row:x.row,reading:x.reading,eye:x.eye,rx:E.rx(x.rx)}});
