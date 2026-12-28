@@ -18,12 +18,37 @@ with sync_playwright() as p:
   assert '불확실 응답' in page.inner_text('#checks')
   page.select_option('#response','observed');page.select_option('#decision','confirmed');page.click('#record')
   page.click('#next');assert '좌안' in page.inner_text('#stepEye')
+  page.locator('#steps button').filter(has_text='운무·구면도수 확인 · 우안').click()
+  for id,v in {'trialAS':'-1','trialAC':'0','trialBS':'-1.25','trialBC':'0'}.items():page.fill('#'+id,v)
+  page.select_option('#response','first');page.click('#record')
+  page.fill('#trialAS','-1.25');page.fill('#trialBS','-1')
+  page.select_option('#decision','confirmed');page.click('#record')
+  assert '응답이 달랐습니다' in page.inner_text('#evidence')
+  page.locator('#evidence .evidence-item select').select_option('repeat-reviewed')
+  page.locator('#evidence .evidence-item button').last.click()
+  assert '검토 기록' in page.inner_text('#evidence')
+  page.locator('#steps button').filter(has_text='타각 굴절검사 · 우안').click()
+  page.locator('#fileImport summary').click()
+  page.locator('#objectiveCsv').set_input_files({'name':'synthetic.csv','mimeType':'text/csv','buffer':b'EYE,READING,SPH,CYL,AXIS\nR,1,-1,0,\nR,2,-1.25,0,\nL,1,-1,0,'})
+  page.wait_for_selector('#csvApply')
+  assert '3개 원본' in page.inner_text('#csvPreview')
+  page.click('#csvApply')
+  assert page.locator('#csvReading option').count()==3
+  page.select_option('#csvReading',index=1);page.click('#confirmCsv')
+  assert '대조 확인한 CSV' in page.inner_text('#csvMsg')
+  assert '서로 다른 도수 기록' in page.inner_text('#evidence')
   page.click('#review');assert '가상 미리보기' in page.inner_text('#reviewMsg')
   assert '검사 과정만 저장' in page.inner_text('#summary')
   assert page.locator('#save').is_hidden()
   assert page.evaluate('document.documentElement.scrollWidth-innerWidth')<=1
   assert not posts,posts
   assert not errors,errors
+  page.goto(url+'exam-lab.html')
+  assert '16/16' in page.inner_text('#labSummary')
+  page.select_option('#caseSelect','C02')
+  assert '응답이 달랐습니다' in page.inner_text('#caseFindings')
+  assert page.evaluate('document.documentElement.scrollWidth-innerWidth')<=1
+  assert not posts and not errors
   page.goto(url+'refraction.html')
   page.click('#example')
   assert '눈꼬리' in page.inner_text('#depthV')

@@ -266,7 +266,7 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
   <section id="examQuality" class="card pad" style="margin-bottom:14px;scroll-margin-top:88px">
     <div class="eyebrow">검안실 기록 품질</div><h3 style="margin:8px 0">검안 과정 및 재확인 기록</h3>
     <p class="label" id="examQualityState" role="status">기록을 집계합니다.</p>
-    <div style="overflow:auto;margin:12px 0" id="examQualityTable" hidden><table style="width:100%;white-space:nowrap;text-align:left;font-size:14px"><thead><tr><th>매장</th><th>검안 기록</th><th>최종 처방</th><th>검사만</th><th>시도 기록</th><th>불확실 응답 기록</th></tr></thead><tbody id="examQualityRows"></tbody></table></div>
+    <div style="overflow:auto;margin:12px 0" id="examQualityTable" hidden><table style="width:100%;white-space:nowrap;text-align:left;font-size:14px"><thead><tr><th>매장</th><th>검안 기록</th><th>최종 처방</th><th>검사만</th><th>시도 기록</th><th>불확실 응답 기록</th><th>근거 분석 v2 기록</th><th>근거 검토 기록</th></tr></thead><tbody id="examQualityRows"></tbody></table></div>
     <p class="label">상세 검안실에서 저장한 기록 수입니다. 시도 수는 이어하기에서 새로 기록한 시도만 합산합니다. 기록 수는 환자 수나 검안 정확도 지표가 아닙니다. 현재 동의가 원본 기록과 일치하며 해당 매장 손님 5명 이상인 경우만 표시합니다.</p>
   </section><script src="/assets/wear-report.js"></script>
   <!-- 본사 분석 리포트 -->
