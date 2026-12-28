@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const db = require('./db');
 
+const showcase = require('./showcase-server').createHandler({root:path.join(__dirname,'showcase-public'),prefix:'/showcase'});
 const ROOT = path.join(__dirname, 'public');
 const PORT = process.env.PORT || 3000;
 const TYPES = {
@@ -460,6 +461,7 @@ async function serveStatic(req,res,url){
 
 const server=http.createServer(function(req,res){
   const url=new URL(req.url,'http://x');
+  if(url.pathname==='/showcase'||url.pathname.startsWith('/showcase/')) return showcase(req,res);
   if(url.pathname.startsWith('/api/')) return api(req,res,url);
   serveStatic(req,res,url);
 });

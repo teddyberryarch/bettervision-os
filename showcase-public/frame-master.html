@@ -1,0 +1,15 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BETTERVISION OS · 상품 마스터</title><link rel="stylesheet" href="/assets/app.css"><link rel="stylesheet" href="/assets/bv-toss.css"><link rel="stylesheet" href="/assets/frame-master.css"></head>
+<body><div class="topbar"><div class="topbar-in"><div class="brand"><span class="mark">BETTER<b>VISION</b><sup>™</sup></span></div><div class="nav-links"><a href="/index.html">홈</a><a href="/hq.html">본사</a><a href="/store.html">가맹점</a></div></div></div>
+<main class="master-wrap"><header><div class="eyebrow">본사 · 제품</div><h1>상품 및 부품 마스터</h1><p class="muted">실제 프런트·템플의 치수와 호환 그룹을 등록하고, 제품 조합의 규격 버전을 관리합니다.</p></header>
+<p id="state" class="master-note" role="status">상품 마스터를 불러오는 중입니다.</p>
+<section id="editor" class="card" hidden><h2>규격 등록·개정</h2>
+<div class="master-grid"><label>등록 유형<select id="kind"><option value="front">프런트</option><option value="temple">템플</option><option value="combination">제품 조합</option></select></label><label>기존 코드 수정<select id="existing"></select></label></div>
+<form id="form"><div class="master-grid" id="fields"></div>
+<label class="master-check"><input id="enabled" type="checkbox" checked> 신규 가공 검토에 사용 가능</label>
+<button class="btn" id="save">규격 버전 저장</button><div id="feedback" role="status" class="master-status"></div></form>
+<p class="master-note">호환 그룹은 실제 체결 규격이 맞는 부품에만 같은 코드로 부여하세요. 공급사 제공 명시값은 직접 실측과 구분합니다. 저장 후 규격은 삭제하거나 덮어쓰지 않고 개정 이력으로 관리합니다. 활성 상품은 부품의 특정 버전을 참조합니다.</p>
+</section>
+<section class="card"><div class="master-top"><h2>제품 조합</h2><span class="master-tag" id="comboCount">—</span></div><div id="combinations" class="master-list"></div></section>
+<section class="card"><h2>프런트</h2><div id="fronts" class="master-list"></div></section>
+<section class="card"><h2>템플</h2><div id="temples" class="master-list"></div></section>
+<section class="card"><h2>매장별 외부 POS 참조</h2><p class="muted">연결·해제 수만 표시합니다. 매출·결제 내역이 아닙니다.</p><div id="posCounts" class="master-list"></div></section></main><script src="/assets/frame-master-ui.js"></script></body></html>
