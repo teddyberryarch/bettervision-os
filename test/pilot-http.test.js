@@ -169,7 +169,11 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
     await req('POST',identity+'/customer/self-evidence',customerCookie,{...ev,evidence:{...face,pdMm:64}},409);
     assert.deepEqual((await req('GET',identity+'/customer/me',customerCookie)).d.selfEvidence[0].evidence,face);
     assert.equal((await req('GET',visit,store)).d.selfEvidence[0].id,eid);
-    const v3=B3.normalize({...BF.fixture(),intakeRef:pre.id,selfRefs:[eid]});
+    const run={format:'BV-CHART-1',strategy:'BV-CHART-DEMO-1',id:randomUUID(),step:'unaided-R',type:'E',calibration:{widthMm:52,heightMm:52,distanceCm:400,dpr:1,luminance:null},trials:[{n:1,level:5,direction:'right',response:'unsure',elapsedMs:100}],ended:'operator-stop'};
+    const chartRecord={format:S.format,kind:'chart',run};
+    const chartId=(await req('POST',identity+'/customer/self-evidence',customerCookie,{requestId:randomUUID(),evidence:chartRecord},201)).d.id;
+    assert.deepEqual((await req('GET',visit,store)).d.selfEvidence[1].evidence,chartRecord);
+    const v3=B3.normalize({...BF.fixture(),intakeRef:pre.id,selfRefs:[eid,chartId]});
     await req('POST',visit,store,{requestId:randomUUID(),consentId:consent,reviewed:true,record:BF.record(v3)},409);
     const reviewed=B3.normalize({...v3,near:{...v3.near,review:'not-indicated'}});
     const rv={requestId:randomUUID(),consentId:consent,reviewed:true,record:BF.record(reviewed)};
@@ -272,10 +276,11 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
     await req('POST',basicPath,other,pack,403);
     const incomplete=structuredClone(pack);incomplete.requestId=randomUUID();incomplete.record.basic.corrected.B=null;
     await req('POST',basicPath,store,incomplete,400);
+    await req('POST',basicPath,store,{...pack,requestId:randomUUID(),record:basic.record({...nr,selfRefs:[eid]})},409);
     const saved=(await req('POST',basicPath,store,pack,201)).d;
     assert.ok(saved.receipt.exam_id);assert.deepEqual(saved.visits[0].record.basic,nr);
     const tampered=structuredClone(pack);tampered.record.basic.chartRuns[0].trials[0].response='up';await req('POST',basicPath,store,tampered,409);
-    const old=structuredClone(nr);old.format=B.format1;delete old.chartRuns;delete old.intakeRef;delete old.intakeRiskReviewed;delete old.detail;
+    const old=structuredClone(nr);old.format=B.format1;delete old.chartRuns;delete old.intakeRef;delete old.intakeRiskReviewed;delete old.detail;delete old.selfRefs;
     const legacy=(await req('POST',basicPath,store,{requestId:randomUUID(),consentId:bc,reviewed:true,record:basic.record(old,null)},201)).d;
     assert.equal(legacy.receipt.exam_id,null);assert.deepEqual(legacy.visits[0].record.basic,old);
     assert.deepEqual((await req('POST',basicPath,store,pack,201)).d.receipt,saved.receipt);
