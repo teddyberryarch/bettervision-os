@@ -2,6 +2,8 @@
 import http.server
 import pathlib
 import threading
+import subprocess
+import tempfile
 from functools import partial
 from playwright.sync_api import sync_playwright
 
@@ -9,7 +11,9 @@ root = pathlib.Path(__file__).resolve().parents[1] / "public"
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), partial(http.server.SimpleHTTPRequestHandler, directory=str(root)))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{server.server_port}/mobile.html?demo=1&role="
+portable = tempfile.TemporaryDirectory()
 try:
+    subprocess.run(['node','mobile/scripts/embed-demo.cjs',portable.name],cwd=root.parent,check=True)
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for width, height in [(390,844),(1024,768)]:
@@ -70,8 +74,10 @@ try:
         page = browser.new_page(viewport={"width":390,"height":844})
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(base+"customer&lab=1")
-        page.get_by_role('button',name='소비자 앱',exact=True).click()
+        page.goto((pathlib.Path(portable.name)/'BETTERVISION_Connected_Demo.html').as_uri())
+        page.get_by_role('button',name='테스트 방법').click()
+        page.get_by_role('heading',name='데모 테스트 방법').wait_for()
+        page.get_by_role('button',name='소비자 앱 시작').click()
         page.get_by_role('button',name='방문 준비',exact=True).click()
         page.locator('select[name=use]').select_option('vdt')
         page.locator('select[name=glasses]').select_option('yes')
@@ -109,9 +115,42 @@ try:
         page.get_by_role('button',name='사후관리',exact=True).click()
         page.get_by_role('button',name='확인 처리').click()
         page.get_by_text('후기를 확인 처리했습니다.').wait_for()
+        page.get_by_role('button',name='매장',exact=True).click()
+        page.get_by_role('button',name='운영 관리',exact=False).click()
+        page.get_by_role('button',name='재고 관리').click()
+        page.get_by_text('가상 주문 #',exact=False).wait_for()
+        page.locator('select[name=item]').select_option('DEMO-02|M')
+        page.locator('select[name=delta]').select_option('1')
+        page.get_by_role('button',name='재고 반영').click()
+        page.get_by_text('가상 재고 반영 완료').wait_for()
+        page.get_by_role('button',name='운영 관리',exact=True).click()
+        page.get_by_role('button',name='CRM 고객 분류와 다음 관리').click()
+        page.locator('select[name=next]').select_option('재피팅 안내')
+        page.get_by_role('button',name='CRM 저장').click()
+        page.get_by_text('가상 CRM 저장 완료').wait_for()
+        page.get_by_role('button',name='소비자 앱',exact=True).click()
+        page.get_by_role('button',name='A/S 및 상담').click()
+        page.locator('select[name=pair]').select_option(index=2)
+        page.locator('select[name=reason]').select_option('피팅 조정')
+        page.get_by_role('button',name='A/S 접수').click()
+        page.get_by_text('가상 A/S 접수 완료',exact=False).wait_for()
+        page.get_by_role('button',name='매장 앱 PRO').click()
+        page.get_by_role('button',name='사후관리',exact=True).click()
+        for label in ['상담 확인','방문 안내','처리 완료']:
+            page.get_by_role('button',name=label,exact=True).click()
+            page.get_by_text('가상 A/S 단계 변경 완료').wait_for()
+        page.get_by_role('button',name='소비자 앱',exact=True).click()
+        page.get_by_role('button',name='A/S 및 상담').click()
+        page.get_by_text('피팅 조정 · 완료').wait_for()
+        page.get_by_role('button',name='계정',exact=True).click()
+        page.get_by_role('button',name='알림 설정').click()
+        page.locator('input[value=productNews]').check()
+        page.get_by_role('button',name='설정 저장').click()
+        page.get_by_text('가상 알림 설정 저장 완료').wait_for()
         assert not errors, errors
         page.close()
         browser.close()
     print("mobile browser: consumer and store passed at 390 & 1024 px")
 finally:
     server.shutdown()
+    portable.cleanup()

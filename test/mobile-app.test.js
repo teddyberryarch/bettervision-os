@@ -83,3 +83,20 @@ test('complete synthetic customer -> staff -> delivered pair -> customer feedbac
  const feedback=await api(p.feedback,M.feedback(pair.id,'귀 눌림',M.uuid()));await api(p.seen,{id:feedback.id});assert.ok((await api(p.me)).feedback.find(x=>x.id===feedback.id).seen_at);
  const final=await api(M.visitPath(101));assert.equal(final.demoHistory.length,7);assert.equal(final.demoStage,7);assert.equal(final.previousFinal,null);
 });
+test('demo reservations cancel without resurrection; CRM and stock stay staff scoped',async()=>{
+ const mock=M.demo(),api=M.transport({mock}),p=M.paths;await api(p.login,{});
+ const b=await api(p.booking,{store:'테스트점',date:'2027-01-03',time:'14:00',name:'가상 고객'});mock.cancelBooking(b.booking.id);
+ assert.equal((await api(p.me)).demoBookings[0].status,'예약 취소');assert.throws(()=>mock.stock(),/직원 로그인/);assert.throws(()=>mock.crmUpdate('신규','방문 안내'),/직원 로그인/);
+ await api(p.staffLogin,{});assert.throws(()=>mock.checkin(b.booking.id),/접수/);mock.advance(0,{confirmed:true});assert.equal((await api(p.me)).demoBookings[0].status,'예약 취소');
+ const count=mock.stock().items.find(x=>x.sku==='DEMO-01'&&x.size==='M').count;
+ mock.adjustStock('DEMO-01','M',1,'가상 입고');mock.advance(1,{pd:'65',width:'145'});mock.advance(2,{confirmed:true});mock.advance(3,{sku:'DEMO-01',size:'M',lens:'단초점'});
+ assert.equal(mock.stock().items.find(x=>x.sku==='DEMO-01'&&x.size==='M').count,count);assert.equal(mock.stock().log.at(-1).delta,-1);
+ mock.crmUpdate('상담 중','재피팅 안내');assert.equal((await api(M.visitPath(101))).demoCRM.next,'재피팅 안내');
+});
+test('pair-specific aftercare moves from customer to staff to customer, with independent preferences',async()=>{
+ const mock=M.demo(),api=M.transport({mock}),p=M.paths;assert.throws(()=>mock.createCase(201,'피팅 조정'),/고객 로그인/);await api(p.login,{});
+ assert.throws(()=>mock.createCase(999,'피팅 조정'),/본인/);const x=mock.createCase(201,'피팅 조정');assert.equal((await api(p.me)).demoCases[0].status,'접수');
+ mock.settings({reminder:false,productNews:true});assert.deepEqual((await api(p.me)).demoPrefs,{reminder:false,productNews:true});
+ assert.throws(()=>mock.nextCase(x.id),/직원 로그인/);await api(p.staffLogin,{});for(const expected of ['확인','방문 안내','완료'])assert.equal(mock.nextCase(x.id).status,expected);
+ assert.equal(mock.operations().caseCount,0);assert.equal((await api(p.me)).demoCases[0].status,'완료');assert.throws(()=>mock.nextCase(x.id),/진행 가능한/);
+});

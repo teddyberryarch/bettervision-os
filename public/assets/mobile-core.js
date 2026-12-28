@@ -41,8 +41,10 @@ const BVMobile=(()=>{
  function demo({seed=false}={}){
   const stamp=()=>new Date().toISOString(),c={id:101,name:'가상 고객',store:'테스트점'},pairs=[{id:201,frame:'BV 데모 프레임',lens:'가상 단초점',created_at:stamp()}];
   const products=[{sku:'DEMO-01',name:'가상 클래식 프레임',cat:'대중 라인',price:0,material:'아세테이트',fit:'표준',sizes:['S','M','L']},{sku:'DEMO-02',name:'가상 디자인 프레임',cat:'디자인 라인',price:0,material:'아세테이트',fit:'넓은 전면',sizes:['M','L']},{sku:'DEMO-03',name:'가상 아틀리에 프레임',cat:'아틀리에',price:0,material:'맞춤 사양',fit:'개별 상담',sizes:['맞춤']}];
-  let seq=300,pre=null,self=[],responses=[],bookings=[],staff=false,customer=false,stage=0,order=null,professional=[],history=[],favorites=[];
-  if(seed){pre={id:301,form:{format:P.format,age:38,use:'vdt',glasses:true,symptoms:['screen-fatigue','fit'],risk:[],riskStatus:'answered'},created_at:stamp(),fresh:true,consumed:false};self=[{id:302,evidence:{format:S.format,kind:'face',method:'known',pdMm:63,faceWidthMm:140},created_at:stamp()}];responses=[{id:303,pair_id:201,issue:'코 눌림',created_at:stamp(),seen_at:null}];bookings=[{id:304,store:c.store,date:'2027-01-02',time:'14:00',name:c.name}];seq=304}
+  let seq=300,pre=null,self=[],responses=[],bookings=[],staff=false,customer=false,stage=0,order=null,professional=[],history=[],favorites=[],cases=[],prefs={reminder:true,productNews:false},crm={segment:'신규',next:'방문 안내',updated_at:null},stockLog=[];
+  const inventory=products.flatMap(p=>p.sizes.map((size,i)=>({sku:p.sku,size,count:size==='맞춤'?1:3-i})));
+  const caseStates=['접수','확인','방문 안내','완료'];
+  if(seed){pre={id:301,form:{format:P.format,age:38,use:'vdt',glasses:true,symptoms:['screen-fatigue','fit'],risk:[],riskStatus:'answered'},created_at:stamp(),fresh:true,consumed:false};self=[{id:302,evidence:{format:S.format,kind:'face',method:'known',pdMm:63,faceWidthMm:140},created_at:stamp()}];responses=[{id:303,pair_id:201,issue:'코 눌림',created_at:stamp(),seen_at:null}];bookings=[{id:304,store:c.store,date:'2027-01-02',time:'14:00',name:c.name,status:'예약 접수'}];seq=304}
   const requests=new Map();
   function save(kind,b,fn){const key=b.requestId,old=requests.get(key);check(typeof key==='string'&&key.length===36,'요청 ID 확인');if(old){check(old.kind===kind&&old.signature===JSON.stringify(b),'다른 요청입니다.');return old.value}const result=fn();requests.set(key,{kind,signature:JSON.stringify(b),value:result});return result}
   async function request(path,b){
@@ -57,14 +59,14 @@ const BVMobile=(()=>{
    if(p===paths.staffMe)return out({authOn:true,user:staff?{role:'store',store:c.store,permission:'optical',username:'synthetic'}:null});
    if(p.startsWith(customerPath)){
     if(!customer)throw Object.assign(Error('로그인 필요'),{status:401});
-    if(p===paths.me)return out({customer:{name:c.name,store:c.store},pairs,previsit:pre,selfEvidence:[...self],feedback:[...responses],demoBookings:[...bookings],demoOrder:order?{...order}:null,demoFavorites:[...favorites]});
+   if(p===paths.me)return out({customer:{name:c.name,store:c.store},pairs,previsit:pre,selfEvidence:[...self],feedback:[...responses],demoBookings:[...bookings],demoOrder:order?{...order}:null,demoFavorites:[...favorites],demoCases:cases.map(x=>({...x})),demoPrefs:{...prefs}});
     if(p===paths.intake)return save('intake',intake(b.form,b.requestId),()=>{pre={id:++seq,form:P.normalize(b.form),created_at:stamp(),fresh:true,consumed:false};return out({id:pre.id})});
     if(p===paths.evidence)return save('evidence',evidence(b.evidence,b.requestId),()=>{const e=S.normalize(b.evidence),slot=S.slot(e);self=self.filter(x=>S.slot(x.evidence)!==slot);const item={id:++seq,evidence:e,created_at:stamp()};self.push(item);return out({id:item.id})});
     if(p===paths.feedback)return save('feedback',b,()=>{check(pairs.some(x=>x.id===b.pair),'본인 안경만 선택');const item={id:++seq,pair_id:b.pair,issue:b.issue,created_at:stamp(),seen_at:null};responses.push(item);return out({id:item.id})});
    }
    if(!staff)throw Object.assign(Error('직원 로그인 필요'),{status:401});
    if(p===paths.staffCustomers)return out({store:c.store,customers:[{id:c.id,name:c.name,tail:'0000'}],basicExamFormat:'BV-BASIC-5'});
-   if(p===visitPath(c.id))return out({customer:c,consentId:1,previsit:pre,selfEvidence:[...self],visits:[],previousFinal:null,demoStage:stage,demoProfessional:professional.map(x=>({...x})),demoOrder:order?{...order}:null,demoHistory:[...history],demoFavorites:[...favorites]});
+   if(p===visitPath(c.id))return out({customer:c,consentId:1,previsit:pre,selfEvidence:[...self],visits:[],previousFinal:null,demoStage:stage,demoProfessional:professional.map(x=>({...x})),demoOrder:order?{...order}:null,demoHistory:[...history],demoFavorites:[...favorites],demoCRM:{...crm},demoCases:cases.map(x=>({...x}))});
    if(p===paths.inbox)return out({items:responses.map(x=>({...x,name:c.name,customer_id:c.id}))});
    if(p===paths.seen){const item=responses.find(x=>x.id===b.id);check(item,'응답 없음');item.seen_at=stamp();return out({})}
    if(p===paths.invite)return out({username:'demo-customer',code:'가상 초대 코드 — 실제 사용 불가',expiresMinutes:15});
@@ -72,18 +74,26 @@ const BVMobile=(()=>{
   }
   function advance(n,data={}){
    check(staff,'직원 로그인 필요');check(Number(n)===stage&&stage<7,'가상 단계는 순서대로 진행하세요.');
-   if(n===0){check(data.confirmed===true,'가상 고객 동의 확인이 필요합니다.');if(pre)pre={...pre,consumed:true};bookings=bookings.map(x=>({...x,status:'매장 방문'}));}
+   if(n===0){check(data.confirmed===true,'가상 고객 동의 확인이 필요합니다.');if(pre)pre={...pre,consumed:true};const b=bookings.find(x=>x.status==='매장 방문')||bookings.find(x=>x.status==='예약 접수');if(b)b.status='매장 방문';}
    if(n===1){const pd=Number(data.pd),width=Number(data.width);check(data.pd!==''&&data.width!==''&&Number.isFinite(pd)&&pd>=30&&pd<=100&&Number.isFinite(width)&&width>=70&&width<=250,'가상 안면 실측 범위를 확인하세요.');professional.push({kind:'가상 안면 실측',pd,width,created_at:stamp()});}
    if(n===2){check(data.confirmed===true,'가상 검안 완료를 확인하세요.');professional.push({kind:'가상 검안 완료',note:'시연용 상태 기록 — 처방값 없음',created_at:stamp()});}
-   if(n===3){const product=products.find(x=>x.sku===data.sku);check(product&&product.sizes.includes(data.size)&&['단초점','누진','렌즈 상담'].includes(data.lens),'가상 상품·사이즈·렌즈를 선택하세요.');order={id:++seq,sku:product.sku,frame:product.name,size:data.size,lens:data.lens,status:'가공 진행',created_at:stamp()};}
+   if(n===3){const product=products.find(x=>x.sku===data.sku);check(product&&product.sizes.includes(data.size)&&['단초점','누진','렌즈 상담'].includes(data.lens),'가상 상품·사이즈·렌즈를 선택하세요.');const item=inventory.find(x=>x.sku===data.sku&&x.size===data.size);check(item&&item.count>0,'가상 재고 부족 · 다른 사이즈 또는 입고 처리 후 진행하세요.');order={id:++seq,sku:product.sku,frame:product.name,size:data.size,lens:data.lens,status:'가공 진행',created_at:stamp()};item.count--;stockLog.push({sku:item.sku,size:item.size,delta:-1,reason:'가상 주문 #'+order.id,created_at:stamp()});}
    if(n===4){check(order&&['피팅 완료','추가 조정 필요'].includes(data.fit),'가상 피팅 결과를 선택하세요.');if(data.fit==='추가 조정 필요'){order.status='피팅 조정 중';return {stage,order:{...order}}}order.status='인도 준비';}
-   if(n===5){check(order&&order.status==='인도 준비'&&data.confirmed===true,'피팅 및 가상 인도 확인이 필요합니다.');order.status='인도 완료';pairs.push({id:++seq,order_id:order.id,frame:order.frame,lens:'가상 '+order.lens,created_at:stamp()});bookings=bookings.map(x=>({...x,status:'방문 완료'}));}
+   if(n===5){check(order&&order.status==='인도 준비'&&data.confirmed===true,'피팅 및 가상 인도 확인이 필요합니다.');order.status='인도 완료';pairs.push({id:++seq,order_id:order.id,frame:order.frame,lens:'가상 '+order.lens,created_at:stamp()});bookings=bookings.map(x=>x.status==='매장 방문'?{...x,status:'방문 완료'}:x);crm={segment:'인도 고객',next:'착용 상태 확인',updated_at:stamp()};}
    if(n===6){check(data.confirmed===true,'가상 후속 관리 확인이 필요합니다.');}
    history.push({stage:n,created_at:stamp()});stage++;return {stage,order:order?{...order}:null};
   }
   function favorite(sku){check(customer,'고객 로그인 필요');check(products.some(x=>x.sku===sku),'가상 상품을 선택하세요.');favorites=favorites.includes(sku)?favorites.filter(x=>x!==sku):[...favorites,sku];return [...favorites]}
-  function checkin(id){check(staff,'직원 로그인 필요');const b=bookings.find(x=>x.id===Number(id));check(b,'예약을 선택하세요.');check(b.status!=='방문 완료','이미 완료한 예약입니다.');b.status='매장 방문';return {...b}}
-  return {request,advance,favorite,checkin};
+  function checkin(id){check(staff,'직원 로그인 필요');const b=bookings.find(x=>x.id===Number(id));check(b,'예약을 선택하세요.');check(b.status==='예약 접수','접수된 예약만 방문 처리할 수 있습니다.');b.status='매장 방문';return {...b}}
+  function cancelBooking(id){check(customer,'고객 로그인 필요');const b=bookings.find(x=>x.id===Number(id));check(b&&b.status==='예약 접수','접수 상태의 본인 예약만 취소할 수 있습니다.');b.status='예약 취소';return {...b}}
+  function createCase(pairId,reason){check(customer,'고객 로그인 필요');check(pairs.some(x=>x.id===Number(pairId)),'본인 인도 안경만 선택하세요.');check(['피팅 조정','렌즈 불편','프레임 수리','기타 상담'].includes(reason),'상담 항목을 선택하세요.');const x={id:++seq,pair_id:Number(pairId),reason,status:'접수',created_at:stamp(),updated_at:stamp()};cases.push(x);return {...x}}
+  function nextCase(id){check(staff,'직원 로그인 필요');const x=cases.find(x=>x.id===Number(id)),n=caseStates.indexOf(x?.status);check(x&&n>=0&&n<caseStates.length-1,'진행 가능한 상담을 선택하세요.');x.status=caseStates[n+1];x.updated_at=stamp();return {...x}}
+  function settings(data){check(customer,'고객 로그인 필요');prefs={reminder:data.reminder===true,productNews:data.productNews===true};return {...prefs}}
+  function stock(){check(staff,'직원 로그인 필요');return {items:inventory.map(x=>({...x,name:products.find(p=>p.sku===x.sku).name})),log:stockLog.map(x=>({...x}))}}
+  function adjustStock(sku,size,delta,reason){check(staff,'직원 로그인 필요');const x=inventory.find(i=>i.sku===sku&&i.size===size);check(x&&[1,-1].includes(delta)&&['가상 입고','가상 재고 조정'].includes(reason)&&x.count+delta>=0,'재고 및 수량을 확인하세요.');x.count+=delta;stockLog.push({sku,size,delta,reason,created_at:stamp()});return {...x}}
+  function crmUpdate(segment,next){check(staff,'직원 로그인 필요');check(['신규','상담 중','인도 고객','재방문 고객'].includes(segment)&&['방문 안내','착용 상태 확인','재피팅 안내','상담 완료'].includes(next),'고객 분류와 다음 관리를 선택하세요.');crm={segment,next,updated_at:stamp()};return {...crm}}
+  function operations(){check(staff,'직원 로그인 필요');return {crm:{...crm},order:order?{...order}:null,cases:cases.map(x=>({...x})),stock:stock(),bookingCount:bookings.filter(x=>x.status==='예약 접수').length,caseCount:cases.filter(x=>x.status!=='완료').length}}
+  return {request,advance,favorite,checkin,cancelBooking,createCase,nextCase,settings,stock,adjustStock,crmUpdate,operations};
  }
  function transport({mock=null,fetcher=globalThis.fetch}={}){
   return async(path,b)=>{
