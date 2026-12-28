@@ -52,3 +52,6 @@ public/assets/instrument-core.js, instrument-ui.js, exam-core.js, guided-exam.js
 FOUNDER_VISION.md 별도 비전 로그를 신설하며 창업자 논의 시 지속 누적. public/assets/exam-route.js, exam-core.js, guided-exam.js 및 refraction-core.js/optical-visits.js BV-EXAM-6 범위 변경 이력 및 선택검사 검토 안내. public/refraction-simulation.html 및 assets/refraction-simulation*.js에 6개 합성 비교/반복·불확실·제한 분기. 신규 test/exam-route.test.js 및 HTTP/화면 회귀. 로컬 38/38 및 합성 10/10.
 재개: CI 결과 확인/수정 → EX-05D2B 숙련 안경사와 실제 렌즈 조정/종료 기준 및 검증 사례 확보, EX-12B2 선택검사 적응증/예외 검증, EX-06D 실제 장비 모델/출력 확보, EX-05B 실제 AI 모델 평가, EX-07 별도 파일럿 환경. 생산성/숙련도 편차 축소 가설은 현장 검증 지표로 전환. POS 및 운영 main/Railway 변경 없음.
 - 최종 확인: adf20c6 / Actions 52279291799 전체 성공(51/51 자동 + 합성 비교 사례 10/10 + 모바일·PC 화면). 다음은 EX-05D2B/EX-12B2 전문가 검토 및 실제 수준의 검안 판단 기준/사례, EX-06D 장비 기종/출력, EX-05B 모델 실험, EX-07 별도 검토 환경. 운영 배포 없음. 전략적 논의는 FOUNDER_VISION에 누적.
+
+## 12/28 — DEMO-01 시연 준비
+showcase-server.js와 /showcase.html 및 public/assets/showcase.css, exam-demo.js, guided-exam.* 수정. 가상 기록 3종으로 일반 검안/선택검사/불일치 검토, 시표/제품/착용 화면을 연결. /showcase 네임스페이스 별도 허용목록과 POST 차단, DB에 연결하지 않는 시연 서버. 테스트 test/showcase.test.js, test/showcase-browser.py. 로컬 50 통과/DB 3 미실행, CI 예정. Railway 대시보드 로그인 필요; 운영 DB·권한은 수정하지 않는다. 별도 서비스 최우선, 기존 Railway 자동배포 수단만 이용할 수 있으면 main의 기존 업무 코드·DB는 그대로 두고 검증된 /showcase 경로만 배포할 방안 검토.

@@ -48,9 +48,11 @@
   }
   show('previous',!!person?.visits?.length)
  }
+ const showcase=url.searchParams.get('demo')==='1';
  async function start(){
+  if(showcase){say('state','시연 환경 · 가상 기록만 표시합니다. 서버에 검사 기록을 전송하지 않습니다.');show('demo',true);show('demoPresets',true);return}
   try{const r=await request('');for(const p of r.customers)el('client').append(new Option(p.name+' · '+p.tail+' (#'+p.id+')',p.id));show('chooser',true);say('state',r.store+' · 손님 선택 후 검사를 시작하세요.');if(target){el('client').value=target;if(el('client').value)await select()}}
-  catch(e){say('state',e.message+' 실제 고객 자료를 입력하지 마세요.');show('demo',true);show('login',e.code===401)}
+  catch(e){say('state',e.message+' 실제 고객 자료를 입력하지 마세요.');show('demo',true);show('demoPresets',true);show('login',e.code===401)}
  }
  async function select(){
   const id=el('client').value,n=++version;person=null;show('setup',false);show('previous',false);el('prior').replaceChildren();if(!id)return;
@@ -59,8 +61,15 @@
   catch(e){if(n===version){say('state',e.message);el('client').disabled=false}}
  }
  el('client').onchange=select;
- el('demo').onclick=()=>{if(person||session)return;demo=true;show('demo',false);show('reset',true);show('setup',true);say('state','가상 검안 · 어떤 값도 서버에 저장되지 않습니다.');el('use').value='far';el('glasses').value='no';el('near').value='no';el('objectiveMethod').value='autoref';el('begin').click()};
- el('reset').onclick=()=>{if(saving)return;if(confirm('현재 검사 화면을 지우고 새로 시작할까요? 저장된 기록은 남습니다.'))location.replace('guided-exam.html')};
+ el('demo').onclick=()=>{if(person||session)return;demo=true;show('demoPresets',false);show('demo',false);show('reset',true);show('setup',true);say('state','가상 검안 · 어떤 값도 서버에 저장되지 않습니다.');el('use').value='far';el('glasses').value='no';el('near').value='no';el('objectiveMethod').value='autoref';el('begin').click()};
+ el('loadPreset').onclick=()=>{if(person||session)return;try{
+   const kind=el('demoPreset').value,example=BVExamDemo.create(kind);demo=true;show('demo',false);show('demoPresets',false);show('reset',true);show('setup',true);say('state','가상 사례 · '+BVExamDemo.labels[kind]+' · 서버 저장 없음');
+   el('use').value=example.config.use;el('glasses').value=example.config.glasses?'yes':'no';el('near').value=example.config.near?'yes':'no';el('objectiveMethod').value=example.config.objectiveMethod;el('workDistance').value=example.config.workingDistanceCm??'';
+   for(const n of el('complaints').querySelectorAll('input'))n.checked=example.config.complaints.includes(n.value);
+   el('begin').click();if(!session)return;session=example;t0=performance.now()-(session.events.at(-1)?.elapsedMs||0);current=E.report(session).next||E.plan(session).at(-1).id;renderAll();renderStep();
+   say('setupMsg','사전에 작성한 합성 값과 응답입니다. 실제 도수 또는 검안 정확도를 뜻하지 않습니다.');
+  }catch(e){say('state',e.message)}};
+ el('reset').onclick=()=>{if(saving)return;if(confirm('현재 검사 화면을 지우고 새로 시작할까요? 저장된 기록은 남습니다.'))location.replace(showcase?'guided-exam.html?demo=1':'guided-exam.html')};
  el('begin').onclick=()=>{
   if(session||(!person&&!demo))return;try{
    if(!el('use').value||!el('glasses').value||!el('near').value||!el('objectiveMethod').value)throw Error('문진 선택 항목을 확인하세요.');

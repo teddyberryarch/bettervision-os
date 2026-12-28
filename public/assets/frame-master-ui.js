@@ -19,7 +19,7 @@
   const detail=kind==='combination'?p.brand+' / '+p.line+' · '+p.front.code+' v'+p.front.rev+' + '+p.temple.code+' v'+p.temple.rev+(row.olderParts?' · 부품 최신 버전과 다름':'') : p.family+' · '+p.size+' · '+source(p)+' · '+(kind==='front'?p.A+' / '+p.B+' / '+p.DBL+' / ED '+p.ED+' mm':p.length+' mm');
   copy.append(el('p',detail),el('p',(p.enabled?'활성':'중지')+(kind==='combination'&&!row.available?' · 신규 사용 불가':'')));
   const edit=el('button','개정');edit.type='button';edit.className='btn small ghost';edit.onclick=()=>{$('kind').value=kind;changeKind(row.code);$('editor').scrollIntoView({behavior:'smooth'})};
-  wrap.append(copy,edit);return wrap
+  wrap.append(copy);if(!data.demo)wrap.append(edit);return wrap
  }
  function show(){
   for(const [k,id] of [['front','fronts'],['temple','temples'],['combination','combinations']]){
