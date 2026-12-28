@@ -19,7 +19,7 @@ with sync_playwright() as p:
    if not r.request.url.startswith(base):return r.abort()
    path=r.request.url[len(base):]
    if path=='api/me':return r.fulfill(json={'authOn':True,'user':{'store':'성수점'}})
-   if path=='api/optical-visits':return r.fulfill(json={'ok':True,'store':'성수점','basicExamFormat':'BV-BASIC-1','customers':[dict(customer,tail='0000')]})
+   if path=='api/optical-visits':return r.fulfill(json={'ok':True,'store':'성수점','basicExamFormat':'BV-BASIC-2','customers':[dict(customer,tail='0000')]})
    if path=='api/optical-visits/31':
     if r.request.method=='POST':
      data=r.request.post_data_json;posts.append(data)
@@ -38,6 +38,27 @@ with sync_playwright() as p:
   page.wait_for_function("document.querySelector('#examBinding').textContent.includes('기록 동의 확인')")
   page.click('#nextBtn')
   for k,v in {'va_R':'.5','va_L':'.4','va_distanceCm':'400'}.items():page.fill('#'+k,v)
+  page.select_option('#basicChartStep','unaided-R')
+  page.click('#basicChartOpen')
+  assert page.locator('#basicChartDialog').is_visible()
+  frame=page.frame_locator('#basicChartFrame')
+  assert frame.locator('#step').input_value()=='unaided-R'
+  # A message with the correct token but wrong source cannot mutate the visit.
+  page.evaluate("window.postMessage({type:'BV_CHART_RUN',token:new URL(document.querySelector('#basicChartFrame').src).searchParams.get('token'),run:{}},location.origin)")
+  assert page.locator('#basicChartDialog').is_visible()
+  for k,v in {'widthMm':'52','heightMm':'52','distanceCm':'400'}.items():frame.locator('#'+k).fill(v)
+  frame.locator('#calibrate').click()
+  frame.locator('#present').click()
+  frame.locator('[data-response=unsure]').click()
+  frame.locator('#stop').click()
+  frame.locator('#returnRun').click()
+  page.wait_for_function("!document.querySelector('#basicChartDialog').open")
+  assert '응답 원본을 추가' in page.inner_text('#basicChartMsg')
+  assert page.locator('#va_R').input_value()=='.5'
+  assert page.locator('#va_distanceCm').input_value()=='400'
+  page.click('#basicChartOpen')
+  page.click('#basicChartClose')
+  assert not page.locator('#basicChartDialog').is_visible()
   page.click('#nextBtn')
   page.select_option('#objectiveMethod','autoref');page.locator('#examAssist summary').click()
   page.fill('#assistText','EYE,SPH,CYL,AXIS\nOD,-1.25,-0.50,90\nOS,-1.00,0,')
@@ -53,6 +74,9 @@ with sync_playwright() as p:
   page.wait_for_function("document.querySelector('#basicSaveMsg').textContent.includes('저장 완료')")
   assert len(posts)==1 and posts[0]['consentId']==10
   assert posts[0]['record']['basic']['imports'][0]['selected']=={'R':1,'L':2}
+  run=posts[0]['record']['basic']['chartRuns']
+  assert len(run)==1 and run[0]['step']=='unaided-R' and run[0]['trials'][0]['response']=='unsure'
+  assert posts[0]['record']['basic']['unaided']['R']==.5
   assert posts[0]['record']['final']['R']['A']==90
   assert page.get_by_role('link',name='이 손님의 테 판정·가공으로').get_attribute('href')=='workorder.html?customer=31'
   assert page.evaluate('document.documentElement.scrollWidth-innerWidth')<=1

@@ -224,12 +224,19 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
     const bc=(await req('POST','/api/consent',store,{customer_id:basicId,required:true,marketing:false},201)).d.consent.id;
     assert.equal((await req('GET','/api/optical-visits',store)).d.basicExamFormat,B.format);
     const b=basic.fixture();b.imports=[{kind:'autoref',source:'file',readings:[{row:1,reading:1,eye:'R',rx:basic.rx.R},{row:2,reading:1,eye:'L',rx:basic.rx.L}],selected:{R:1,L:2}}];
+    b.chartRuns=[{format:'BV-CHART-1',strategy:'BV-CHART-DEMO-1',id:randomUUID(),step:'unaided-R',type:'E',calibration:{widthMm:52,heightMm:52,distanceCm:400,dpr:1,luminance:null},trials:[{n:1,level:5,direction:'right',response:'unsure',elapsedMs:100}],ended:'operator-stop'}];
     const nr=B.normalize(b),pack={requestId:randomUUID(),consentId:bc,reviewed:true,record:basic.record(nr)};
+    const badChart=structuredClone(pack);badChart.requestId=randomUUID();badChart.record.basic.chartRuns[0].step='habitual-R';
+    await req('POST',basicPath,store,badChart,400);
     await req('POST',basicPath,other,pack,403);
     const incomplete=structuredClone(pack);incomplete.requestId=randomUUID();incomplete.record.basic.corrected.B=null;
     await req('POST',basicPath,store,incomplete,400);
     const saved=(await req('POST',basicPath,store,pack,201)).d;
     assert.ok(saved.receipt.exam_id);assert.deepEqual(saved.visits[0].record.basic,nr);
+    const tampered=structuredClone(pack);tampered.record.basic.chartRuns[0].trials[0].response='up';await req('POST',basicPath,store,tampered,409);
+    const old=structuredClone(nr);old.format=B.format1;delete old.chartRuns;
+    const legacy=(await req('POST',basicPath,store,{requestId:randomUUID(),consentId:bc,reviewed:true,record:basic.record(old,null)},201)).d;
+    assert.equal(legacy.receipt.exam_id,null);assert.deepEqual(legacy.visits[0].record.basic,old);
     assert.deepEqual((await req('POST',basicPath,store,pack,201)).d.receipt,saved.receipt);
     const seen=(await req('GET','/api/customers/'+basicId+'/vision',store)).d;assert.equal(seen.members.find(m=>m.member==='본인').exams.length,1);
 

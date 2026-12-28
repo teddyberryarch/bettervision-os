@@ -35,3 +35,26 @@ test('comparison normalizes plus-cylinder notation and does not invent missing a
  const a={R:{S:-1,C:-1,A:10},L:{S:-1,C:0,A:null}},b={R:{S:-2,C:1,A:100},L:{S:-.75,C:0,A:null}};
  assert.deepEqual(B.compare(a,b),{R:{sphere:0,cylinder:0,sphericalEquivalent:0,axis:0},L:{sphere:.25,cylinder:0,sphericalEquivalent:.25,axis:null}});
 });
+const C=require('../public/assets/chart-core'),{randomUUID}=require('node:crypto');
+function chartRun(over={}){return {format:C.format,strategy:C.strategy,id:randomUUID(),step:'unaided-R',type:'E',calibration:{widthMm:52,heightMm:52,distanceCm:400,dpr:1,luminance:null},trials:[{n:1,level:5,direction:'right',response:'unsure',elapsedMs:100}],ended:'operator-stop',...over}}
+test('v2 raw digital chart responses persist without determining acuity or final Rx; v1 is backward compatible',()=>{
+ const old=fixture();old.format=B.format1;delete old.chartRuns;
+ const v1=B.normalize(old);assert.equal(v1.format,'BV-BASIC-1');assert.equal(V.normalize(record(v1)).basic.format,B.format1);assert.ok(!Object.hasOwn(v1,'chartRuns'));
+ const f=fixture(),run=chartRun();f.chartRuns=[run];f.unaided.R=null;
+ const v=B.normalize(f);assert.deepEqual(v.chartRuns,[run]);assert.equal(v.unaided.R,null);assert.equal(B.status(v).ready,false);
+ assert.equal(V.normalize(record(v,null)).final,null);assert.throws(()=>V.normalize(record(v)));
+ // Chart-only observation is stored explicitly, not converted into a clinical value.
+ for(const k of ['unaided','habitual','corrected'])for(const field of Object.keys(f[k]))f[k][field]=null;
+ for(const k of ['objective','subjective'])f[k].pair={R:null,L:null};
+ const raw=B.normalize(f),stored=V.normalize(record(raw,null));assert.equal(stored.objective,null);assert.equal(stored.final,null);assert.equal(stored.basic.chartRuns.length,1);
+});
+test('chart scope, duplicate id, capture format and maximum are enforced independently of UI',()=>{
+ const a=fixture(),r=chartRun();
+ for(const runs of [[{...r,step:'habitual-R'}],[{...r,step:'near-va-B'}],[r,r],[{...r,trials:[{...r.trials[0],n:2}]}],Array.from({length:C.maxRuns+1},()=>chartRun())]){
+  assert.throws(()=>B.normalize({...a,chartRuns:runs}));
+ }
+ const remote=chartRun({format:C.format2,step:'corrected-B',display:{mode:'separate-window',width:900,height:650,screenWidth:1280,screenHeight:800}});
+ assert.deepEqual(B.normalize({...a,chartRuns:[remote]}).chartRuns,[remote]);
+ assert.deepEqual(B.chartSteps({glasses:false,near:false},'va'),['unaided-R','unaided-L']);
+ assert.ok(B.chartSteps({glasses:true,near:true}).includes('near-va-B'));
+});

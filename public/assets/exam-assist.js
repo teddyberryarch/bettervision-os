@@ -12,7 +12,7 @@ const BVExamAssist=(()=>{
  }
  const fields=['S','C','A'];
  function displayRx(rx){return rx?fields.map(f=>rx[f]===''||rx[f]==null?'—':rx[f]).join(' / '):'미기록'}
- function mount({root,step,state,onSkip,chartPath,detailPath}){
+ function mount({root,step,state,onSkip,chartPath,detailPath,inlineChart}){
   root.replaceChildren();root.hidden=true;let active=step;
   const n=(tag,t)=>{const v=document.createElement(tag);if(t!==undefined)v.textContent=t;return v};
   const button=(t,fn,primary=false)=>{const b=n('button',t);b.type='button';b.className='btn small'+(primary?'':' ghost');b.onclick=fn;return b};
@@ -49,7 +49,7 @@ const BVExamAssist=(()=>{
    if(state().sample){panel.append(button('가상 장비 출력 예시',()=>{text.value='EYE,SPH,CYL,AXIS\nOD,-1.25,-0.50,90\nOS,-1.00,0,';parse(text.value,'clipboard');msg.textContent='가상 예시입니다. 실제 고객 검사로 저장할 수 없습니다.'}))}
    const prev=state().assistOrigins?.[step];if(prev)root.append(n('p','앞서 '+I.sources[prev.source]+'에서 대조한 값이 있습니다. 현재 입력란이 실제 원본과 일치하는지 확인하세요.'));
    root.append(msg,n('p','확인한 구조화 장비 원본은 검안 기록에 함께 저장할 수 있습니다. 직접 포트 수신과 실제 제조사별 연동은 추가 검증이 필요합니다.'));
-  }else if(step==='va'){
+  }else if(step==='va'&&!inlineChart){
    show('시표로 검사','시표 화면을 별도 창에서 열 수 있습니다. 검사 거리와 실제 화면 크기를 확인하세요. 실제 시력은 아래 기존 입력란에 검사자가 기록합니다.');
    root.append(button('디지털 시표 열기',()=>window.open(chartPath,'_blank','noopener')));
   }else if(step==='subjective'){
@@ -72,6 +72,7 @@ const BVExamAssist=(()=>{
    show('필요한 양안검사만 실시','추가 검사 필요 여부를 안경사가 판단하세요. 검사하지 않은 수치를 0으로 입력하지 않습니다.');
    root.append(button('이번 검사는 해당 없음 · 다음',()=>{if(['b_pD','b_pN'].some(id=>document.getElementById(id)?.value.trim())){msg.textContent='이미 입력된 측정값이 있습니다. 확인 후 다음으로 진행하세요.';return}if(confirm('이번 방문에서 양안 추가검사를 실시하지 않는다는 검사자 판단을 기록하고 다음으로 진행할까요?'))onSkip()},true),msg);
   }
+  if(inlineChart&&['va','subjective','add'].includes(step))inlineChart(root);
  }
  return {importPlan,chosen,mount}
 })();

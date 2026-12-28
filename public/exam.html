@@ -109,7 +109,9 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
   <span>표준 준수 · 결과값 본사 귀속</span>
 </div>
 
+<dialog id="basicChartDialog"><div class="basic-chart-toolbar"><strong>디지털 시표 · 실험용</strong><button id="basicChartClose" type="button" class="btn small ghost">닫기</button></div><iframe id="basicChartFrame" title="시표 보정 및 응답 수집"></iframe></dialog>
 <script src="/assets/bv-record.js"></script>
+<script src="/assets/chart-core.js"></script>
 <script src="/assets/exam-core.js"></script>
 <script src="/assets/instrument-core.js"></script>
 <script src="/assets/exam-assist.js"></script>
@@ -126,7 +128,7 @@ function resetAll(){
      lm:{R:blankEye(),L:blankEye()},
      va:{R:'',L:'',distanceCm:''}, habitual:{R:'',L:'',distanceCm:''}, corrected:{R:'',L:'',B:'',distanceCm:''}, objectiveMethod:'',
      obj:{R:{S:'',C:'',A:''},L:{S:'',C:'',A:''}},
-     subj:{R:{S:'',C:'',A:''},L:{S:'',C:'',A:''},vd:''}, checks:{sphere:'',jcc:'',color:'',balance:''}, hold:false, nearReview:'', nearVA:{B:'',distanceCm:''}, importHistory:[],
+     subj:{R:{S:'',C:'',A:''},L:{S:'',C:'',A:''},vd:''}, checks:{sphere:'',jcc:'',color:'',balance:''}, hold:false, nearReview:'', nearVA:{B:'',distanceCm:''}, importHistory:[], chartRuns:[],
      bino:{pD:'',pN:''}, binoReview:null, add:'', machineMode:false };
   idx=0; BVBasicUI.reset();render();
 }
@@ -172,7 +174,7 @@ function render(){
   var stage=document.getElementById('stage'), assist=document.getElementById('examAssist');
   if(assist.parentNode===stage)stage.before(assist);stage.innerHTML=mmBadge(id)+view(id);
   var desc=stage.querySelector('.sdesc');if(desc)desc.after(assist);
-  BVExamAssist.mount({root:assist,step:id,state:function(){return S},onSkip:function(){S.binoReview='not-indicated';document.getElementById('b_status').value='not-indicated';next()},chartPath:EX_ASSIST_CHART,detailPath:EX_ASSIST_DETAIL});
+  BVExamAssist.mount({root:assist,step:id,state:function(){return S},onSkip:function(){S.binoReview='not-indicated';document.getElementById('b_status').value='not-indicated';next()},chartPath:EX_ASSIST_CHART,detailPath:EX_ASSIST_DETAIL,inlineChart:function(root){BVBasicUI.mountChart(root,id,S)}});
   var _ms=document.getElementById('mmsummary'); if(_ms)_ms.innerHTML=mmSummary();
   var _mc=document.getElementById('mmchip'); if(_mc)_mc.className='chip'+(S.machineMode?' mmon':'');
   document.getElementById('backBtn').style.visibility = idx===0?'hidden':'visible';
@@ -273,6 +275,7 @@ function gc(id){var e=document.getElementById(id);return e?e.checked:false;}
 
 /* ---------- 수집 ---------- */
 function collect(id){
+  if(id==='intake'&&S.chartRuns.some(r=>!BVBasicExam.chartSteps({glasses:g('i_glass')==='yes',near:gc('i_presby')}).includes(r.step))){alert('이전에 수집한 시표 응답 원본이 있습니다. 검사 범위를 유지하거나 새 검사로 초기화하세요.');return false;}
   if(id==='intake'&&((S.hasGlasses==='yes'&&g('i_glass')==='no'&&(S.importHistory.some(x=>x.kind==='lensmeter')||['R','L'].some(k=>[S.lm[k].S,S.lm[k].C,S.lm[k].A,S.habitual[k]].some(x=>x!==''))))||(S.presby&&!gc('i_presby')&&(S.add!==''||S.nearVA.B!=='')))){alert('이전에 기록한 검사값이 있습니다. 기존 범위를 유지하고 보류하거나 새 검사로 초기화하세요.');return false;}
   for(const x of document.querySelectorAll('#stage input:not([type=checkbox]):not([type=radio])')){
     if(x.closest('#examAssist'))continue;
