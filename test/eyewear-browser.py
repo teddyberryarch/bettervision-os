@@ -1,9 +1,10 @@
 from playwright.sync_api import sync_playwright
-import os, shutil
+import os, shutil, base64
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path=os.environ.get('BV_CHROME') or shutil.which('google-chrome') or shutil.which('chromium'),args=['--no-sandbox'])
  for width in [390,1280]:
   page=b.new_page(viewport={'width':width,'height':844});page.set_default_timeout(3500)
+  page.add_init_script('''Object.defineProperty(navigator,'serial',{configurable:true,value:{requestPort:async()=>({open:async()=>{},close:async()=>{},get writable(){throw Error('device write attempted')},readable:new ReadableStream({start(controller){controller.enqueue(new TextEncoder().encode('EYE,SPH,CYL,AXIS\\nOD,-1.25,-0.50,90\\nOS,-1.00,0,'))}})})}})''')
   page.route('**/*',lambda r:r.continue_() if r.request.url.startswith('http://127.0.0.1:4189/') else r.abort())
   errors=[];posts=[]
   page.on('pageerror',lambda e:errors.append(str(e)))
@@ -38,7 +39,9 @@ with sync_playwright() as p:
   page.select_option('#comparisonTarget','line')
   page.fill('#comparisonDistance','400')
   page.fill('#comparisonAcuityA','0.8');page.fill('#comparisonAcuityB','0.8')
-  page.select_option('#response','first');page.click('#record')
+  page.locator('#quickResponses').focus();page.keyboard.press('1')
+  assert page.locator('#response').input_value()=='first'
+  page.click('#record')
   assert '비교 조건 재확인' in page.inner_text('#decisionDetail')
   assert '기록상 같은 시력' in page.inner_text('#decisionDetail')
   page.fill('#trialAS','-1.25');page.fill('#trialBS','-1')
@@ -49,6 +52,26 @@ with sync_playwright() as p:
   page.locator('#evidence .evidence-item button').last.click()
   assert '검토 기록' in page.inner_text('#evidence')
   page.locator('#steps button').filter(has_text='타각 굴절검사 · 우안').click()
+  photo=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFUlEQVR4nGP8//8/AzbAhFV00EoAAFbUAw037MyjAAAAAElFTkSuQmCC')
+  page.locator('#instrumentPhoto').set_input_files({'name':'synthetic.png','mimeType':'image/png','buffer':photo})
+  page.wait_for_function("document.getElementById('instrumentImage').naturalWidth>0")
+  assert page.locator('#instrumentSource').input_value()=='ocr'
+  page.fill('#instrumentText','EYE SPH CYL AXIS\nOD -1.25 -0.50 90')
+  page.click('#instrumentPreviewBtn')
+  assert '우안 (OD)' in page.inner_text('#instrumentPreview')
+  assert page.locator('#instrumentApply').is_disabled()
+  page.check('#instrumentChecked');page.click('#instrumentApply')
+  page.select_option('#instrumentReading',index=1);page.click('#confirmInstrument')
+  assert '대조 확인한 장비값' in page.inner_text('#instrumentMsg')
+  page.locator('#instrumentPanel details summary').click()
+  for field,val in {'serialBaud':'9600','serialBits':'8','serialStops':'1','serialParity':'none','serialFlow':'none'}.items():page.select_option('#'+field,val)
+  page.check('#serialVerified');page.click('#serialConnect')
+  page.wait_for_function("document.getElementById('instrumentMsg').textContent.includes('bytes 수신')")
+  page.click('#serialStop')
+  page.wait_for_function("document.getElementById('instrumentMsg').textContent.includes('직렬 수신 수신')")
+  page.click('#instrumentPreviewBtn');assert '좌안 (OS)' in page.inner_text('#instrumentPreview')
+  page.check('#instrumentChecked');page.click('#instrumentApply')
+  assert '직렬 수신' in page.inner_text('#instrumentReading')
   page.locator('#fileImport summary').click()
   page.locator('#objectiveCsv').set_input_files({'name':'synthetic.csv','mimeType':'text/csv','buffer':b'EYE,READING,SPH,CYL,AXIS\nR,1,-1,0,\nR,2,-1.25,0,\nL,1,-1,0,'})
   page.wait_for_selector('#csvApply')
@@ -58,6 +81,11 @@ with sync_playwright() as p:
   page.select_option('#csvReading',index=1);page.click('#confirmCsv')
   assert '대조 확인한 CSV' in page.inner_text('#csvMsg')
   assert '서로 다른 도수 기록' in page.inner_text('#evidence')
+  page.locator('#optionalPanel summary').click()
+  page.locator('#optionalList input').first.check()
+  page.once('dialog',lambda dialog:dialog.accept())
+  page.click('#skipSelected')
+  assert '해당 없음' in page.inner_text('#stepMsg')
   page.select_option('#functionalKind','npc')
   page.fill('#functionalDistance','40');page.select_option('#functionalCorrection','trial')
   page.fill('#function_breakCm','8')

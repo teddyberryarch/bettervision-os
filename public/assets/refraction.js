@@ -45,7 +45,7 @@
  function display(v){
   const lines=v.depth?[depthText(v.depth)]:[];
   for(const [i,k] of groups.entries())if(v[k]){
-   lines.push(labels[i]+(i===0?(v.source==='csv'?' · 파일':' · 수기'):'')+'   SPH / CYL / AXIS');
+   lines.push(labels[i]+(i===0?({csv:' · 파일',instrument:' · 장비 수신',mixed:' · 혼합 입력',manual:' · 수기'}[v.source]||' · 출처 미확인'):'')+'   SPH / CYL / AXIS');
    for(const e of eyes){const x=v[k][e];lines.push(e+'   '+x.S.toFixed(2)+' / '+x.C.toFixed(2)+' / '+(x.A===null?'—':x.A+'°'))}
   }
   if(v.final)lines.push('ADD '+v.ADD.toFixed(2)+' D · 최종 도수 갱신');

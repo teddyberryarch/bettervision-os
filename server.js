@@ -467,7 +467,7 @@ async function serveStatic(req,res,url){
   if(isBlockedPage(p)){ res.writeHead(404,{'content-type':TYPES['.html']}); return res.end('Not found'); }
   if(p==='/refraction.html'||p==='/refraction'||p==='/eyewear.html'||p==='/eyewear'){
     res.setHeader('Cache-Control','private, no-store');
-    res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
   }
   if(!(await pageGate(req,res,p))) return;
   let fp=path.join(ROOT,p);

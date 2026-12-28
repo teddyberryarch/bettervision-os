@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
- const C=BVChart,P=BVRefractionPlan,J=BVDecision,E=BVExam,Q=BVEvidence,D=BVExamDevice,V=BVVisit,el=id=>document.getElementById(id),show=(id,v)=>el(id).hidden=!v,say=(id,t)=>el(id).textContent=t;
+ const C=BVChart,P=BVRefractionPlan,J=BVDecision,I=BVInstrument,E=BVExam,Q=BVEvidence,D=BVExamDevice,V=BVVisit,el=id=>document.getElementById(id),show=(id,v)=>el(id).hidden=!v,say=(id,t)=>el(id).textContent=t;
  const make=(tag,v)=>{const n=document.createElement(tag);if(v!=null)n.textContent=v;return n};
  const options=(id,entries)=>{el(id).replaceChildren(...entries.map(([v,n])=>new Option(n,v)))};
  const stateLabel={missing:'미기록',review:'확인 필요',blocked:'보류',confirmed:'확인',excluded:'해당 없음'};
@@ -15,7 +15,9 @@
   const fieldset=make('fieldset'),legend=make('legend',title),grid=make('div');grid.className='rx-fields';
   fieldset.append(legend,grid);
   for(const [field,label] of [['S','SPH (D)'],['C','CYL (D)'],['A','AXIS (°)']]){
-   const l=make('label',label),i=make('input');i.id=prefix+field;i.inputMode='decimal';i.autocomplete='off';i.maxLength=9;i.placeholder='미입력';l.append(i);grid.append(l)
+   const l=make('label',label),i=make('input');i.id=prefix+field;i.inputMode='decimal';i.autocomplete='off';i.maxLength=9;i.placeholder='미입력';l.append(i);
+   if(prefix.startsWith('trial')){const n=make('div');n.className='exam-row dial-step';for(const sign of [-1,1]){const b=make('button',sign<0?'−':'+');b.type='button';b.className='btn ghost small';b.setAttribute('aria-label',label+' 실제 계기값 '+(sign<0?'감소':'증가'));b.onclick=()=>{if(locked||submitted||i.disabled)return;try{const base=value(i.id);const delta=field==='A'?1:.25,lo=field==='A'?0:field==='S'?-25:-8,hi=field==='A'?180:field==='S'?25:8;const x=Math.round((base+sign*delta)*1000)/1000;if(x<lo||x>hi)throw Error('입력 범위를 확인하세요.');i.value=String(x);say('stepMsg','화면 입력값만 변경했습니다. 실제 렌즈/계기값과 일치하는지 확인하세요.')}catch(e){say('stepMsg',e.message)}};n.append(b)}l.append(n)}
+   grid.append(l)
   }
   root.append(fieldset)
  }
@@ -26,7 +28,7 @@
  }
  function readRx(prefix){return E.rx({S:value(prefix+'S'),C:value(prefix+'C'),A:value(prefix+'A',true)})}
  function fillRx(prefix,r){for(const k of ['S','C','A'])el(prefix+k).value=r?.[k]??''}
- function summaryEvent(o){return (o.state==='deferred'?'보류: '+reasonLabel[o.reason]:replyLabel[o.response]+' · '+(o.state==='confirmed'?'검사자 확인':'시도')+(o.a?' · A '+rxText(o.a):'')+(o.b?' · B '+rxText(o.b):'')+(o.value!==null?' · '+o.value:'')+(o.distanceCm!==null?' · 검사거리 '+o.distanceCm+' cm':''))+' · '+o.method+(o.capture?' · 파일행 '+o.capture.row+' / 회차 '+o.capture.reading:'')+' · '+Math.floor(o.elapsedMs/1000)+'초'}
+ function summaryEvent(o){return (o.state==='deferred'?'보류: '+reasonLabel[o.reason]:replyLabel[o.response]+' · '+(o.state==='confirmed'?'검사자 확인':'시도')+(o.a?' · A '+rxText(o.a):'')+(o.b?' · B '+rxText(o.b):'')+(o.value!==null?' · '+o.value:'')+(o.distanceCm!==null?' · 검사거리 '+o.distanceCm+' cm':''))+' · '+(o.method==='instrument'?I.instruments[o.capture.kind]+' / '+I.sources[o.capture.source]:o.method)+(o.capture?' · 원본행 '+o.capture.row+' / 회차 '+o.capture.reading:'')+' · '+Math.floor(o.elapsedMs/1000)+'초'}
  function renderPrevious(){
   el('prior').replaceChildren();
   for(const row of person?.visits||[]){
@@ -61,7 +63,7 @@
  el('begin').onclick=()=>{
   if(session||(!person&&!demo))return;try{
    if(!el('use').value||!el('glasses').value||!el('near').value||!el('objectiveMethod').value)throw Error('문진 선택 항목을 확인하세요.');
-   session={format:E.format4,policy:Q.policy,review:[],chartRuns:[],decision:J.empty(),config:E.config({use:el('use').value,glasses:el('glasses').value==='yes',near:el('near').value==='yes',hold:el('hold').checked,complaints:[...el('complaints').querySelectorAll('input:checked')].map(n=>n.value),objectiveMethod:el('objectiveMethod').value,workingDistanceCm:value('workDistance',true)}),events:[],resumeFrom:null};
+   session={format:E.format5,policy:Q.policy,review:[],chartRuns:[],decision:J.empty(),config:E.config({use:el('use').value,glasses:el('glasses').value==='yes',near:el('near').value==='yes',hold:el('hold').checked,complaints:[...el('complaints').querySelectorAll('input:checked')].map(n=>n.value),objectiveMethod:el('objectiveMethod').value,workingDistanceCm:value('workDistance',true)}),events:[],resumeFrom:null};
    t0=performance.now();for(const id of ['use','glasses','near','objectiveMethod','workDistance','begin'])el(id).disabled=true;
    for(const n of el('complaints').querySelectorAll('input'))n.disabled=true;
    show('session',true);current=E.steps(session.config)[0].id;renderAll();renderStep();
@@ -71,7 +73,7 @@
  function resume(row){
   if(session||!person||demo||submitted)return;
   try{
-    const prior=E.normalize(row.record.protocol);session={...prior,format:E.format4,policy:Q.policy,review:[],chartRuns:prior.chartRuns||[],decision:prior.decision||J.empty(),resumeFrom:row.id};
+    const prior=E.normalize(row.record.protocol);session={...prior,format:E.format5,policy:Q.policy,review:[],chartRuns:prior.chartRuns||[],decision:prior.decision||J.empty(),resumeFrom:row.id};
     el('use').value=prior.config.use;el('glasses').value=prior.config.glasses?'yes':'no';el('near').value=prior.config.near?'yes':'no';
     el('objectiveMethod').value=prior.config.objectiveMethod;el('workDistance').value=prior.config.workingDistanceCm??'';el('hold').checked=prior.config.hold;
     for(const n of el('complaints').querySelectorAll('input')){n.checked=prior.config.complaints.includes(n.value);n.disabled=true}
@@ -89,11 +91,11 @@
   if(s.type==='compare')rxFields(root,'trialB','조건 B');
   if(['acuity','phoria','add'].includes(s.type)){const l=make('label',{acuity:'소수시력',phoria:'사위 (Δ)',add:'가입도 (D)'}[s.type]),i=make('input');i.id='trialValue';i.inputMode='decimal';i.autocomplete='off';i.placeholder='미입력';l.append(i);root.append(l);const d=make('label','실제 검사거리 (cm)'),di=make('input');di.id='distanceCm';di.inputMode='decimal';di.autocomplete='off';di.placeholder='미입력';d.append(di);root.append(d)}
   const replies={compare:['first','second','same','unsure'],color:['red','green','balanced','unsure']}[s.type]||['observed','unsure'];
-  options('response',[['','선택'],...replies.map(k=>[k,replyLabel[k]])]);
+  options('response',[['','선택'],...replies.map(k=>[k,replyLabel[k]])]);renderQuick(replies);instrumentUI.activate(s.id);
   el('decision').value='continue';el('reason').value='';el('response').disabled=false;show('deferInputs',false);show('fileImport',s.id.startsWith('objective-'));say('stepMsg','');say('csvMsg','');csvVersion++;pendingCsv=null;show('csvPreview',false);show('csvApply',false);
   renderContext(s);renderTrials();renderStage(E.report(session))
  }
- el('decision').onchange=()=>{const d=el('decision').value==='deferred';show('deferInputs',d);el('response').disabled=d;for(const input of [...el('stepInputs').querySelectorAll('input'),...el('contextInputs').querySelectorAll('input,select')])input.disabled=d};
+ el('decision').onchange=()=>{const d=el('decision').value==='deferred';show('deferInputs',d);el('response').disabled=d;for(const input of [...el('stepInputs').querySelectorAll('input,button'),...el('contextInputs').querySelectorAll('input,select')])input.disabled=d;for(const b of el('quickResponses').querySelectorAll('button'))b.disabled=d||locked};
  function renderTrials(){
   const list=el('trials');list.replaceChildren();
   for(const [idx,o] of session.events.entries()){if(o.step!==current)continue;const n=make('div','#'+(idx+1)+' · '+summaryEvent(o));n.className='trial';const c=session.decision.contexts.find(c=>c.ref===idx+1);if(c)n.append(make('div',contextText(c)));list.append(n)}
@@ -102,9 +104,21 @@
   options('csvReading',[['','원본 선택'],...originals.map(({o,i})=>[String(i),'#'+(i+1)+' · '+(o.capture?'회차 '+o.capture.reading+' · ':'')+rxText(o.a)])]);
   if(originals.some(x=>String(x.i)===selected))el('csvReading').value=selected;
   else if(originals.length===1)el('csvReading').value=String(originals[0].i);
+  const selectedInstrument=el('instrumentReading').value,imported=session.events.map((o,i)=>({o,i})).filter(x=>x.o.step===current&&x.o.method==='instrument'&&x.o.state==='continue');
+  options('instrumentReading',[['','원본 선택'],...imported.map(({o,i})=>[String(i),'#'+(i+1)+' · '+I.sources[o.capture.source]+' · 회차 '+o.capture.reading+' · '+rxText(o.a)])]);
+  if(imported.some(x=>String(x.i)===selectedInstrument))el('instrumentReading').value=selectedInstrument;else if(imported.length===1)el('instrumentReading').value=String(imported[0].i);
  }
  function elapsed(){return Math.max(session.events.at(-1)?.elapsedMs||0,Math.floor(performance.now()-t0))}
  function append(events){if(session.events.length+events.length>180)throw Error('최대 기록 수에 도달했습니다. 먼저 현재 검사를 저장하세요.');session.events.push(...events);const valid=new Set(Q.analyze(session,E.steps(session.config)).issues.map(i=>i.id));session.review=session.review.filter(x=>valid.has(x.id))}
+ let quickKeys=[];
+ function renderQuick(replies){const root=el('quickResponses');root.replaceChildren(make('strong','응답 빠른 입력'),make('p','버튼 또는 키패드 숫자 1~4로 응답을 선택합니다. 선택 후 시도 기록을 누르세요.'));quickKeys=replies.slice();const row=make('div');row.className='exam-row';for(const [i,r] of replies.entries()){const b=make('button',(i+1)+' · '+replyLabel[r]);b.type='button';b.className='btn ghost small';b.onclick=()=>selectQuick(r);row.append(b)}root.append(row)}
+ function selectQuick(r){if(!session||locked||submitted||el('decision').value==='deferred')return;el('response').value=r;say('stepMsg','응답 선택: '+replyLabel[r]+' · 저장 전 확인하세요.')}
+ el('quickResponses').addEventListener('keydown',e=>{if(e.repeat||e.altKey||e.ctrlKey||e.metaKey||!['1','2','3','4'].includes(e.key))return;const r=quickKeys[+e.key-1];if(r){e.preventDefault();selectQuick(r)}});
+ const instrumentUI=BVInstrumentUI.mount({session:()=>session,locked:()=>locked||submitted,rx:E.rx,onImport:p=>{
+  const prefix=p.parsed.kind==='autoref'?'objective-':'lensmeter-',events=p.parsed.readings.map(r=>{const st=E.steps(session.config).find(s=>s.id===prefix+r.eye);if(!st)throw Error('이번 검사 계획에 장비 측정 항목이 없습니다.');return E.observation({step:st.id,elapsedMs:elapsed(),state:'continue',response:'observed',a:r.rx,b:null,value:null,reason:null,method:'instrument',distanceCm:null,capture:{adapter:I.adapter,batch:p.batch,row:r.row,reading:r.reading,kind:p.parsed.kind,source:p.parsed.source}},st)});
+  append(events);renderAll();renderTrials()
+ }});
+ el('confirmInstrument').onclick=()=>{if(locked||submitted||!session)return;try{const selected=el('instrumentReading').value,o=selected===''?null:session.events[+selected],st=step();if(o?.method!=='instrument'||o.step!==st.id||o.state!=='continue')throw Error('현재 검사에서 대조할 원본을 선택하세요.');append([E.observation({...o,elapsedMs:elapsed(),state:'confirmed'},st)]);renderAll();renderTrials();say('instrumentMsg','검사자가 대조 확인한 장비값을 기록했습니다.')}catch(e){say('instrumentMsg',e.message)}};
  el('record').onclick=()=>{
   if(!session||locked||submitted)return;try{
    const s=step(),state=el('decision').value,deferred=state==='deferred';
@@ -221,6 +235,16 @@
  el('chartDialog').addEventListener('cancel',e=>{e.preventDefault();el('closeChart').click()});
  window.addEventListener('message',e=>{const c=chartContext;if(!c||e.origin!==location.origin||e.source!==el('chartFrame').contentWindow||e.data?.type!=='BV_CHART_RUN'||e.data.token!==c.token||c.session!==session||c.step!==current||locked||submitted)return;try{const run=C.normalize(e.data.run);if(run.step!==current||session.chartRuns.length>=C.maxRuns||session.chartRuns.some(x=>x.id===run.id))throw Error('시표 기록을 확인하세요.');session.chartRuns.push(run);closeChart();renderAll();say('stepMsg','시표 응답 원본만 추가했습니다. 실제 검사 시력값은 검사자가 확인하여 입력하세요.')}catch(err){closeChart();say('stepMsg',err.message)}});
  function stepEye(id){return E.steps(session.config).find(s=>s.id===id)?.eye||'B'}
+ function renderOptional(r){
+  const root=el('optionalList');root.replaceChildren();const eligible=r.items.filter(x=>x.optional&&x.status==='missing');show('optionalPanel',eligible.length>0);
+  const groups=new Map();for(const it of eligible){const family=it.id.slice(0,-2);if(!groups.has(family))groups.set(family,[]);groups.get(family).push(it)}
+  for(const [family,rows] of groups){const label=make('label');label.className='checkline';const box=make('input');box.type='checkbox';box.value=family;box.disabled=locked;box.dataset.steps=rows.map(x=>x.id).join(',');box.onchange=()=>{el('skipSelected').disabled=locked||!root.querySelector('input:checked')};label.append(box,document.createTextNode(rows[0].label+' · '+rows.map(x=>E.sides[x.eye]).join('/')));root.append(label)}
+  el('skipSelected').disabled=true
+ }
+ el('skipSelected').onclick=()=>{if(locked||submitted||!session)return;try{const eligible=new Set(E.report(session).items.filter(x=>x.optional&&x.status==='missing').map(x=>x.id)),ids=[...el('optionalList').querySelectorAll('input:checked')].flatMap(x=>x.dataset.steps.split(',')).filter(x=>eligible.has(x));if(!ids.length)return;
+  if(!confirm(ids.length+'개 선택 검사에 대해 검사자가 해당 없음으로 판단했습니까? 실제 실시한 검사는 제외하지 마세요.'))return;
+  append(ids.map(id=>{const st=E.steps(session.config).find(s=>s.id===id);return E.observation({step:id,elapsedMs:elapsed(),state:'deferred',response:null,a:null,b:null,value:null,reason:'not-indicated',method:'manual',distanceCm:null},st)}));renderAll();renderTrials();say('stepMsg',ids.length+'개 선택 검사에 검사자 판단 해당 없음을 기록했습니다.')
+ }catch(e){say('stepMsg',e.message)}};
  function renderAll(){
   const r=E.report(session),list=el('steps');list.replaceChildren();
   say('progress',r.resolved+' / '+r.total+' 단계 확인');say('attemptCount',session.events.length+'개 시도 · 시표 '+session.chartRuns.length+'회 · 기능 '+session.decision.functional.length+'건');el('meter').max=r.total;el('meter').value=r.resolved;
@@ -230,7 +254,7 @@
   if(r.next&&!flags.some(f=>f.step===r.next)){const i=r.items.find(j=>j.id===r.next);flags.unshift({step:i.id,label:i.label+' · '+E.sides[i.eye],reason:r.analysis?.open.some(f=>f.step===r.next)?'반복 응답·원본 확인 필요':'다음 미기록 단계'})}
   if(!flags.length)checks.append(make('p',r.ready?'계획 단계가 확인되었습니다. 검사자가 최종 결과를 검토하세요.':'확인 항목을 기록하세요.'));
   for(const f of flags){const row=make('div');row.className='check-item';const title=make(f.step?'button':'strong',f.label);if(f.step){title.onclick=()=>choose(f.step);title.disabled=locked}row.append(title,make('span',f.reason));checks.append(row)}
-  renderEvidence(r.analysis);renderStage(r);renderFunctionalHistory();
+  renderEvidence(r.analysis);renderStage(r);renderFunctionalHistory();renderOptional(r);
   const prior=person?.previousFinal?.pair||person?.visits?.find(v=>v.record.final)?.record.final;
   const comparisons=[['이전 확정 처방',prior],['이번 타각검사',E.pair(session,'objective')],['이번 자각검사',E.pair(session,'subjective')]];
   el('comparison').replaceChildren(make('h3','도수 원본 비교'));
@@ -254,10 +278,10 @@
  for(const e of ['R','L'])rxFields(el('finalRx'),'final'+e,E.sides[e]);
  el('pauseFinal').onchange=renderAll;
  function freeze(b){
-  locked=b;
+  locked=b;if(b)instrumentUI.clear();
   for(const n of el('session').querySelectorAll('input,select,button'))if(!['save','edit','approved'].includes(n.id))n.disabled=b;
   el('hold').disabled=b;el('reset').disabled=saving;
-  if(!b){el('decision').onchange();functionalState();renderAll()}
+  if(!b){instrumentUI.activate(current);el('decision').onchange();functionalState();renderAll()}
  }
  el('review').onclick=()=>{
   if(locked||submitted||!session)return;try{
@@ -278,7 +302,7 @@
   catch(e){say('reviewMsg',e.message+' 동일한 요청으로 재시도할 수 있습니다.');el('save').disabled=el('approved').disabled=false}
   finally{saving=false;el('reset').disabled=false}
  };
- window.addEventListener('pagehide',()=>{version++;csvVersion++;if(chartContext)closeChart();draft=person=session=pendingCsv=null;for(const n of document.querySelectorAll('input,select'))n.value='';for(const id of ['prior','summary','comparison','evidence','trials','state','functionalHistory','decisionDetail','contextInputs'])el(id).replaceChildren()});
+ window.addEventListener('pagehide',()=>{version++;csvVersion++;instrumentUI.clear();if(chartContext)closeChart();draft=person=session=pendingCsv=null;for(const n of document.querySelectorAll('input,select'))n.value='';for(const id of ['prior','summary','comparison','evidence','trials','state','functionalHistory','decisionDetail','contextInputs'])el(id).replaceChildren()});
  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
  start()
 })();
