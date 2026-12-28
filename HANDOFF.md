@@ -42,3 +42,4 @@ EX-01~04: public/guided-exam.html 및 assets/exam-core.js, guided-exam.js/css, r
 
 ## 12/28 — EX-05D1 / EX-11A / EX-10B1 (최신)
 BV-EXAM-4 원본: public/assets/exam-decision.js, exam-core.js, guided-exam.html/JS, optical-visits.js. 기존 비교의 맥락 및 A/B 응답 분석, 구면 실측 시력 비교, JCC 기록 차이, 적녹/양안 및 사위/근용 수치, 10종 기능검사 원본. 환자용 팝업 chart-display.html/chart-display.js/CSS/chart-render.js, chart-ui/core의 BV-CHART-2 표시 출처 및 표시 확인·중단. v1~v3/BV-CHART-1 호환. 단위 26/26. 다음 GitHub Actions 결과 및 수정, 이어 EX-05D2 전문가 검증 규칙과 임상 종료/렌즈 조정, EX-11B 기능검사 전문가 검토, EX-10B2 실측/전용 시표, EX-05B 실제 모델 및 EX-06B 장비 스펙, EX-07 파일럿. POS 및 운영 main 미변경.
+- 91c3d3d / Actions 52273673261 모두 성공 (39/39 자동 테스트 + 16 기존 가상 사례 + 모바일·PC 통합 UI). 다음 재개 EX-05D2: 숙련 안경사 검토용 구면/MPMVA, JCC, 적녹, 양안, 근용 실제 도수 변경/종료 분기 및 합성 사례·정답 검증을 실험 모드에서 설계. 기존 코드의 관찰 기반 분기와 실제 임상 기준/처방 생성은 구별. 사용자 승인 및 장비·현장 검증 필요 사항과 EX-05B/06B/07 유지. 기존 운영 main/Railway 변경 없음.
