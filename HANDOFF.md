@@ -46,3 +46,4 @@ BV-EXAM-4 원본: public/assets/exam-decision.js, exam-core.js, guided-exam.html
 
 ## 12/28 — EX-06C / EX-12A (최신)
 public/assets/instrument-core.js, instrument-ui.js, exam-core.js, guided-exam.js/CSS/html, refraction-core.js/refraction.js, optical-visits.js, server.js 사진 blob 허용, scripts/bv-device-ocr.py, DEVICE_INTEGRATION.md. v5의 장비 데이터 원본/미리보기/확인, 종류·출처·행·회차, 사진/원시텍스트 로컬, Web Serial 수신 쓰기 없음, 키패드 및 수동 증감, 선택검사 일괄 해당 없음. 로컬 31/31, 합성 출력지 실제 Tesseract OCR 및 엄격 파싱 성공. 다음 CI 결과 및 필요시 수정, EX-06D 매장 기종/포트/샘플 확인과 실제 장비 연결, EX-05D2/EX-12B 일반 검안 최우선 분기 및 검증, EX-07 별도 검토 환경. 기존 운영 main/Railway 미변경. POS 동결.
+- d8cd724 / Actions 52276886867 전체 성공, 44/44 자동 테스트, 실제 DB 원본 보존·모의 직렬 및 모바일/PC UI까지 확인. 다음 EX-06D: 창업자에게 실제 자동굴절검사기·렌즈미터·포롭터 모델/뒷면 포트/개인정보 가린 출력지 사진을 받아 제조사 규격 확인 및 수신 어댑터 구축. 동시에 EX-05D2/EX-12B 일반 검안 판단·필요 검사 선별을 우선. EX-07 별도 검토 환경, 운영 main/Railway 변경 없음.
