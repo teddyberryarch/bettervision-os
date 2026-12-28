@@ -1,0 +1,66 @@
+name: Mobile MVP
+on:
+  push:
+    branches: ['bv/mobile-mvp-20261229']
+    paths: ['mobile/**','public/mobile.html','public/assets/mobile-*.js','test/mobile-*','.github/workflows/mobile-mvp.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mobile-mvp-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node --check public/assets/mobile-core.js && node --check public/assets/mobile-ui.js && node --test test/mobile-app.test.js
+      - run: python -m pip install playwright && python -m playwright install --with-deps chromium
+      - run: python test/mobile-browser.py
+  android-preview:
+    needs: contracts
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [customer, store]
+    timeout-minutes: 35
+    env:
+      BV_ROLE: ${{ matrix.role }}
+      BV_PILOT_URL: ''
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - run: npm install --no-audit --no-fund
+      - run: npm run export:android
+      - run: npm run export:ios
+      - run: npx expo prebuild --platform android --no-install
+      - run: ./gradlew assembleRelease -x lint
+        working-directory: mobile/android
+      - run: |
+          apk="android/app/build/outputs/apk/release/app-release.apk"
+          test -f "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | head -n 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bettervision-${{ matrix.role }}-demo-apk
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error

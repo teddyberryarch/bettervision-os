@@ -1,0 +1,85 @@
+'use strict';
+// One transport, one set of OS contracts. No prescription computation or second database.
+const BVMobile=(()=>{
+ const P=typeof module!=='undefined'?require('./previsit-core'):BVPrevisit;
+ const S=typeof module!=='undefined'?require('./self-evidence-core'):BVSelfEvidence;
+ const role=v=>v==='store'?'store':'customer';
+ const customerPath='/api/identity/customer/';
+ const paths={me:customerPath+'me',login:customerPath+'login',logout:customerPath+'logout',intake:customerPath+'previsit',evidence:customerPath+'self-evidence',feedback:customerPath+'feedback',activate:'/api/identity/activate',staffLogin:'/api/login',staffLogout:'/api/logout',staffMe:'/api/me',staffCustomers:'/api/optical-visits',inbox:'/api/identity/feedback',seen:'/api/identity/feedback/seen',invite:'/api/identity/invite-customer',catalog:'/api/catalog',booking:'/api/bookings'};
+ const check=(v,m)=>{if(!v)throw Error(m)};
+ const id=v=>{const n=Number(v);check(Number.isInteger(n)&&n>0&&n<=2147483647,'고객 또는 기록을 선택하세요.');return n};
+ const uuid=()=>{const c=globalThis.crypto;if(c.randomUUID)return c.randomUUID();const a=c.getRandomValues(new Uint8Array(16));a[6]=(a[6]&15)|64;a[8]=(a[8]&63)|128;const s=[...a].map(x=>x.toString(16).padStart(2,'0')).join('');return [s.slice(0,8),s.slice(8,12),s.slice(12,16),s.slice(16,20),s.slice(20)].join('-')};
+ const visitPath=v=>paths.staffCustomers+'/'+id(v);
+ const intake=(form,requestId)=>({requestId,form:P.normalize(form)});
+ const evidence=(v,requestId)=>({requestId,evidence:S.normalize(v)});
+ const feedback=(pair,issue,requestId)=>({pair:id(pair),issue,requestId});
+ function review(pre,self=[]){
+  return {pre:pre?{id:pre.id,form:P.normalize(pre.form),available:!!pre.fresh&&!pre.consumed,created_at:pre.created_at}:null,self:self.map(x=>({id:x.id,description:S.describe(x.evidence),created_at:x.created_at})),label:'고객 자기보고·자가측정 참고 기록 (안경사 실측/확정값 아님)'};
+ }
+ // BVDepth existing output is not equated to PD or face width. Preserve original
+ // format and show explicit review; user enters separate confirmed reference values.
+ function depthReview(v){
+  const ranges={gapMM:[40,85],distanceMM:[350,450],rangeMM:[0,2],width8MM:[60,220],width14MM:[60,220],relief8MM:[-20,60],relief14MM:[-20,60]};
+  check(v&&['BV-FIT-1','BV-FIT-2'].includes(v.format)&&v.samples===12,'BVDepth 12회 측정 결과만 가져올 수 있습니다.');
+  for(const [key,[lo,hi]] of Object.entries(ranges))check(typeof v[key]==='number'&&Number.isFinite(v[key])&&v[key]>=lo&&v[key]<=hi,'BVDepth 수치 확인: '+key);
+  return {format:v.format,values:Object.fromEntries(Object.keys(ranges).map(k=>[k,v[k]])),landmarks:v.format==='BV-FIT-2'?Object.entries(v.landmarks||{}).filter(([k,n])=>['nose','temples','leftEar','rightEar'].includes(k)&&typeof n==='number'&&Number.isFinite(n)):[]};
+ }
+ function staffLinks(customer,final,order){
+  const c=id(customer),v=final?id(final):null,o=order?id(order):null;
+  return [
+   ['접객 · 고객 동의','/profile.html?id='+c],
+   ['안면 측정','/measure.html?customer='+c],
+   ['검안','/exam.html?customer='+c],
+   ['테 판정 · 가공','/master-order.html?customer='+c+(v?'&visit='+v:'')+(o?'&order='+o:'')],
+   ['피팅','/fit.html?customer='+c+(o?'&order='+o:'')],
+   ['인도 · 안경별 착용','/eyewear.html?customer='+c+(o?'&order='+o:'')],
+   ['고객 초대 · 사후관리','/customer-enrollment.html?customer='+c]
+  ];
+ }
+ // Demo is explicitly synthetic and in-memory. Shared mock instance supports a
+ // customer -> staff contract rehearsal without touching the real OS.
+ function demo({seed=false}={}){
+  const stamp=()=>new Date().toISOString(),c={id:101,name:'가상 고객',store:'테스트점'},pairs=[{id:201,frame:'BV 데모 프레임',lens:'가상 단초점',created_at:stamp()}];
+  let seq=300,pre=null,self=[],responses=[],bookings=[],staff=false,customer=false,stage=0;
+  if(seed){pre={id:301,form:{format:P.format,age:38,use:'vdt',glasses:true,symptoms:['screen-fatigue','fit'],risk:[],riskStatus:'answered'},created_at:stamp(),fresh:true,consumed:false};self=[{id:302,evidence:{format:S.format,kind:'face',method:'known',pdMm:63,faceWidthMm:140},created_at:stamp()}];responses=[{id:303,pair_id:201,issue:'코 눌림',created_at:stamp(),seen_at:null}];bookings=[{id:304,store:c.store,date:'2027-01-02',time:'14:00',name:c.name}];seq=304}
+  const requests=new Map();
+  function save(kind,b,fn){const key=b.requestId,old=requests.get(key);check(typeof key==='string'&&key.length===36,'요청 ID 확인');if(old){check(old.kind===kind&&old.signature===JSON.stringify(b),'다른 요청입니다.');return old.value}const result=fn();requests.set(key,{kind,signature:JSON.stringify(b),value:result});return result}
+  async function request(path,b){
+   const url=new URL(path,'https://demo.invalid'),p=url.pathname,out=v=>({ok:true,...v});
+   if(p===paths.catalog)return out({stores:[c.store],catalog:[{sku:'DEMO-01',name:'가상 클래식 프레임',cat:'대중 라인',price:0},{sku:'DEMO-02',name:'가상 디자인 프레임',cat:'디자인 라인',price:0}]});
+   if(p===paths.booking){if(b){check(b.store===c.store&&b.date&&b.time&&b.name,'예약 정보를 확인하세요.');const booking={id:++seq,...b};bookings.push(booking);return out({booking})}return out(staff?{bookings:[...bookings],cap:2}:{slots:{},cap:2})}
+   if(p===paths.activate)return out({kind:'customer'});
+   if(p===paths.login){customer=true;return out({})}
+   if(p===paths.logout){customer=false;return out({})}
+   if(p===paths.staffLogin){staff=true;return out({role:'store',store:c.store,username:'synthetic'})}
+   if(p===paths.staffLogout){staff=false;return out({})}
+   if(p===paths.staffMe)return out({authOn:true,user:staff?{role:'store',store:c.store,permission:'optical',username:'synthetic'}:null});
+   if(p.startsWith(customerPath)){
+    if(!customer)throw Object.assign(Error('로그인 필요'),{status:401});
+    if(p===paths.me)return out({customer:{name:c.name,store:c.store},pairs,previsit:pre,selfEvidence:[...self],feedback:[...responses]});
+    if(p===paths.intake)return save('intake',intake(b.form,b.requestId),()=>{pre={id:++seq,form:P.normalize(b.form),created_at:stamp(),fresh:true,consumed:false};return out({id:pre.id})});
+    if(p===paths.evidence)return save('evidence',evidence(b.evidence,b.requestId),()=>{const e=S.normalize(b.evidence),slot=S.slot(e);self=self.filter(x=>S.slot(x.evidence)!==slot);const item={id:++seq,evidence:e,created_at:stamp()};self.push(item);return out({id:item.id})});
+    if(p===paths.feedback)return save('feedback',b,()=>{check(pairs.some(x=>x.id===b.pair),'본인 안경만 선택');const item={id:++seq,pair_id:b.pair,issue:b.issue,created_at:stamp(),seen_at:null};responses.push(item);return out({id:item.id})});
+   }
+   if(!staff)throw Object.assign(Error('직원 로그인 필요'),{status:401});
+   if(p===paths.staffCustomers)return out({store:c.store,customers:[{id:c.id,name:c.name,tail:'0000'}],basicExamFormat:'BV-BASIC-5'});
+   if(p===visitPath(c.id))return out({customer:c,consentId:1,previsit:pre,selfEvidence:[...self],visits:[],previousFinal:null,demoStage:stage});
+   if(p===paths.inbox)return out({items:responses.map(x=>({...x,name:c.name,customer_id:c.id}))});
+   if(p===paths.seen){const item=responses.find(x=>x.id===b.id);check(item,'응답 없음');item.seen_at=stamp();return out({})}
+   if(p===paths.invite)return out({username:'demo-customer',code:'가상 초대 코드 — 실제 사용 불가',expiresMinutes:15});
+   throw Object.assign(Error('이 경로는 실제 파일럿 또는 해당 단계 화면에서 지원됩니다.'),{status:404});
+  }
+  return {request,advance:()=>{stage=Math.min(7,stage+1);return stage}};
+ }
+ function transport({mock=null,fetcher=globalThis.fetch}={}){
+  return async(path,b)=>{
+   check(typeof path==='string'&&path.startsWith('/api/'),'API 경로 확인');
+   if(mock)return mock.request(path,b);
+   const r=await fetcher(path,{method:b===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json',...(b===undefined?{}:{'Content-Type':'application/json','X-BV-Identity':'1'})},...(b===undefined?{}:{body:JSON.stringify(b)})});
+   let j;try{j=await r.json()}catch{throw Object.assign(Error('파일럿 서버 응답을 확인하세요.'),{status:r.status})}
+   if(!r.ok||!j.ok)throw Object.assign(Error(j.error||'서버 처리 결과를 확인하세요.'),{status:r.status});return j;
+  }
+ }
+ return {role,paths,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,staffLinks,demo,transport};
+})();
+if(typeof module!=='undefined')module.exports=BVMobile;

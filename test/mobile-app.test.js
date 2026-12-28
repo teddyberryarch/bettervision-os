@@ -1,0 +1,70 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),M=require('../public/assets/mobile-core');
+const P=require('../public/assets/previsit-core'),S=require('../public/assets/self-evidence-core'),C=require('../public/assets/chart-core');
+const form={format:P.format,age:39,use:'vdt',glasses:true,symptoms:['screen-fatigue','fit'],risk:[],riskStatus:'answered'};
+const face={format:S.format,kind:'face',method:'device',pdMm:64.1,faceWidthMm:140};
+test('consumer and staff share exact BV-INTAKE-1 and BV-SELF-1 contracts',async()=>{
+ const mock=M.demo(),api=M.transport({mock}),p=M.paths;
+ await assert.rejects(api(p.me),{status:401});
+ await api(p.login,{username:'demo',password:'demo'});
+ const payload=M.intake(form,M.uuid()),f=await api(p.intake,payload);
+ assert.equal((await api(p.intake,payload)).id,f.id);
+ await assert.rejects(api(p.intake,{...payload,form:{...form,age:42}}),/다른 요청/);
+ const e=await api(p.evidence,M.evidence(face,M.uuid()));
+ const consumer=await api(p.me);
+ assert.equal(consumer.previsit.id,f.id);assert.equal(consumer.selfEvidence[0].id,e.id);
+ await api(p.staffLogin,{username:'demo',pass:'demo'});
+ const staff=await api(M.visitPath(101));const review=M.review(staff.previsit,staff.selfEvidence);
+ assert.equal(review.pre.id,f.id);assert.equal(review.pre.available,true);
+ assert.equal(review.self[0].id,e.id);assert.match(review.self[0].description,/기기 추정값/);
+ assert.deepEqual(staff.visits,[]);assert.equal(staff.previousFinal,null);
+ await assert.rejects(api(M.visitPath(999)),/지원됩니다/);
+});
+test('wear feedback is linked to delivered pair, not professional fitting result',async()=>{
+ const api=M.transport({mock:M.demo()}),p=M.paths;
+ await api(p.login,{});
+ const payload=M.feedback(201,'코 눌림',M.uuid());
+ const saved=await api(p.feedback,payload);
+ assert.equal((await api(p.feedback,payload)).id,saved.id);
+ await assert.rejects(api(p.feedback,M.feedback(999,'편함',M.uuid())),/본인 안경/);
+ await api(p.staffLogin,{});
+ assert.equal((await api(p.inbox)).items[0].issue,'코 눌림');
+ await api(p.seen,{id:saved.id});
+ assert.ok((await api(p.me)).feedback[0].seen_at);
+ await api(p.logout,{});
+ await assert.rejects(api(p.me),{status:401});
+});
+test('existing validation prevents false/contradictory intake and measurement values',()=>{
+ assert.throws(()=>M.intake({...form,symptoms:['none','fit']},M.uuid()));
+ assert.throws(()=>M.evidence({...face,pdMm:200},M.uuid()));
+ assert.throws(()=>M.evidence({...face,pdMm:null,faceWidthMm:null},M.uuid()));
+ assert.equal(M.evidence(face,M.uuid()).evidence.method,'device');
+});
+test('existing BVDepth data stays reference: no implicit PD or optical result',()=>{
+ const v={format:'BV-FIT-2',samples:12,gapMM:64,distanceMM:400,rangeMM:1,width8MM:138,width14MM:142,relief8MM:12,relief14MM:10,landmarks:{temples:140}};
+ const r=M.depthReview(v);assert.equal(r.values.gapMM,64);assert.equal(r.pdMm,undefined);
+ assert.throws(()=>M.depthReview({...v,samples:1}));
+});
+test('experimental chart run uses existing schema, not acuity or prescription',()=>{
+ const calibration={widthMm:60,heightMm:60,distanceCm:40,dpr:3,luminance:null};
+ const run={format:C.format,strategy:C.strategy,id:M.uuid(),step:'unaided-R',type:'E',calibration,trials:[{n:1,level:10,direction:'up',response:'up',elapsedMs:1000}],ended:'completed'};
+ const a=M.evidence({format:S.format,kind:'chart',run},M.uuid());assert.equal(a.evidence.run.step,'unaided-R');assert.equal(a.evidence.acuity,undefined);
+ assert.throws(()=>M.evidence({format:S.format,kind:'chart',run:{...run,step:'corrected-R'}},M.uuid()));
+});
+test('same-origin real transport uses exact routes, cookie session and rejects server errors',async()=>{
+ const log=[],fetcher=async(path,options)=>{log.push({path,options});return {ok:true,status:201,json:async()=>({ok:true,id:123})}};
+ const api=M.transport({fetcher}),payload=M.intake(form,M.uuid());
+ await api(M.paths.intake,payload);assert.equal(log[0].path,'/api/identity/customer/previsit');assert.equal(log[0].options.credentials,'same-origin');assert.equal(log[0].options.headers['X-BV-Identity'],'1');
+ assert.deepEqual(JSON.parse(log[0].options.body),payload);assert.equal(JSON.parse(log[0].options.body).customerId,undefined);
+ await assert.rejects(api('https://evil.invalid/api'),/API 경로/);
+ const failing=M.transport({fetcher:async()=>({ok:false,status:409,json:async()=>({ok:false,error:'동의 필요'})})});
+ await assert.rejects(failing(M.paths.me),{status:409,message:'동의 필요'});
+});
+test('staff workflow uses explicit customer and order IDs, not copied prescription',()=>{
+ assert.deepEqual(M.staffLinks(101,12,22).map(x=>x[1]).slice(2,6),['/exam.html?customer=101','/master-order.html?customer=101&visit=12&order=22','/fit.html?customer=101&order=22','/eyewear.html?customer=101&order=22']);
+ assert.throws(()=>M.staffLinks('101 OR 1=1'));
+});
+test('staff demo contains visibly synthetic example records',async()=>{
+ const api=M.transport({mock:M.demo({seed:true})});await api(M.paths.staffLogin,{});
+ const d=await api(M.visitPath(101));assert.equal(d.customer.name,'가상 고객');assert.ok(d.previsit.fresh);assert.equal(d.visits.length,0);
+});

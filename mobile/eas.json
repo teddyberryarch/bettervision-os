@@ -1,0 +1,9 @@
+{
+  "cli": {"version": ">= 15.0.0"},
+  "build": {
+    "customer-preview": {"distribution":"internal","env":{"BV_ROLE":"customer"},"android":{"buildType":"apk"}},
+    "store-preview": {"distribution":"internal","env":{"BV_ROLE":"store"},"android":{"buildType":"apk"}},
+    "customer-development": {"developmentClient":true,"distribution":"internal","env":{"BV_ROLE":"customer"}},
+    "store-development": {"developmentClient":true,"distribution":"internal","env":{"BV_ROLE":"store"}}
+  }
+}

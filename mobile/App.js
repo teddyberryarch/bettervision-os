@@ -1,0 +1,41 @@
+import React,{useMemo,useRef,useState,useEffect} from 'react';
+import {BackHandler,Platform,Pressable,StatusBar,StyleSheet,Text,View} from 'react-native';
+import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
+import {WebView} from 'react-native-webview';
+import Constants from 'expo-constants';
+import demoHtml from './demo.generated';
+
+const config=Constants.expoConfig?.extra||{};
+const role=config.role==='store'?'store':'customer';
+const origin=config.pilot||'';
+const demo=!origin;
+const entry=origin+'/mobile.html?role='+role;
+const customerRoutes=new Set(['/mobile.html','/customer-chart.html','/customer-access.html','/activate-account.html']);
+const staffRoutes=new Set(['/mobile.html','/profile.html','/measure.html','/exam.html','/master-order.html','/workorder.html','/fit.html','/eyewear.html','/customer-enrollment.html','/store.html','/pos-connector.html','/flow.html','/counter.html','/quote.html','/login.html','/activate-account.html','/chart.html','/chart-display.html']);
+
+export default function App(){
+ const web=useRef(null),[canBack,setCanBack]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0);
+ const source=useMemo(()=>demo?{html:demoHtml.replace('__BV_ROLE__',role)}:{uri:entry},[reload]);
+ useEffect(()=>{const s=BackHandler.addEventListener('hardwareBackPress',()=>{if(canBack){web.current?.goBack();return true}return false});return ()=>s.remove()},[canBack]);
+ const allow=({url})=>{
+  if(demo)return url==='about:blank'||url.startsWith('data:text/html');
+  try{const u=new URL(url);return u.origin===origin&&(role==='store'?staffRoutes:customerRoutes).has(u.pathname)}catch{return false}
+ };
+ const home=()=>{setError('');if(demo){setReload(x=>x+1)}else web.current?.injectJavaScript('location.replace('+JSON.stringify(entry)+');true;')};
+ return <SafeAreaProvider><SafeAreaView style={styles.root} edges={['top','bottom','left','right']}>
+  <StatusBar barStyle="dark-content" backgroundColor="#F2F4F6"/>
+  <View style={styles.toolbar}>
+   <Pressable accessibilityRole="button" onPress={()=>canBack?web.current?.goBack():home()}><Text style={styles.action}>‹ 뒤로</Text></Pressable>
+   <Text style={styles.title}>{demo?'오프라인 시연':'격리 파일럿'}</Text>
+   <Pressable accessibilityRole="button" onPress={home}><Text style={styles.action}>홈</Text></Pressable>
+  </View>
+  {error?<View style={styles.error}><Text>{error}</Text><Pressable onPress={()=>{setError('');setReload(x=>x+1)}}><Text style={styles.action}>다시 연결</Text></Pressable></View>:null}
+  <WebView key={reload} ref={web} source={source} style={styles.web} originWhitelist={['*']} onShouldStartLoadWithRequest={allow}
+   onNavigationStateChange={s=>setCanBack(s.canGoBack)} javaScriptEnabled domStorageEnabled cacheEnabled={false}
+   allowFileAccess={false} allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false} mixedContentMode="never"
+   sharedCookiesEnabled={false} thirdPartyCookiesEnabled={false} setSupportMultipleWindows={false}
+   mediaPlaybackRequiresUserAction onError={()=>setError('앱 화면을 열지 못했습니다. 연결 또는 파일럿 URL을 확인하세요.')}
+   onHttpError={e=>{if(e.nativeEvent.statusCode>=500)setError('파일럿 서버 오류입니다. 운영 데이터에 재시도하지 마세요.')}} />
+ </SafeAreaView></SafeAreaProvider>;
+}
+const styles=StyleSheet.create({root:{flex:1,backgroundColor:'#F2F4F6'},web:{flex:1,backgroundColor:'#F2F4F6'},toolbar:{height:42,paddingHorizontal:16,alignItems:'center',justifyContent:'space-between',flexDirection:'row',backgroundColor:'#F2F4F6'},action:{fontSize:15,color:'#1F3A5F',fontWeight:'600',paddingVertical:8},title:{fontSize:13,color:'#6B7684'},error:{padding:16,backgroundColor:'#FDF1DF'}});

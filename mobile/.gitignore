@@ -1,0 +1,8 @@
+node_modules/
+demo.generated.js
+.expo/
+dist/
+android/
+ios/
+*.apk
+*.ipa
