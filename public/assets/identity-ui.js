@@ -17,6 +17,7 @@
  async function enroll(){
   const r=await fetch('/api/optical-visits').then(r=>r.json());if(!r.ok)throw Error(r.error||'매장 로그인 필요');
   $('customer').replaceChildren(new Option('고객 선택',''),...r.customers.map(c=>new Option(c.name+(c.tail?' · '+c.tail:''),c.id)));
+  const hint=new URLSearchParams(location.search).get('customer');if(hint)$('customer').value=hint;
   $('state').textContent=r.store+' · 대면 고객 확인';show('inviteCard',true);await inbox()
  }
  async function inbox(){const r=await req('/feedback');$('inbox').replaceChildren(...r.items.map(x=>{const n=row(x.name+' · '+x.issue,'안경 #'+x.pair_id+' · '+date(x.created_at)+(x.seen_at?' · 확인함':' · 미확인'));if(!x.seen_at)n.append(action('읽음 표시',async()=>{try{await req('/feedback/seen',{id:x.id});await inbox()}catch(e){$('feedback').textContent=e.message}}));return n}));if(!r.items.length)$('inbox').append(el('p','수신한 착용 응답이 없습니다.'))}

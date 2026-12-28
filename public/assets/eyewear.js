@@ -132,17 +132,20 @@
    show('workspace',true);show('previous',!!data.pairs.length);
    const final=data.visits.filter(v=>v.exam_id&&v.record.final);
    set('visit',final.map(v=>[v.id,'#'+v.id+' · '+date(v.created_at)+(v.record.depth?' · TrueDepth':'')]),final.length?'최종 검안 기록 선택':'최종 도수를 먼저 확인하세요');
-   const hint=+params.get('visit');
+   const matching=!trial&&String(data.customer?.id)===params.get('customer');
+   const hint=matching?+params.get('visit'):0;
    if(final.some(v=>v.id===hint))$('visit').value=hint;
-   const fit=BVPair.by(data.fittings,+params.get('fitting'));
-   const w=fit&&BVPair.by(data.orders,fit.workorder_id);
+   const fit=matching?BVPair.by(data.fittings,+params.get('fitting')):null;
+   const w=fit?BVPair.by(data.orders,fit.workorder_id):matching?BVPair.by(data.orders,+params.get('order')):null;
    if(w&&!hint){
-     const matches=final.filter(v=>BVPair.sameRx(w.rx,{...v.record.final,ADD:v.record.ADD}));
+     const id=w.calc?.master?.visit;
+     const matches=final.filter(v=>id&&v.id===id);
      if(matches.length===1)$('visit').value=matches[0].id;
    }
    visit();
    if(w&&Array.from($('order').options).some(x=>+x.value===w.id)){
-     $('order').value=w.id;product();$('fitting').value=fit.id;
+     $('order').value=w.id;product();
+     if(fit&&Array.from($('fitting').options).some(x=>+x.value===fit.id))$('fitting').value=fit.id;
    }
    set('sizeSource',data.sizes.map(m=>[m.id,'#'+m.id+' · '+date(m.measured_at)+' · '+m.face_width+' mm']),'직접 입력');
    for(const key of ['front','temple'])set(key,['S','M','L','기타'],'선택');
@@ -229,7 +232,7 @@
      data=await api('/'+id+'/eyewear');
      write('state',data.customer.name+' · '+data.customer.store+' · #'+id+' · 기록 동의 확인');
      $('exam').href='refraction.html?customer='+id;$('profile').href='profile.html?id='+id;
-     $('orderLink').href='workorder.html?customer='+id;$('fitLink').href='fit.html?customer='+id;show('links',true);render(+params.get('pair'));
+     $('orderLink').href='master-order.html?customer='+id;$('fitLink').href='fit.html?customer='+id;show('links',true);render(String(id)===params.get('customer')?+params.get('pair'):null);
    }catch(e){write('state',e.message);$('customer').disabled=false}
  }
  $('customer').onchange=select;

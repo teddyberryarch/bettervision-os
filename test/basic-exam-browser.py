@@ -25,6 +25,13 @@ with sync_playwright() as p:
      data=r.request.post_data_json;posts.append(data)
      return r.fulfill(status=201,json={'ok':True,'receipt':{'id':19,'exam_id':7}})
     return r.fulfill(json={'ok':True,'customer':customer,'consentId':10,'visits':[]})
+   if path=='api/customers':return r.fulfill(json={'customers':[customer]})
+   if path=='api/customer/timeline?id=31':return r.fulfill(json={'ok':True,'customer':customer,'consent':{'required':True},'events':[],'vision':[]})
+   if path=='api/consent?customer_id=31':return r.fulfill(json={'ok':True,'consent':{'required':True}})
+   if path=='api/customers/31/measurements':return r.fulfill(json={'items':[]})
+   if path=='api/optical-visits/31/eyewear':
+    v={'id':19,'created_at':'2026-12-29T00:00:00Z','exam_id':7,'record':posts[0]['record']}
+    return r.fulfill(json={'ok':True,'customer':customer,'consentId':10,'visits':[v],'orders':[{'id':41,'frame':'가상 테','lens':'단초점','calc':{'master':{'visit':19}}},{'id':40,'frame':'기존 테'}],'sizes':[],'fittings':[],'pairs':[],'pos':[],'cares':[]})
    if path.startswith('api/'):return r.fulfill(json={'ok':False},status=404)
    return r.continue_()
   page.route('**/*',route)
@@ -78,8 +85,27 @@ with sync_playwright() as p:
   assert len(run)==1 and run[0]['step']=='unaided-R' and run[0]['trials'][0]['response']=='unsure'
   assert posts[0]['record']['basic']['unaided']['R']==.5
   assert posts[0]['record']['final']['R']['A']==90
-  assert page.get_by_role('link',name='이 손님의 테 판정·가공으로').get_attribute('href')=='workorder.html?customer=31'
+  assert page.get_by_role('link',name='이 손님의 테 판정·가공으로').get_attribute('href')=='master-order.html?customer=31&visit=19'
   assert page.evaluate('document.documentElement.scrollWidth-innerWidth')<=1
+  page.goto(base+'profile.html?id=31')
+  page.wait_for_selector('#visitCount',state='visible')
+  journey=page.locator('#visitCount')
+  assert '확정 기록 #19' in journey.inner_text()
+  assert journey.locator('a[href="fit.html?customer=31&order=41"]').count()==1
+  journey.locator('select').select_option('40')
+  assert '지시서에 확정 검안 연결 없음' in journey.inner_text()
+  journey.locator('select').select_option('new')
+  assert '확정 기록 #19' in journey.inner_text()
+  journey.locator('summary').click()
+  assert '시표 원본 1회' in journey.inner_text()
+  assert journey.locator('a[href="master-order.html?customer=31&visit=19"]').count()==1
+  page.goto(base+'measure.html?customer=31')
+  page.wait_for_function("document.querySelector('#cust').value==='31'")
+  assert page.locator('#toExam').get_attribute('href')=='exam.html?customer=31'
+  page.get_by_role('button',name='예시 값 넣기').click()
+  page.check('#actualReviewed');page.click('#saveMeasure')
+  assert '예시 모드에서는' in page.inner_text('#savemsg')
+  assert len(posts)==1
   assert not errors,errors
   page.close()
  browser.close()

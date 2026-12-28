@@ -434,6 +434,7 @@ async function api(req, res, url){
         const ss=mm[1]!=='adhoc'?await db.getMeasureSession(mm[1]):null;
         const c=await db.getCustomer(ss?ss.customer_id:b.customer_id);
         if(!c || !scopeOK(c.store)) return send(res,403,{ok:false,error:'다른 지점 고객이에요'});
+        if(!(await db.getConsent(c.id))?.required) return send(res,409,{ok:false,error:'필수 기록 동의가 필요합니다.'});
       }
       const r=await db.saveMeasurement(mm[1], b, AUTH_ON?U:(U||{username:'(인증 꺼짐)'}));
       return send(res, r.ok?201:400, r);

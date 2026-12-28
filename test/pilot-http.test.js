@@ -6,6 +6,7 @@ const {spawn}=require('node:child_process');
 const net=require('node:net');
 const {randomUUID}=require('node:crypto');
 const core=require('../public/assets/eyewear-core');
+const journey=require('../public/assets/customer-journey');
 const database=process.env.BV_PILOT_TEST_DATABASE;
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const blank=keys=>Object.fromEntries(keys.map(k=>[k,null]));
@@ -39,6 +40,7 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
     const visit='/api/optical-visits/'+cid,pairPath=visit+'/eyewear';
     await req('GET',visit,null,undefined,401); await req('GET',visit,other,undefined,403);
     await req('GET',visit,store,undefined,409);
+    await req('POST','/api/measure/sessions/adhoc/result',store,{customer_id:cid,pd:64,confidence:1},409);
     const consent=(await req('POST','/api/consent',store,{customer_id:cid,required:true,marketing:false},201)).d.consent.id;
     for(const api of ['aftercare/mine','quotes/mine','measurements/mine']){
       await req('GET','/api/'+api+'?customer_id='+cid,null,undefined,401);
@@ -57,6 +59,7 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
     const exam=(await req('POST',visit,store,examCode,201)).d.receipt;
     assert.ok(exam.exam_id);
     assert.deepEqual((await req('POST',visit,store,examCode,201)).d.receipt,exam);
+    assert.deepEqual(journey.derive((await req('GET',pairPath,store)).d).stages.slice(0,3).map(x=>x.state),['done','done','done']);
     const order=(await req('POST','/api/workorders',store,{customer_id:cid,sku:'CL-M',lens:'단초점'},201)).d.workorder;
     const fit=(await req('POST','/api/fit/result',store,{customer_id:cid,workorder_id:order.id,frame:order.frame,actual:{gap:140,vd:12},target:{gap:140,vd:12}},201)).d.id;
     const post=async(record)=>(await req('POST',pairPath,store,envelope(record),201)).d;
@@ -100,6 +103,8 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
     assert.equal(historical.calc.spec.a,53);assert.equal(historical.calc.master.rev,1);
     const prefill=(await req('GET','/api/fit/prefill?customer_id='+cid+'&order='+wo.id,store)).d;
     assert.equal(prefill.values.frontA,124);assert.equal(prefill.values.templeLen,150);
+    const rough=journey.derive((await req('GET',pairPath,store)).d,wo.id);
+    assert.equal(rough.visit.id,exam.id);assert.equal(rough.stages[4].state,'pending');assert.equal(rough.stages[5].state,'pending');
     const fit2=(await req('POST','/api/fit/result',store,{customer_id:cid,workorder_id:wo.id,frame:wo.frame,actual:{gap:140,vd:12},target:{gap:140,vd:12}},201)).d.id;
     const p2={kind:'pair',visit:exam.id,order:wo.id,fitting:fit2,sale:null,care:null,front:'M',temple:'L',pdR:31,pdL:33,hR:20,hL:21};
     await req('POST',pairPath,store,envelope({...p2,temple:'M'}),409);
@@ -108,7 +113,10 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
     const linked=(await req('POST',client+'/pos',store,pos,201)).d.link;
     assert.equal((await req('POST',client+'/pos',store,pos,201)).d.link.id,linked.id);
     await req('POST',client+'/pos',store,{...pos,order:order.id},409);
-    assert.equal((await req('GET',pairPath,store)).d.pos[0].id,linked.id);
+    const projected=journey.derive((await req('GET',pairPath,store)).d,wo.id);
+    assert.equal(projected.pos.id,linked.id);assert.equal(projected.visit.id,exam.id);
+    assert.equal(projected.stages[4].state,'done');assert.equal(projected.stages[5].state,'done');
+    assert.equal(journey.derive((await req('GET',pairPath,store)).d,order.id).pos,null);
     const posApi='/api/pos-connector';
     const mapping={store:'성수점',provider:'EXTERNAL',externalSku:'EXT-1',localSku:'BV-SAMPLE',expected:0};
     await req('POST',posApi+'/mapping',store,mapping,403);

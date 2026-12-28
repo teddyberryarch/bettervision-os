@@ -25,7 +25,7 @@
   }
   $('preview').replaceChildren(table);
   $('fitLink').href='/fit.html?customer='+data.customer.id+'&order='+w.id;
-  $('pairLink').href='/eyewear.html?customer='+data.customer.id;
+  $('pairLink').href='/eyewear.html?customer='+data.customer.id+'&order='+w.id+'&visit='+m.visit;
   show('orderPreview',true)
  }
  function list(){
@@ -49,11 +49,16 @@
  }
  async function reload(v){
   const cid=$('customer').value;if(!cid)return;const j=await request('/customer/'+cid);if(v!==version)return;
-  data=j;sel('visit',data.visits.map(x=>[x.id,'#'+x.id+' · '+date(x.created_at)]),'최신 확정 검안 선택');if(data.visits.length)$('visit').value=data.visits[0].id;
-  rxInfo();list();show('workCard',true);show('posCard',true);show('orderListCard',true);$('state').textContent=data.customer.name+' · '+data.customer.store+' · 개인정보 동의 확인됨'
+  const previous=$('visit').value;data=j;sel('visit',data.visits.map(x=>[x.id,'#'+x.id+' · '+date(x.created_at)]),'최신 확정 검안 선택');const hint=q.get('customer')===cid?q.get('visit'):null;
+  const target=previous||hint||(data.visits[0]?.id??'');$('visit').value=target;
+  if(!$('visit').value&&hint)$('rxInfo').textContent='지정한 확정 검안 기록을 찾을 수 없습니다.';
+  rxInfo();list();
+  const order=q.get('customer')===cid?data.orders.find(o=>String(o.id)===q.get('order')):null;
+  if(order){$('posOrder').value=order.id;if(order.calc?.master)preview(order)}
+  show('workCard',true);show('posCard',true);show('orderListCard',true);$('state').textContent=data.customer.name+' · '+data.customer.store+' · 개인정보 동의 확인됨'
  }
  async function selectCustomer(){
-  const v=++version;data=null;lastRequest=null;$('workForm').reset();$('posForm').reset();$('date').value=date(new Date());for(const id of ['workCard','posCard','orderListCard','orderPreview'])show(id,false);
+  const v=++version;data=null;lastRequest=null;$('visit').replaceChildren();$('workForm').reset();$('posForm').reset();$('date').value=date(new Date());for(const id of ['workCard','posCard','orderListCard','orderPreview'])show(id,false);
   const cid=$('customer').value;$('consentLink').href='/profile.html?id='+encodeURIComponent(cid);$('visitLink').href='/refraction.html?customer='+encodeURIComponent(cid);
   if(!cid){$('state').textContent='고객을 선택하세요.';return}
   try{await reload(v);productInfo()}catch(e){if(v===version)$('state').textContent=e.message}

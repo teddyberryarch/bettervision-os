@@ -106,12 +106,12 @@ const BVBasicUI=(()=>{
     const r=await api('/'+person.customer.id,{method:'POST',headers:{'Content-Type':'application/json','X-BV-Visit':'1'},body:JSON.stringify(request)});
     receipt=r.receipt;if(!receipt)throw Error('저장 결과를 확인하지 못했습니다.');
     msg.textContent='저장 완료 · 기록 #'+receipt.id+(receipt.exam_id?' · 최종 도수 반영':' · 기존 도수 유지');
-    if(receipt.exam_id){const a=make('a','이 손님의 테 판정·가공으로');a.className='btn small';a.href='workorder.html?customer='+person.customer.id;root.append(a)}
+    if(receipt.exam_id){const a=make('a','이 손님의 테 판정·가공으로');a.className='btn small';a.href='master-order.html?customer='+person.customer.id+'&visit='+receipt.id;root.append(a)}
     document.querySelectorAll('#nextBtn,.ex-presets button').forEach(x=>x.disabled=false);
    }catch(e){msg.textContent=e.message+(attempted?' 동일 요청으로만 다시 시도하거나 고객 이력을 확인하세요.':'');save.disabled=false}
    finally{saving=false}
   });save.id='basicSave';save.disabled=true;confirmBox.onchange=()=>save.disabled=!confirmBox.checked;root.append(label,cl,save,msg)
  }
- function nextUrl(){if(receipt?.exam_id&&person)return 'workorder.html?customer='+person.customer.id;return null}
+ function nextUrl(){if(receipt?.exam_id&&person)return 'master-order.html?customer='+person.customer.id+'&visit='+receipt.id;return null}
  return {init,reset,canReset,renderBinding,fromState,renderResult,nextUrl,mountChart}
 })();
