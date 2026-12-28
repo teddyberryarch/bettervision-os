@@ -73,9 +73,10 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             date=(datetime.date.today()+datetime.timedelta(days=2)).isoformat()
             c.get_by_role('button',name='홈',exact=True).click();c.get_by_role('button',name='예약하기').click();c.get_by_text('연결된 고객 계정의 이름과 연락처를 재사용합니다.').wait_for();assert c.locator('input[name=phone]').count()==0
             c.locator('input[name=date]').fill(date);c.locator('input[name=time]').fill('14:00');c.get_by_role('button',name='예약 신청').click();c.get_by_text('예약 접수 #',exact=False).wait_for()
-            b=call(consumer,'/api/identity/customer/me')['bookings'][0];assert b['status']=='예약 접수' and b['store']=='성수점'
+            b=call(consumer,'/api/identity/customer/me')['bookings'][0];assert b['status']=='예약 접수' and b['store']=='성수점' and b['date']==date and b['time']=='14:00',b
+            assert any(x['id']==b['id'] and x['customer_id']==cid and x['date']==date and x['name']==name for x in call(staff,'/api/identity/reservations')['bookings'])
             call(consumer,'/api/identity/reservations',expected=401);assert not call(other,'/api/identity/reservations')['bookings'];assert not call(other_customer,'/api/identity/customer/me')['bookings'];post(other_customer,'/api/identity/customer/reservations/cancel',{'id':b['id']},403);post(other,'/api/identity/reservations/check-in',{'id':b['id']},403)
-            pro.reload();pro.get_by_role('button',name='예약 확인').click();pro.get_by_text(name+' · '+date,exact=False).wait_for();pro.get_by_role('button',name='방문 확인').click();pro.get_by_text('방문 확인 완료').wait_for();assert call(consumer,'/api/identity/customer/me')['bookings'][0]['status']=='매장 방문'
+            pro.reload();pro.get_by_role('button',name='예약 확인').click();pro.get_by_text('예약 #'+str(b['id'])+' · 신규 안경',exact=True).wait_for(timeout=15000);pro.get_by_text(name+' · '+date,exact=False).wait_for(timeout=15000);pro.get_by_role('button',name='방문 확인').click();pro.get_by_text('방문 확인 완료').wait_for();assert call(consumer,'/api/identity/customer/me')['bookings'][0]['status']=='매장 방문'
             # Capacity and replay: mobile and existing public route share the same reservation table/lock.
             data={'requestId':uid(),'date':date,'time':'15:00','purpose':'픽업'}
             b2=post(consumer,'/api/identity/customer/reservations',data,201)['booking'];assert post(consumer,'/api/identity/customer/reservations',data,201)['booking']['id']==b2['id']
