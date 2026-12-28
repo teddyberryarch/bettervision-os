@@ -61,3 +61,5 @@ showcase-server.js와 /showcase.html 및 public/assets/showcase.css, exam-demo.j
 ## 12/28 — UX-01 기존 검안 화면 개선
 창업자 요청: 기존 OS 전체 구조·디자인·사업개요·접객 흐름 유지, 기존 검안 과정에서 필요한 자동화만 통합, 하루 내 안경사 교육 목표. FOUNDER_VISION FV-005 기록.
 기존 public/exam.html에 exam-assist.js/css, 장비 양안 출력 수치 명시적 미리보기/선택/확인 후 기존 입력란, 시표, 타각 참고와 수동 입력 조정, 양안 추가검사 판단. 기존 legacy 저장 형식 보존; 전체 원본 provenance는 상세 검안에서만. guided-exam 기본/상세 모드 개선, 기존 시연 화면 디자인 통일. test/exam-assist.test.js, 브라우저 기존 exam 흐름 및 기본 모드 회귀. 로컬 52 통과/3 격리 DB 미실행. CI 확인 후 기존 운영 exam 페이지에 안전한 개선만 반영; 실제 파일럿 후 EX-05D2B/06D 등 진행.
+- 최종 UX-01: 개발 6e5656b / Actions 52286759266 성공(55/55 자동 + PC·모바일·격리 DB/API·백업 회귀). 실제 운영 main e2342c96d28e93c50d56addba6d6af642af0a2c6 Railway 성공, 기존 홈과 /exam.html 실제 확인 및 가상 타각값 OD/OS 적용 검증. 기존 DB·인증·업무 흐름 변경 없음. /showcase는 시연만 유지, 홈의 별도 시연 홍보 제거. 전체 개발 브랜치 병합 아님.
+- 정확한 다음 작업: OS_INTEGRATION_MAP.md와 FV-005를 먼저 읽고 main과 검증 브랜치 차이를 비교한다. 특히 기존 exam.html과 상세 기록/기존 고객 식별·결과저장을 한 경로에서 쓰도록 통합하는 설계를 우선한다. 실제 조작 순서와 검사별 가이드를 기존 단계 안에서 개선, 숙련 안경사 검토(EX-05D2B/EX-12B2), 실제 기종·출력 샘플(EX-06D) 확보. 최초 방문자에게 두 이중 검안 시스템을 선택시키지 않는다. 실측·실장비 연결·임상 판단 및 고객 원본·완전 파일럿(EX-07) 미검증. POS 동결. 전체 시스템 리뉴얼이나 새 전용 홈 생성은 하지 않는다.
