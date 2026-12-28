@@ -12,6 +12,19 @@ with sync_playwright() as p:
   page.goto(url+'guided-exam.html')
   page.click('#demo')
   assert '나안 원거리' in page.inner_text('#stepTitle')
+  page.click('#openChart')
+  chart=page.frame_locator('#chartFrame')
+  for field,val in {'widthMm':'52','heightMm':'52','distanceCm':'400'}.items():chart.locator('#'+field).fill(val)
+  chart.locator('#calibrate').click()
+  chart.locator('#present').click()
+  assert chart.locator('#target').is_visible()
+  chart.locator('[data-response="unsure"]').click()
+  assert '불확실 1' in chart.locator('#results').inner_text()
+  chart.locator('#finish').click()
+  chart.locator('#returnRun').click()
+  page.wait_for_selector('#chartDialog',state='hidden')
+  assert '응답 1개' in page.inner_text('#chartHistory')
+  assert page.locator('#trialValue').input_value()==''
   page.fill('#trialValue','0.5');page.fill('#distanceCm','400');page.select_option('#response','unsure');page.select_option('#decision','confirmed')
   page.click('#record');assert '불확실' in page.inner_text('#stepMsg')
   page.select_option('#decision','continue');page.click('#record')
@@ -43,6 +56,14 @@ with sync_playwright() as p:
   assert page.evaluate('document.documentElement.scrollWidth-innerWidth')<=1
   assert not posts,posts
   assert not errors,errors
+  page.goto(url+'chart.html')
+  for field,val in {'widthMm':'52','heightMm':'52','distanceCm':'400'}.items():page.fill('#'+field,val)
+  page.click('#calibrate');page.click('#present');page.click('[data-response="right"]')
+  page.set_viewport_size({'width':width+10,'height':844})
+  page.wait_for_selector('#done')
+  assert '화면 변경으로 중단' in page.inner_text('#finalInfo')
+  assert not posts and not errors
+  page.set_viewport_size({'width':width,'height':844})
   page.goto(url+'exam-lab.html')
   assert '16/16' in page.inner_text('#labSummary')
   page.select_option('#caseSelect','C02')

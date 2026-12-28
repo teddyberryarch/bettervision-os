@@ -35,3 +35,6 @@ EX-01~04: public/guided-exam.html 및 assets/exam-core.js, guided-exam.js/css, r
 검증 브랜치에서 BV-EXAM-2와 BV-EVIDENCE-1 근거 분석/원주 표기 변환/근거별 검토, 반복 타각 파일 수신(BV-AR-CSV-1)과 원본 출처/검사자 선택, 가상 사례실 및 오프라인 QA 계약 구현. 기존 v1 기록 호환. 실제 모델/API·임상 검증·장비 직접 연동 미완료. 로컬 24 통과/1 격리 DB 제외, 16 자체 가상 사례 일치. CI 확인 후 필요시 수정.
 다음 EX-05B: 숙련 안경사 기준 분기표/임상 사례·검사 환경과 시표·반복 오차 검증 및 실제 AI 모델 격리 평가. EX-06B: 아버님 매장 등 실제 자동굴절검사기/렌즈미터/포롭터 모델명과 장비 출력 형식/연결 사양 확보. EX-07 별도 Railway 및 실측 파일럿. POS 동결, 운영 main 미변경. EXAM_PROTOCOL.md와 /development.html 참조.
 - 검증 완료: daff797, Actions 52269533761 전체 녹색. 신규 및 이전 검안 14 + 기존 단위/격리 DB 11 + 인증 HTTP 1 + 백업 복원 1 = 27/27; 모바일·PC 및 신규 사례실·파일 흐름 검증 성공. 다음 EX-05B·EX-06B·EX-07, 이후 BV-MEASURE/OPTICS/LEARNING의 실제 검증. 사용량 중단 시 이 지점에서 재개. 구체적 임상 알고리즘은 안경사 확인과 실제 평가 자료 확보 후 개발하며 운영 main 및 실데이터는 변경하지 않는다.
+
+## 12/28 — 최신 작업 EX-10A / EX-05C
+코드: public/chart.html, assets/chart-core.js/chart-ui.js/chart.css/refraction-plan.js, guided-exam.html/JS/CSS, exam-core.js, optical-visits.js, test/chart-core.test.js, test/pilot-http.test.js, test/eyewear-browser.py. v3 시표 원본/기존 기록 분리, 선행 단계 확인 및 기존 조건 재사용. 로컬 단위 19/19. 먼저 GitHub CI 결과 확인·실패 수정. 이후 EX-10B (환자 화면 및 시표 검증), EX-05D (구면/MPMVA·JCC·적녹·양안·근용 검증된 분기 및 구체 렌즈 변경 흐름), EX-05B 실제 모델 평가, EX-06B 장비 사양, EX-07 격리 파일럿. 실제 시력 또는 처방의 자동 판정, 임상 정확도, 직접 장비 연동·실제 AI 검증 아직 없음. POS 동결, 운영 main/Railway 미변경.
