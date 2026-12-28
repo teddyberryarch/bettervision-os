@@ -13,7 +13,7 @@ const BVBasicUI=(()=>{
   subjective:{pair:pair(s.subj),vd:s.subj.vd},corrected:s.corrected,checks:s.checks,
   binocular:{status:s.binoReview||'',far:s.bino.pD,near:s.bino.pN},
   near:{ADD:s.presby?s.add:'',acuity:s.presby?s.nearVA:{B:'',distanceCm:''},review:s.nearReview},
-  imports:(s.importHistory||[]).filter(x=>x.kind!=='lensmeter'||s.hasGlasses==='yes'),hold:s.hold,chartRuns:s.chartRuns||[],intakeRef:s.intakeRef||null,intakeRiskReviewed:!!s.intakeRiskReviewed
+  imports:(s.importHistory||[]).filter(x=>x.kind!=='lensmeter'||s.hasGlasses==='yes'),hold:s.hold,chartRuns:s.chartRuns||[],intakeRef:s.intakeRef||null,intakeRiskReviewed:!!s.intakeRiskReviewed,detail:s.detail||BVBasicDetail.empty()
  })}
  async function api(path,opts){const r=await fetch('/api/optical-visits'+path,{cache:'no-store',...opts});const j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||'기록 연결을 확인하세요.');return j}
  function reset(){closeChart();generation++;person=null;request=receipt=null;attempted=false;saving=false;renderBinding()}
@@ -93,7 +93,7 @@ const BVBasicUI=(()=>{
   if(!check.ready){const list=make('ul');for(const item of check.pending)list.append(make('li',item));root.append(list)}
   const diff=(a,b,title)=>{const map=B.compare(a,b);if(!map)return;const t=make('p',title),sgn=n=>n>0?'+'+n:String(n);root.append(t);for(const eye of ['R','L']){const x=map[eye];root.append(make('p',(eye==='R'?'우안':'좌안')+' · SPH '+sgn(x.sphere)+'D / CYL '+sgn(x.cylinder)+'D / SE '+sgn(x.sphericalEquivalent)+'D'+(x.axis===null?'':' / 축 차이 '+x.axis+'°')))}};
   diff(objective,subjective,'타각 대비 자각 변화 (마이너스 원주 표기 환산·비교)');
-  chartHistory(root,v.chartRuns);
+  chartHistory(root,v.chartRuns);BVBasicDetailUI.result(root,v.detail);
   const p=B.provenance(v);root.append(make('p','타각 출처: 우안 '+(p.R?BVInstrument.sources[p.R.source]:'수기 / 미확인')+' · 좌안 '+(p.L?BVInstrument.sources[p.L.source]:'수기 / 미확인')));
   if(s.sample||!person||!available){root.append(make('p',s.sample?'가상 예시입니다. 실제 기록은 저장되지 않습니다.':'저장하려면 문진에서 실제 손님을 확인해야 합니다.'));return}
   root.append(make('p',bindText()));

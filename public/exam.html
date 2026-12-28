@@ -116,6 +116,10 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
 <script src="/assets/instrument-core.js"></script>
 <script src="/assets/exam-assist.js"></script>
 <script src="/assets/previsit-core.js"></script>
+<script src="/assets/exam-evidence.js"></script>
+<script src="/assets/exam-decision.js"></script>
+<script src="/assets/basic-detail-core.js"></script>
+<script src="/assets/basic-detail-ui.js"></script>
 <script src="/assets/basic-exam-core.js"></script>
 <script src="/assets/refraction-core.js"></script>
 <script src="/assets/basic-exam-ui.js"></script>
@@ -129,7 +133,7 @@ function resetAll(){
      lm:{R:blankEye(),L:blankEye()},
      va:{R:'',L:'',distanceCm:''}, habitual:{R:'',L:'',distanceCm:''}, corrected:{R:'',L:'',B:'',distanceCm:''}, objectiveMethod:'',
      obj:{R:{S:'',C:'',A:''},L:{S:'',C:'',A:''}},
-     subj:{R:{S:'',C:'',A:''},L:{S:'',C:'',A:''},vd:''}, checks:{sphere:'',jcc:'',color:'',balance:''}, hold:false, nearReview:'', nearVA:{B:'',distanceCm:''}, importHistory:[], chartRuns:[],
+     subj:{R:{S:'',C:'',A:''},L:{S:'',C:'',A:''},vd:''}, checks:{sphere:'',jcc:'',color:'',balance:''}, hold:false, nearReview:'', nearVA:{B:'',distanceCm:''}, importHistory:[], chartRuns:[], detail:BVBasicDetail.empty(),
      bino:{pD:'',pN:''}, binoReview:null, add:'', machineMode:false };
   idx=0; BVBasicUI.reset();render();
 }
@@ -176,6 +180,7 @@ function render(){
   if(assist.parentNode===stage)stage.before(assist);stage.innerHTML=mmBadge(id)+view(id);
   var desc=stage.querySelector('.sdesc');if(desc)desc.after(assist);
   BVExamAssist.mount({root:assist,step:id,state:function(){return S},onSkip:function(){S.binoReview='not-indicated';document.getElementById('b_status').value='not-indicated';next()},chartPath:EX_ASSIST_CHART,detailPath:EX_ASSIST_DETAIL,inlineChart:function(root){BVBasicUI.mountChart(root,id,S)}});
+  if(['subjective','binocular'].includes(id))BVBasicDetailUI.mount(assist,id,S);
   var _ms=document.getElementById('mmsummary'); if(_ms)_ms.innerHTML=mmSummary();
   var _mc=document.getElementById('mmchip'); if(_mc)_mc.className='chip'+(S.machineMode?' mmon':'');
   document.getElementById('backBtn').style.visibility = idx===0?'hidden':'visible';
@@ -276,7 +281,7 @@ function previsitSummary(){
 function updateNearScope(){if(['near','vdt'].includes(g('i_use')))document.getElementById('nearScope').open=true;}
 function option(v,current,label){return '<option value="'+v+'"'+(v===current?' selected':'')+'>'+label+'</option>'}
 function selectCheck(id,value,optional){return '<select id="'+id+'">'+option('',value,'확인 전')+option('performed',value,'실시·확인')+(optional?option('not-indicated',value,'검사자 판단: 해당 없음'):'')+option('deferred',value,'보류')+'</select>'}
-function reviewOptional(){for(const k of ['jcc','color']){const e=document.getElementById('check_'+k);if(e&&!e.value)e.value='not-indicated'}}
+function reviewOptional(){for(const k of ['jcc','color']){const e=document.getElementById('check_'+k);if(e&&!e.value&&!S.detail.trials.some(t=>BVBasicDetail.requiredCheck[t.kind]===k))e.value='not-indicated'}}
 function checkFields(names){var labels={sphere:'운무·구면 확인',jcc:'난시 정밀 확인',color:'적녹 확인',balance:'양안균형'};return '<div class="frow">'+names.map(k=>'<div class="fld"><label>'+labels[k]+'</label>'+selectCheck('check_'+k,S.checks[k],k!=='sphere')+'</div>').join('')+'</div>'}
 function acuityFields(prefix,obj,label){return '<div class="frow">'+Object.keys(obj).map(k=>'<div class="fld"><label>'+label+' '+({R:'우안',L:'좌안',B:'양안',distanceCm:'검사 거리 (cm)'}[k])+'</label><input id="'+prefix+'_'+k+'" inputmode="decimal" value="'+obj[k]+'"></div>').join('')+'</div>'}
 function collectAcuity(prefix,obj){for(const k of Object.keys(obj))obj[k]=g(prefix+'_'+k)}

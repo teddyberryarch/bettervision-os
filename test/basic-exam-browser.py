@@ -19,7 +19,7 @@ with sync_playwright() as p:
    if not r.request.url.startswith(base):return r.abort()
    path=r.request.url[len(base):]
    if path=='api/me':return r.fulfill(json={'authOn':True,'user':{'store':'성수점'}})
-   if path=='api/optical-visits':return r.fulfill(json={'ok':True,'store':'성수점','basicExamFormat':'BV-BASIC-3','customers':[dict(customer,tail='0000')]})
+   if path=='api/optical-visits':return r.fulfill(json={'ok':True,'store':'성수점','basicExamFormat':'BV-BASIC-4','customers':[dict(customer,tail='0000')]})
    if path=='api/identity/customer/me':return r.fulfill(json={'ok':True,'customer':customer,'pairs':[],'feedback':[],'previsit':{'id':22,'form':intakes[0]['form'],'created_at':'2026-12-29T00:00:00Z','fresh':True,'consumed':False} if intakes else None})
    if path=='api/identity/customer/previsit':
     intakes.append(r.request.post_data_json);return r.fulfill(status=201,json={'ok':True,'id':22})
@@ -86,8 +86,28 @@ with sync_playwright() as p:
   page.get_by_role('button',name='출력값 미리보기').click();page.check('#assistVerify');page.click('#assistApply')
   page.click('#nextBtn')
   for k,v in {'subj_R_S':'-1.25','subj_R_C':'-.5','subj_R_A':'90','subj_L_S':'-1','subj_L_C':'0','corrected_R':'1','corrected_L':'1','corrected_B':'1','corrected_distanceCm':'400'}.items():page.fill('#'+k,v)
+  page.locator('#basicComparison summary').click()
+  page.click('#cmpUseRx')
+  assert page.locator('#cmpAS').input_value()=='-1.25'
+  page.fill('#cmpBS','-1.5');page.fill('#cmpBC','-.5');page.fill('#cmpBA','90')
+  page.select_option('#cmpMethod','mpmva');page.select_option('#cmpInstrument','phoropter');page.select_option('#cmpTarget','line');page.fill('#cmpDistance','400')
+  page.locator('#basicComparison [data-compare-response="first"]').click()
+  assert '실제 응답' in page.inner_text('#cmpMsg')
+  page.click('#cmpReverse')
+  page.locator('#basicComparison [data-compare-response="second"]').click()
+  assert '2회' in page.inner_text('#cmpHistory')
+  assert page.locator('#subj_R_S').input_value()=='-1.25'
+  page.locator('#basicComparison [data-compare-response="unsure"]').click()
+  assert '불확실 또는 상충 응답' in page.inner_text('#cmpHistory')
+  page.locator('#cmpHistory select').select_option('repeat-reviewed')
+  page.get_by_role('button',name='근거 확인 완료').click()
+  assert '검사자 근거 검토 기록됨' in page.inner_text('#cmpHistory')
   for k in ['sphere','jcc','color']:page.select_option('#check_'+k,'performed' if k=='sphere' else 'not-indicated')
   page.click('#nextBtn');page.select_option('#check_balance','performed')
+  page.locator('#basicFunctional summary').click()
+  page.select_option('#basicFunctionCorrection','trial');page.fill('#basicFunctionDistance','40')
+  page.fill('#basicFunction_breakCm','12');page.fill('#basicFunction_recoveryCm','14');page.click('#basicFunctionAdd')
+  assert '폭주근점' in page.inner_text('#basicFunctionHistory')
   page.once('dialog',lambda d:d.accept());page.get_by_role('button',name='이번 검사는 해당 없음 · 다음').click()
   assert '기록 확인 완료 가능' in page.inner_text('#basicReview')
   assert page.locator('#basicSave').is_disabled()
@@ -99,6 +119,9 @@ with sync_playwright() as p:
   assert len(run)==1 and run[0]['step']=='unaided-R' and run[0]['trials'][0]['response']=='unsure'
   assert posts[0]['record']['basic']['unaided']['R']==.5
   assert posts[0]['record']['final']['R']['A']==90
+  detail=posts[0]['record']['basic']['detail']
+  assert len(detail['trials'])==3 and detail['trials'][-1]['response']=='unsure' and detail['review'][0]['reason']=='repeat-reviewed'
+  assert len(detail['functional'])==1 and detail['functional'][0]['values']['breakCm']==12
   assert page.get_by_role('link',name='이 손님의 테 판정·가공으로').get_attribute('href')=='master-order.html?customer=31&visit=19'
   assert page.evaluate('document.documentElement.scrollWidth-innerWidth')<=1
   page.goto(base+'profile.html?id=31')
@@ -112,6 +135,7 @@ with sync_playwright() as p:
   assert '확정 기록 #19' in journey.inner_text()
   journey.locator('summary').click()
   assert '시표 원본 1회' in journey.inner_text()
+  assert '상세 비교 3회 · 기능검사 1회' in journey.inner_text()
   assert journey.locator('a[href="master-order.html?customer=31&visit=19"]').count()==1
   page.goto(base+'measure.html?customer=31')
   page.wait_for_function("document.querySelector('#cust').value==='31'")

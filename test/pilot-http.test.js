@@ -251,6 +251,11 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
     assert.equal((await req('GET','/api/optical-visits',store)).d.basicExamFormat,B.format);
     const b=basic.fixture();b.imports=[{kind:'autoref',source:'file',readings:[{row:1,reading:1,eye:'R',rx:basic.rx.R},{row:2,reading:1,eye:'L',rx:basic.rx.L}],selected:{R:1,L:2}}];
     b.chartRuns=[{format:'BV-CHART-1',strategy:'BV-CHART-DEMO-1',id:randomUUID(),step:'unaided-R',type:'E',calibration:{widthMm:52,heightMm:52,distanceCm:400,dpr:1,luminance:null},trials:[{n:1,level:5,direction:'right',response:'unsure',elapsedMs:100}],ended:'operator-stop'}];
+    const BD=require('../public/assets/basic-detail-core');
+    const tr={id:randomUUID(),kind:'sphere',eye:'R',a:basic.rx.R,b:{...basic.rx.R,S:-1.25},response:'first',method:'mpmva',instrument:'phoropter',target:'line',distanceCm:400,acuityA:null,acuityB:null};
+    b.detail=BD.normalize({...BD.empty(),trials:[tr],functional:[{id:randomUUID(),kind:'npc',eye:'B',method:'target',status:'observed',distanceCm:40,correction:'trial',values:{breakCm:12,recoveryCm:14},response:null,reason:null}]});
+    const conflict=BD.append(b.detail,{...tr,id:randomUUID(),response:'second'});
+    await req('POST',basicPath,store,{requestId:randomUUID(),consentId:bc,reviewed:true,record:basic.record({...b,detail:conflict})},400);
     const nr=B.normalize(b),pack={requestId:randomUUID(),consentId:bc,reviewed:true,record:basic.record(nr)};
     const badChart=structuredClone(pack);badChart.requestId=randomUUID();badChart.record.basic.chartRuns[0].step='habitual-R';
     await req('POST',basicPath,store,badChart,400);
@@ -260,7 +265,7 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
     const saved=(await req('POST',basicPath,store,pack,201)).d;
     assert.ok(saved.receipt.exam_id);assert.deepEqual(saved.visits[0].record.basic,nr);
     const tampered=structuredClone(pack);tampered.record.basic.chartRuns[0].trials[0].response='up';await req('POST',basicPath,store,tampered,409);
-    const old=structuredClone(nr);old.format=B.format1;delete old.chartRuns;delete old.intakeRef;delete old.intakeRiskReviewed;
+    const old=structuredClone(nr);old.format=B.format1;delete old.chartRuns;delete old.intakeRef;delete old.intakeRiskReviewed;delete old.detail;
     const legacy=(await req('POST',basicPath,store,{requestId:randomUUID(),consentId:bc,reviewed:true,record:basic.record(old,null)},201)).d;
     assert.equal(legacy.receipt.exam_id,null);assert.deepEqual(legacy.visits[0].record.basic,old);
     assert.deepEqual((await req('POST',basicPath,store,pack,201)).d.receipt,saved.receipt);
