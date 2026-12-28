@@ -12,19 +12,22 @@ base=f'http://127.0.0.1:{server.server_port}/'
 with sync_playwright() as p:
  browser=p.chromium.launch(executable_path=os.environ.get('BV_CHROME') or shutil.which('chromium') or shutil.which('google-chrome'),args=['--no-sandbox'])
  for width in [390,1280]:
-  page=browser.new_page(viewport={'width':width,'height':844});errors=[];posts=[]
+  page=browser.new_page(viewport={'width':width,'height':844});errors=[];posts=[];intakes=[]
   page.on('pageerror',lambda e:errors.append(str(e)))
   customer={'id':31,'name':'가상 사용자','store':'성수점'}
   def route(r):
    if not r.request.url.startswith(base):return r.abort()
    path=r.request.url[len(base):]
    if path=='api/me':return r.fulfill(json={'authOn':True,'user':{'store':'성수점'}})
-   if path=='api/optical-visits':return r.fulfill(json={'ok':True,'store':'성수점','basicExamFormat':'BV-BASIC-2','customers':[dict(customer,tail='0000')]})
+   if path=='api/optical-visits':return r.fulfill(json={'ok':True,'store':'성수점','basicExamFormat':'BV-BASIC-3','customers':[dict(customer,tail='0000')]})
+   if path=='api/identity/customer/me':return r.fulfill(json={'ok':True,'customer':customer,'pairs':[],'feedback':[],'previsit':{'id':22,'form':intakes[0]['form'],'created_at':'2026-12-29T00:00:00Z','fresh':True,'consumed':False} if intakes else None})
+   if path=='api/identity/customer/previsit':
+    intakes.append(r.request.post_data_json);return r.fulfill(status=201,json={'ok':True,'id':22})
    if path=='api/optical-visits/31':
     if r.request.method=='POST':
      data=r.request.post_data_json;posts.append(data)
      return r.fulfill(status=201,json={'ok':True,'receipt':{'id':19,'exam_id':7}})
-    return r.fulfill(json={'ok':True,'customer':customer,'consentId':10,'visits':[]})
+    return r.fulfill(json={'ok':True,'customer':customer,'consentId':10,'visits':[],'previsit':{'id':22,'form':intakes[0]['form'],'created_at':'2026-12-29T00:00:00Z','fresh':True,'consumed':False} if intakes else None})
    if path=='api/customers':return r.fulfill(json={'customers':[customer]})
    if path=='api/customer/timeline?id=31':return r.fulfill(json={'ok':True,'customer':customer,'consent':{'required':True},'events':[],'vision':[]})
    if path=='api/consent?customer_id=31':return r.fulfill(json={'ok':True,'consent':{'required':True}})
@@ -35,6 +38,13 @@ with sync_playwright() as p:
    if path.startswith('api/'):return r.fulfill(json={'ok':False},status=404)
    return r.continue_()
   page.route('**/*',route)
+  page.goto(base+'customer-access.html')
+  page.wait_for_selector('#selfCard',state='visible')
+  page.fill('#previsitAge','33');page.select_option('#previsitUse','far');page.select_option('#previsitGlasses','no')
+  page.check('#previsitSymptoms input[value="none"]');page.select_option('#previsitRiskStatus','answered')
+  page.get_by_role('button',name='문진을 매장에 보내기').click()
+  page.wait_for_function("document.querySelector('#previsitStatus').textContent.includes('문진 전송 완료')")
+  assert len(intakes)==1
   page.goto(base+'exam.html')
   page.get_by_role('button',name='초진 · 단순 근시').click()
   for _ in range(5):page.click('#nextBtn')
@@ -43,6 +53,10 @@ with sync_playwright() as p:
   page.click('#nextBtn') # reset from result
   page.select_option('#basicCustomer','31');page.once('dialog',lambda d:d.accept());page.get_by_role('button',name='손님 확인',exact=True).click()
   page.wait_for_function("document.querySelector('#examBinding').textContent.includes('기록 동의 확인')")
+  assert '손님 앱에서 입력한 문진' in page.inner_text('#stage')
+  assert page.locator('#i_age').input_value()=='33'
+  assert not page.locator('#i_age').is_visible()
+  assert not page.locator('#i_presby').is_visible()
   page.click('#nextBtn')
   for k,v in {'va_R':'.5','va_L':'.4','va_distanceCm':'400'}.items():page.fill('#'+k,v)
   page.select_option('#basicChartStep','unaided-R')
@@ -79,7 +93,7 @@ with sync_playwright() as p:
   assert page.locator('#basicSave').is_disabled()
   page.check('#basicFinal');page.check('#basicVerify');page.click('#basicSave')
   page.wait_for_function("document.querySelector('#basicSaveMsg').textContent.includes('저장 완료')")
-  assert len(posts)==1 and posts[0]['consentId']==10
+  assert len(posts)==1 and posts[0]['consentId']==10 and posts[0]['record']['basic']['intakeRef']==22
   assert posts[0]['record']['basic']['imports'][0]['selected']=={'R':1,'L':2}
   run=posts[0]['record']['basic']['chartRuns']
   assert len(run)==1 and run[0]['step']=='unaided-R' and run[0]['trials'][0]['response']=='unsure'

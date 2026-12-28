@@ -115,6 +115,7 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
 <script src="/assets/exam-core.js"></script>
 <script src="/assets/instrument-core.js"></script>
 <script src="/assets/exam-assist.js"></script>
+<script src="/assets/previsit-core.js"></script>
 <script src="/assets/basic-exam-core.js"></script>
 <script src="/assets/refraction-core.js"></script>
 <script src="/assets/basic-exam-ui.js"></script>
@@ -124,7 +125,7 @@ var EX_ASSIST_CHART='chart.html', EX_ASSIST_DETAIL='guided-exam.html?demo=1';
 function blankEye(){return {S:'',C:'',A:'',ADD:'',PD:''};}
 function resetAll(){
   if(S&&!BVBasicUI.canReset())return;
-  S={sample:false,mode:'new',age:'',use:'far',hasGlasses:'no',presby:false,risk:[],
+  S={sample:false,mode:'new',age:'',use:'far',hasGlasses:'no',presby:false,risk:[],intakeRef:null,intakeForm:null,intakeDate:null,intakeRiskReviewed:false,
      lm:{R:blankEye(),L:blankEye()},
      va:{R:'',L:'',distanceCm:''}, habitual:{R:'',L:'',distanceCm:''}, corrected:{R:'',L:'',B:'',distanceCm:''}, objectiveMethod:'',
      obj:{R:{S:'',C:'',A:''},L:{S:'',C:'',A:''}},
@@ -196,19 +197,23 @@ function view(id){
   if(id==='intake') return ''+
     '<div class="eyebrow">1 · 문진</div><div class="stitle">기본 정보 · 분기</div>'+
     '<div class="sdesc">손님을 확인하고 필요한 검사 범위를 선택하세요.</div>'+
+    (S.intakeForm?previsitSummary()+'<details><summary>고객 정보가 변경된 경우만 수정</summary>':'')+
     '<div class="frow">'+
       '<div class="fld"><label>구분</label><select id="i_mode"><option value="new"'+(S.mode==='new'?' selected':'')+'>초진</option><option value="re"'+(S.mode==='re'?' selected':'')+'>재방문</option></select></div>'+
       '<div class="fld"><label>나이</label><input id="i_age" type="number" placeholder="예: 45" value="'+S.age+'"></div>'+
     '</div>'+
     '<div class="frow">'+
-      '<div class="fld"><label>주 용도</label><select id="i_use"><option value="far"'+(S.use==='far'?' selected':'')+'>원거리</option><option value="near"'+(S.use==='near'?' selected':'')+'>근거리</option><option value="vdt"'+(S.use==='vdt'?' selected':'')+'>VDT·사무</option><option value="drive"'+(S.use==='drive'?' selected':'')+'>운전</option></select></div>'+
+      '<div class="fld"><label>주 용도</label><select id="i_use" onchange="updateNearScope()"><option value="far"'+(S.use==='far'?' selected':'')+'>원거리</option><option value="near"'+(S.use==='near'?' selected':'')+'>근거리</option><option value="vdt"'+(S.use==='vdt'?' selected':'')+'>VDT·사무</option><option value="drive"'+(S.use==='drive'?' selected':'')+'>운전</option></select></div>'+
       '<div class="fld"><label>기존 안경 지참</label><select id="i_glass"><option value="no"'+(S.hasGlasses==='no'?' selected':'')+'>없음</option><option value="yes"'+(S.hasGlasses==='yes'?' selected':'')+'>있음 (렌즈미터)</option></select></div>'+
     '</div>'+
+    (S.intakeForm?'</details>':'')+
+    '<details id="nearScope" '+(S.presby||S.nearReview||['near','vdt'].includes(S.use)||S.intakeForm&&BVPrevisit.prompts(S.intakeForm).near?'open':'')+'><summary>근용 검사 범위 · 필요할 때만</summary>'+
     '<label class="chk"><input type="checkbox" id="i_presby" '+(S.presby?'checked':'')+'> 근용 검사 필요 (검사자 판단)</label>'+
-    '<div class="fld"><label>근용 검사 범위 검토 (근거리 용도인 경우)</label>'+selectCheck('nearReview',S.nearReview,true)+'</div>'+
-    '<div class="sdesc" style="margin:10px 0 4px">위험 소견 (체크 시 의뢰 표시)</div>'+
+    '<div class="fld"><label>근용 검사 범위 검토 (근거리 용도인 경우)</label>'+selectCheck('nearReview',S.nearReview,true)+'</div></details>'+
+    '<details '+(!S.intakeForm||S.risk.length||S.intakeForm.riskStatus==='unsure'?'open':'')+'><summary>위험 소견 · 추가 또는 변경 사항</summary>'+
     chk('r_va','급격한 시력 저하')+chk('r_dip','복시(겹보임)')+chk('r_field','시야 결손')+chk('r_pain','충혈·통증')+chk('r_dm','당뇨 등 전신질환')+
-    '<div class="hint">위험 소견이 있으면 최종 도수 확정을 보류하고 추가 확인·의뢰를 검토합니다.</div>';
+    '<div class="hint">위험 소견이 있으면 최종 도수 확정을 보류하고 추가 확인·의뢰를 검토합니다.</div>'+
+    (S.intakeForm?.riskStatus==='unsure'?'<label class="chk"><input type="checkbox" id="intakeRiskReviewed" '+(S.intakeRiskReviewed?'checked':'')+'> 고객의 미확인 위험 항목을 매장에서 추가 확인했습니다.</label>':'')+'</details>';
 
   if(id==='lensmeter') return ''+
     '<div class="eyebrow">구도수 · 렌즈미터</div><div class="stitle">가져온 안경 측정</div>'+
@@ -238,7 +243,7 @@ function view(id){
     eyeInputs('subj',S.subj)+
     '<div class="frow"><div class="fld"><label>정점간거리 VD (mm)</label><input id="subj_vd" value="'+S.subj.vd+'"></div></div>'+
     '<div class="hint">정점거리를 실제 확인한 경우만 입력합니다. 도수와 축은 실제 검사 결과를 기록하세요.</div>'+
-      '<div class="stitle" style="margin-top:16px">검사 확인</div>'+checkFields(['sphere','jcc','color'])+acuityFields('corrected',S.corrected,'교정시력')+hi;
+      '<div class="stitle" style="margin-top:16px">검사 확인</div>'+checkFields(['sphere','jcc','color'])+'<button type="button" class="btn small ghost" onclick="reviewOptional()">검사자 판단: 미확인 선택검사 해당 없음</button>'+acuityFields('corrected',S.corrected,'교정시력')+hi;
   }
 
   if(id==='binocular'){
@@ -261,8 +266,17 @@ function view(id){
   if(id==='result') return '<div class="eyebrow">7 · 검안 결과</div><div class="stitle">기록 확인 후 다음 업무로</div><div id="resbox"></div>';
   return '';
 }
+function previsitSummary(){
+ var f=S.intakeForm,p=BVPrevisit.prompts(f),P=BVPrevisit;
+ var txt='<div class="hint"><strong>손님 앱에서 입력한 문진 · 다시 질문하지 않음</strong><br>용도: '+P.uses[f.use]+' · 나이: '+(f.age??'미입력')+' · 기존 안경: '+(f.glasses?'지참 예정':'미지참')+'<br>불편: '+f.symptoms.map(x=>P.symptoms[x]).join(' · ')+
+ '<br>위험 소견: '+(f.risk.map(x=>P.risks[x]).join(' · ')||(f.riskStatus==='unsure'?'고객 미확인':'고객 응답: 없음'))+'</div>';
+ if(p.near||p.binocular||p.comfort||p.risk)txt+='<div class="sdesc">고객 답변 기반 추가 확인 후보: '+[p.near?'근거리 불편·용도':null,p.binocular?'피로·두통 관련 확인':null,p.comfort?'착용감·피팅':null,p.risk?'위험 소견 상담':null].filter(Boolean).join(' / ')+' · 검사자 판단</div>';
+ return txt;
+}
+function updateNearScope(){if(['near','vdt'].includes(g('i_use')))document.getElementById('nearScope').open=true;}
 function option(v,current,label){return '<option value="'+v+'"'+(v===current?' selected':'')+'>'+label+'</option>'}
 function selectCheck(id,value,optional){return '<select id="'+id+'">'+option('',value,'확인 전')+option('performed',value,'실시·확인')+(optional?option('not-indicated',value,'검사자 판단: 해당 없음'):'')+option('deferred',value,'보류')+'</select>'}
+function reviewOptional(){for(const k of ['jcc','color']){const e=document.getElementById('check_'+k);if(e&&!e.value)e.value='not-indicated'}}
 function checkFields(names){var labels={sphere:'운무·구면 확인',jcc:'난시 정밀 확인',color:'적녹 확인',balance:'양안균형'};return '<div class="frow">'+names.map(k=>'<div class="fld"><label>'+labels[k]+'</label>'+selectCheck('check_'+k,S.checks[k],k!=='sphere')+'</div>').join('')+'</div>'}
 function acuityFields(prefix,obj,label){return '<div class="frow">'+Object.keys(obj).map(k=>'<div class="fld"><label>'+label+' '+({R:'우안',L:'좌안',B:'양안',distanceCm:'검사 거리 (cm)'}[k])+'</label><input id="'+prefix+'_'+k+'" inputmode="decimal" value="'+obj[k]+'"></div>').join('')+'</div>'}
 function collectAcuity(prefix,obj){for(const k of Object.keys(obj))obj[k]=g(prefix+'_'+k)}
@@ -290,7 +304,8 @@ function collect(id){
     S.mode=g('i_mode'); S.age=g('i_age'); S.use=g('i_use'); S.hasGlasses=g('i_glass');
     S.presby=gc('i_presby'); S.nearReview=g('nearReview'); 
     // 근용 검사 범위는 검사자 판단으로만 설정합니다.
-    S.risk=['r_va','r_dip','r_field','r_pain','r_dm'].filter(function(k){return gc(k);});
+    S.risk=['r_va','r_dip','r_field','r_pain','r_dm'].filter(function(k){return gc(k)||S.intakeForm?.risk.includes(k);});
+    S.intakeRiskReviewed=!!(S.intakeForm&&gc('intakeRiskReviewed'));
   } else if(id==='lensmeter'){
     ['R','L'].forEach(function(s){S.lm[s].S=g('lm_'+s+'_S');S.lm[s].C=g('lm_'+s+'_C');S.lm[s].A=g('lm_'+s+'_A');});
     S.lm.R.PD=g('lm_PD'); S.lm.R.ADD=g('lm_ADD');

@@ -38,7 +38,7 @@ test('comparison normalizes plus-cylinder notation and does not invent missing a
 const C=require('../public/assets/chart-core'),{randomUUID}=require('node:crypto');
 function chartRun(over={}){return {format:C.format,strategy:C.strategy,id:randomUUID(),step:'unaided-R',type:'E',calibration:{widthMm:52,heightMm:52,distanceCm:400,dpr:1,luminance:null},trials:[{n:1,level:5,direction:'right',response:'unsure',elapsedMs:100}],ended:'operator-stop',...over}}
 test('v2 raw digital chart responses persist without determining acuity or final Rx; v1 is backward compatible',()=>{
- const old=fixture();old.format=B.format1;delete old.chartRuns;
+ const old=fixture();old.format=B.format1;delete old.chartRuns;delete old.intakeRef;delete old.intakeRiskReviewed;
  const v1=B.normalize(old);assert.equal(v1.format,'BV-BASIC-1');assert.equal(V.normalize(record(v1)).basic.format,B.format1);assert.ok(!Object.hasOwn(v1,'chartRuns'));
  const f=fixture(),run=chartRun();f.chartRuns=[run];f.unaided.R=null;
  const v=B.normalize(f);assert.deepEqual(v.chartRuns,[run]);assert.equal(v.unaided.R,null);assert.equal(B.status(v).ready,false);
@@ -57,4 +57,10 @@ test('chart scope, duplicate id, capture format and maximum are enforced indepen
  assert.deepEqual(B.normalize({...a,chartRuns:[remote]}).chartRuns,[remote]);
  assert.deepEqual(B.chartSteps({glasses:false,near:false},'va'),['unaided-R','unaided-L']);
  assert.ok(B.chartSteps({glasses:true,near:true}).includes('near-va-B'));
+});
+
+test('v3 intake reference and reviewed unknown risk are structured; earlier formats remain readable',()=>{
+ const v=B.normalize({...fixture(),intakeRef:27,intakeRiskReviewed:true});assert.equal(v.intakeRef,27);assert.equal(V.normalize(record(v)).basic.intakeRiskReviewed,true);
+ assert.throws(()=>B.normalize({...fixture(),intakeRef:0}));assert.throws(()=>B.normalize({...fixture(),intakeRiskReviewed:true}));
+ const prior=fixture();prior.format=B.format2;delete prior.intakeRef;delete prior.intakeRiskReviewed;assert.equal(B.normalize(prior).format,'BV-BASIC-2');
 });

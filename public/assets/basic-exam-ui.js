@@ -13,7 +13,7 @@ const BVBasicUI=(()=>{
   subjective:{pair:pair(s.subj),vd:s.subj.vd},corrected:s.corrected,checks:s.checks,
   binocular:{status:s.binoReview||'',far:s.bino.pD,near:s.bino.pN},
   near:{ADD:s.presby?s.add:'',acuity:s.presby?s.nearVA:{B:'',distanceCm:''},review:s.nearReview},
-  imports:(s.importHistory||[]).filter(x=>x.kind!=='lensmeter'||s.hasGlasses==='yes'),hold:s.hold,chartRuns:s.chartRuns||[]
+  imports:(s.importHistory||[]).filter(x=>x.kind!=='lensmeter'||s.hasGlasses==='yes'),hold:s.hold,chartRuns:s.chartRuns||[],intakeRef:s.intakeRef||null,intakeRiskReviewed:!!s.intakeRiskReviewed
  })}
  async function api(path,opts){const r=await fetch('/api/optical-visits'+path,{cache:'no-store',...opts});const j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||'기록 연결을 확인하세요.');return j}
  function reset(){closeChart();generation++;person=null;request=receipt=null;attempted=false;saving=false;renderBinding()}
@@ -68,20 +68,27 @@ const BVBasicUI=(()=>{
  function bindText(){return person?person.customer.name+' · '+person.customer.store+' · #'+person.customer.id+' (본인·기록 동의 확인)':''}
  function renderBinding(){
   const box=by('examBinding');if(!box)return;box.replaceChildren();if(S.sample){box.append(make('p','가상 예시 · 실제 고객 기록에 저장하지 않습니다.'));return}
-  if(person){box.append(make('strong',bindText()));return}
+  if(person){box.append(make('strong',bindText()));if(S.intakeForm)box.append(make('span',' · 손님 앱 사전 문진 #'+S.intakeRef));else if(person.previsit)box.append(make('span',' · 이전 문진은 만료 또는 사용됨 (현재 변경 사항 확인)'));return}
   if(!available){box.append(make('p','가상 화면 확인 가능 · 통합 실고객 저장은 인증된 파일럿에서 사용합니다.'));return}
   if(cur()!=='intake'){box.append(make('p','손님을 연결하지 않았습니다. 이전으로 돌아가 문진에서 확인하세요.'));return}
   const s=make('select');s.id='basicCustomer';s.append(new Option('손님 선택',''));for(const c of customers)s.append(new Option(c.name+' · '+c.tail+' (#'+c.id+')',c.id));
   const target=new URLSearchParams(location.search).get('customer')||String(window.BVRecord?.load()?.customerId||'');if(customers.some(c=>String(c.id)===target))s.value=target;
   const msg=make('output');const b=button('손님 확인',async()=>{
    const id=Number(s.value),n=++generation;if(!id)return;s.disabled=b.disabled=true;msg.textContent='지점과 기록 동의를 확인 중입니다.';
-   try{const j=await api('/'+id);if(n!==generation||S.sample||cur()!=='intake')return;if(!confirm(j.customer.name+' · '+j.customer.store+' · #'+id+' 본인 고객의 검사입니까?')){msg.textContent='고객 선택을 취소했습니다.';return}person=j;renderBinding()}
+   try{const j=await api('/'+id);if(n!==generation||S.sample||cur()!=='intake')return;if(!confirm(j.customer.name+' · '+j.customer.store+' · #'+id+' 본인 고객의 검사입니까?')){msg.textContent='고객 선택을 취소했습니다.';return}person=j;const pre=j.previsit;
+    if(pre?.fresh&&!pre.consumed){const f=BVPrevisit.normalize(pre.form);S.intakeRef=pre.id;S.intakeForm=f;S.intakeDate=pre.created_at;S.mode=j.previousFinal||j.visits?.length?'re':'new';S.age=f.age??'';S.use=f.use;S.hasGlasses=f.glasses?'yes':'no';S.risk=[...f.risk];render()}else renderBinding()}
    catch(e){if(n===generation)msg.textContent=e.message}finally{s.disabled=b.disabled=false}
   });box.append(make('strong','검사할 손님'),s,b,msg);
  }
  function renderResult(root,s){
   root.replaceChildren();let v;try{v=fromState(s)}catch(e){root.append(make('p','입력값 재확인: '+e.message));return}
-  const check=B.status(v),subjective=B.completePair(v.subjective.pair),objective=B.completePair(v.objective.pair);
+  const check=B.status(v);
+  if(s.intakeForm){const p=BVPrevisit.prompts(s.intakeForm);
+   if(s.intakeForm.risk.length||s.intakeForm.riskStatus==='unsure'&&!v.intakeRiskReviewed)check.pending.push('사전 문진 위험 소견 확인');
+   if(p.near&&!v.intake.near&&v.near.review!=='not-indicated')check.pending.push('근거리 불편·용도에 대한 검사 범위 확인');
+   check.ready=check.pending.length===0;
+  }
+  const subjective=B.completePair(v.subjective.pair),objective=B.completePair(v.objective.pair);
   root.append(make('strong',check.ready?'기록 확인 완료 가능':'아직 확인해야 할 항목'));
   if(!check.ready){const list=make('ul');for(const item of check.pending)list.append(make('li',item));root.append(list)}
   const diff=(a,b,title)=>{const map=B.compare(a,b);if(!map)return;const t=make('p',title),sgn=n=>n>0?'+'+n:String(n);root.append(t);for(const eye of ['R','L']){const x=map[eye];root.append(make('p',(eye==='R'?'우안':'좌안')+' · SPH '+sgn(x.sphere)+'D / CYL '+sgn(x.cylinder)+'D / SE '+sgn(x.sphericalEquivalent)+'D'+(x.axis===null?'':' / 축 차이 '+x.axis+'°')))}};

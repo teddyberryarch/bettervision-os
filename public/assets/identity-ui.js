@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
  const $=x=>document.getElementById(x),el=(tag,t)=>{const n=document.createElement(tag);if(t!==undefined)n.textContent=t;return n},page=document.body.dataset.page;
- let busy=false,last=null;
+ let busy=false,last=null,intakeRequest=null;
  const show=(id,on)=>$(id).hidden=!on, date=t=>new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
  async function req(p,b){const r=await fetch('/api/identity'+p,b?{method:'POST',headers:{'Content-Type':'application/json','X-BV-Identity':'1'},body:JSON.stringify(b)}:{}),j=await r.json();if(!r.ok||!j.ok)throw Object.assign(Error(j.error||'요청 실패'),{status:r.status});return j}
  function row(a,b){const n=el('div');n.className='master-item';const d=el('div');d.append(el('strong',a),el('p',b));n.append(d);return n}
@@ -21,14 +21,25 @@
   $('state').textContent=r.store+' · 대면 고객 확인';show('inviteCard',true);await inbox()
  }
  async function inbox(){const r=await req('/feedback');$('inbox').replaceChildren(...r.items.map(x=>{const n=row(x.name+' · '+x.issue,'안경 #'+x.pair_id+' · '+date(x.created_at)+(x.seen_at?' · 확인함':' · 미확인'));if(!x.seen_at)n.append(action('읽음 표시',async()=>{try{await req('/feedback/seen',{id:x.id});await inbox()}catch(e){$('feedback').textContent=e.message}}));return n}));if(!r.items.length)$('inbox').append(el('p','수신한 착용 응답이 없습니다.'))}
+ function intakeChoices(id,choices){const n=$(id);n.replaceChildren();for(const [k,v] of Object.entries(choices)){const l=el('label');l.className='master-check';const b=el('input');b.type='checkbox';b.value=k;l.append(b,document.createTextNode(' '+v));n.append(l)}}
+ function intakeMark(id,values){for(const x of $(id).querySelectorAll('input'))x.checked=values.includes(x.value)}
+ function intakeSelected(id){return [...$(id).querySelectorAll('input:checked')].map(x=>x.value)}
+ function initIntake(){const P=BVPrevisit;$('previsitUse').replaceChildren(new Option('선택',''),...Object.entries(P.uses).map(([k,v])=>new Option(v,k)));intakeChoices('previsitSymptoms',P.symptoms);intakeChoices('previsitRisks',P.risks);
+  $('previsitSymptoms').onchange=e=>{const x=e.target;if(!x.checked)return;for(const o of $('previsitSymptoms').querySelectorAll('input'))if(o!==x&&(['none','unsure'].includes(x.value)||['none','unsure'].includes(o.value)))o.checked=false};
+ }
+ function showIntake(pre){const f=pre?.form;$('previsitAge').value=f?.age??'';$('previsitUse').value=f?.use??'';$('previsitGlasses').value=f?(f.glasses?'yes':'no'):'';
+  intakeMark('previsitSymptoms',f?.symptoms||[]);intakeMark('previsitRisks',f?.risk||[]);$('previsitRiskStatus').value=pre?.fresh&&!pre.consumed?f.riskStatus:'';
+  $('previsitStatus').textContent=pre?('최근 문진 · '+date(pre.created_at)+(pre.consumed?' · 매장 검사에 연결됨':pre.fresh?' · 매장에서 불러올 수 있습니다.':' · 현재 상태를 확인 후 새로 보내 주세요.')):'문진을 미리 작성하면 매장에서 같은 질문을 반복하지 않습니다.';
+  $('previsitDetails').open=!pre; 
+ }
  async function self(){
-  try{const r=await req('/customer/me');$('state').textContent=r.customer.name+'님 · '+r.customer.store;show('loginCard',false);show('selfCard',true);
+  try{const r=await req('/customer/me');$('state').textContent=r.customer.name+'님 · '+r.customer.store;show('loginCard',false);show('selfCard',true);showIntake(r.previsit);
    $('pairs').replaceChildren(...r.pairs.map(p=>row(p.frame,date(p.created_at)+' · '+p.lens)));
    $('pair').replaceChildren(new Option('안경 선택',''),...r.pairs.map(p=>new Option(p.frame+' · '+date(p.created_at),p.id)));$('history').replaceChildren(...r.feedback.map(f=>row(f.issue,date(f.created_at)+(f.seen_at?' · 매장 확인':' · 매장 확인 대기'))));
    if(!r.pairs.length)$('pairs').append(el('p','인도된 안경 기록이 없습니다.'));
-  }catch(e){show('selfCard',false);show('loginCard',true);$('state').textContent=e.status===401?'매장에서 발급받은 계정으로 로그인하세요.':e.message}
+  }catch(e){$('previsitForm').reset();$('previsitStatus').textContent='';$('previsitMessage').textContent='';intakeRequest=null;show('selfCard',false);show('loginCard',true);$('state').textContent=e.status===401?'매장에서 발급받은 계정으로 로그인하세요.':e.message}
  }
- function form(id,fn){$(id).onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{await fn()}catch(e){($('feedback')||$('state')).textContent=e.message}finally{busy=false}}}
+ function form(id,fn){$(id).onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{await fn()}catch(e){(id==='previsitForm'?$('previsitMessage'):($('feedback')||$('state'))).textContent=e.message}finally{busy=false}}}
  if(page==='staff'){
   $('permission').onchange=()=>$('store').disabled=$('permission').value==='admin';
   form('staffForm',async()=>{const permission=$('permission').value,r=await req('/staff/invite',{username:$('username').value.trim(),permission,role:permission==='admin'?'hq':'store',store:permission==='admin'?null:$('store').value});invite(r);await staff();$('feedback').textContent='초대 발급 완료'});staff().catch(e=>$('state').textContent=e.message)
@@ -37,6 +48,12 @@
  }else if(page==='activate'){
   form('activateForm',async()=>{const r=await req('/activate',{username:$('username').value.trim(),code:$('code').value.trim(),password:$('pass').value});$('activateForm').reset();$('feedback').textContent='활성화 완료. '+(r.kind==='staff'?'직원':'고객')+' 로그인으로 이동하세요.'})
  }else{
+  initIntake();
+  form('previsitForm',async()=>{
+   const f=BVPrevisit.normalize({format:BVPrevisit.format,age:$('previsitAge').value===''?null:Number($('previsitAge').value),use:$('previsitUse').value,glasses:$('previsitGlasses').value==='yes',symptoms:intakeSelected('previsitSymptoms'),risk:intakeSelected('previsitRisks'),riskStatus:$('previsitRiskStatus').value});
+   const sig=JSON.stringify(f);if(intakeRequest?.sig!==sig)intakeRequest={sig,id:crypto.randomUUID()};
+   try{await req('/customer/previsit',{requestId:intakeRequest.id,form:f});intakeRequest=null;await self();$('previsitStatus').textContent='문진 전송 완료 · 매장 검안에서 그대로 불러옵니다.';}catch(e){$('previsitMessage').textContent=e.message}
+  });
   form('loginForm',async()=>{try{await req('/customer/login',{username:$('username').value.trim(),password:$('pass').value});$('pass').value='';await self()}catch(e){$('state').textContent=e.message}});
   form('responseForm',async()=>{const v={pair:+$('pair').value,issue:$('issue').value},sig=JSON.stringify(v);if(last?.sig!==sig)last={sig,id:crypto.randomUUID()};await req('/customer/feedback',{...v,requestId:last.id});last=null;await self();$('feedback').textContent='매장에 전달했습니다.'});
   $('logout').onclick=async()=>{try{await req('/customer/logout',{});$('loginForm').reset();await self()}catch(e){$('state').textContent=e.message}};self()

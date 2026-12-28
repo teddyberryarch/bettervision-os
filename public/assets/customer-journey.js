@@ -61,7 +61,7 @@ const BVCustomerJourney=(()=>{
    for(const v of [...rows(d,'visits')].sort((a,b)=>b.id-a.id).slice(0,10)){
     const r=v.record||{},b=r.basic,entry=el('div');entry.style.cssText='border-top:1px solid var(--line2);padding:8px 0';
     entry.append(el('strong','#'+v.id+' · '+day(v.created_at)+' · '+(v.exam_id&&r.final?'확정':'미확정')));
-    if(b){entry.append(line('나안 '+acu(b.unaided)),line('현용 '+acu(b.habitual)),line('교정 '+acu(b.corrected)),line('근용 '+acu(b.near?.acuity)),line('타각 방법 '+(b.objective?.method||'미기록')+' · 장비 출력 '+(b.imports?.length||0)+'회 · 시표 원본 '+(b.chartRuns?.length||0)+'회'+(b.hold?' · 검사자 보류':'')));
+    if(b){if(b.intakeRef)entry.append(line('손님 앱 문진 #'+b.intakeRef));entry.append(line('나안 '+acu(b.unaided)),line('현용 '+acu(b.habitual)),line('교정 '+acu(b.corrected)),line('근용 '+acu(b.near?.acuity)),line('타각 방법 '+(b.objective?.method||'미기록')+' · 장비 출력 '+(b.imports?.length||0)+'회 · 시표 원본 '+(b.chartRuns?.length||0)+'회'+(b.hold?' · 검사자 보류':'')));
      for(const item of b.imports||[])entry.append(line('장비 · '+item.kind+' / '+item.source+' · '+item.readings.length+'행 · 선택 '+Object.entries(item.selected).map(([k,v])=>k+' '+v+'행').join(', ')));
      for(const run of b.chartRuns||[]){entry.append(line('시표 · '+run.step+' · '+run.type+' · '+run.trials.length+'개 응답 · 거리 '+fmt(run.calibration?.distanceCm)+' cm · '+(run.display?'환자 분리 화면':'매장 화면')+' · '+run.ended))}
     }else entry.append(line([r.depth?'TrueDepth':'',r.objective?'타각':'',r.subjective?'자각':''].filter(Boolean).join(' · ')||'상세 기록'));
