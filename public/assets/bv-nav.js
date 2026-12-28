@@ -114,6 +114,7 @@
   }
   // 페이지가 window.BV_STEP_CHECK()로 기준 미달을 알려 주면 사유를 받고 넘어간다 (예: 피팅)
   if(btn) btn.addEventListener('click', function(){
+    if(page==='exam.html'&&typeof window.BV_EXAM_NEXT==='function'){var target=window.BV_EXAM_NEXT();if(target){var doneNow=get();doneNow.exam=1;set(doneNow);location.href=target;}return;}
     var issue = (typeof window.BV_STEP_CHECK==='function') ? window.BV_STEP_CHECK() : null;
     if(issue) askReason(bar, 'fit_below', STEPS[idx].t, issue, '기준 미달로 넘어가는 사유', finishStep);
     else finishStep();

@@ -1,0 +1,60 @@
+// BV-BASIC-1: actual observations from the existing store wizard.
+// No inferred measurements, automated clinical decisions, or clinical cutoffs.
+'use strict';
+const BVBasicExam=(()=>{
+ const E=typeof module!=='undefined'?require('./exam-core'):BVExam;
+ const I=typeof module!=='undefined'?require('./instrument-core'):BVInstrument;
+ const format='BV-BASIC-1',eyes=['R','L'],checks=['sphere','jcc','color','balance'];
+ const riskCodes=['r_va','r_dip','r_field','r_pain','r_dm'];
+ function need(x,msg='검안 기록 형식을 확인하세요.'){if(!x)throw Error(msg)}
+ function keys(o,ks){need(o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===ks.length&&ks.every(k=>Object.hasOwn(o,k)))}
+ function enumV(x,allowed){need(allowed.includes(x));return x}
+ function value(x,min,max,label){if(x==null||x==='')return null;need(typeof x==='number'||typeof x==='string'&&/^[+-]?(?:\d+(?:\.\d{1,3})?|\.\d{1,3})$/.test(x.trim()),label+' 수치를 확인하세요.');const n=Number(x);need(Number.isFinite(n)&&n>=min&&n<=max,label+' 입력 범위를 확인하세요.');return n===0?0:n}
+ function single(v,label){if(v===null)return null;keys(v,['S','C','A']);const S=value(v.S,-25,25,label+' SPH'),C=value(v.C,-8,8,label+' CYL'),A=value(v.A,0,180,label+' AXIS');need(A===null||Number.isInteger(A),label+' 축을 정수로 기록하세요.');return S===null&&C===null&&A===null?null:{S,C,A}}
+ function pair(v,label){keys(v,eyes);return Object.fromEntries(eyes.map(k=>[k,single(v[k],label+' '+k)]))}
+ function completeEye(x){return !!x&&x.S!==null&&x.C!==null&&(x.C===0||x.A!==null)}
+ function completePair(x){return eyes.every(k=>completeEye(x[k]))?Object.fromEntries(eyes.map(k=>[k,E.rx(x[k])])):null}
+ function acuity(v,near=false){keys(v,near?['B','distanceCm']:['R','L','distanceCm',...(Object.hasOwn(v,'B')?['B']:[])]);return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,k==='distanceCm'?value(x,1,2000,'검사 거리'):value(x,0,5,'시력 '+k)]))}
+ function imports(v){need(Array.isArray(v)&&v.length<=6,'장비 출력은 한 방문에 최대 6번 가져올 수 있습니다.');return v.map((item)=>{
+  keys(item,['kind','source','readings','selected']);need(Object.hasOwn(I.instruments,item.kind)&&Object.hasOwn(I.sources,item.source));need(Array.isArray(item.readings)&&item.readings.length>0&&item.readings.length<=I.max);
+  const seen=new Set();const readings=item.readings.map((x,i)=>{keys(x,['row','reading','eye','rx']);need(x.row===i+1&&Number.isInteger(x.reading)&&x.reading>=1&&x.reading<=30&&eyes.includes(x.eye)&&!seen.has(x.eye+':'+x.reading));seen.add(x.eye+':'+x.reading);return {row:x.row,reading:x.reading,eye:x.eye,rx:E.rx(x.rx)}});
+  need(item.selected&&Object.keys(item.selected).length>0&&Object.keys(item.selected).every(k=>eyes.includes(k)));
+  const selected={};for(const k of eyes){if(!Object.hasOwn(item.selected,k))continue;const row=item.selected[k];need(readings.some(r=>r.row===row&&r.eye===k),'선택한 장비 결과와 원본이 다릅니다.');selected[k]=row}
+  return {kind:item.kind,source:item.source,readings,selected}
+ })}
+ function normalize(v){
+  keys(v,['format','intake','lensmeter','unaided','habitual','objective','subjective','corrected','checks','binocular','near','imports','hold']);need(v.format===format);
+  const i=v.intake;keys(i,['mode','use','glasses','near','risk','age']);need(typeof i.glasses==='boolean'&&typeof i.near==='boolean'&&typeof v.hold==='boolean');need(Array.isArray(i.risk)&&new Set(i.risk).size===i.risk.length&&i.risk.every(x=>riskCodes.includes(x)));
+  const age=value(i.age,0,130,'나이');need(age===null||Number.isInteger(age));
+  const intake={mode:enumV(i.mode,['new','re']),use:enumV(i.use,['far','near','vdt','drive']),glasses:i.glasses,near:i.near,risk:riskCodes.filter(x=>i.risk.includes(x)),age};
+  keys(v.lensmeter,['pair','PD','ADD']);const lensmeter={pair:pair(v.lensmeter.pair,'렌즈미터'),PD:value(v.lensmeter.PD,1,100,'PD'),ADD:value(v.lensmeter.ADD,0,4,'현용 가입도')};
+  keys(v.objective,['pair','method']);const objective={pair:pair(v.objective.pair,'타각'),method:enumV(v.objective.method,['autoref','retinoscopy','other',''])};
+  keys(v.subjective,['pair','vd']);const subjective={pair:pair(v.subjective.pair,'자각'),vd:value(v.subjective.vd,1,40,'측정 정점거리')};
+  keys(v.checks,checks);const reviewed=Object.fromEntries(checks.map(k=>[k,enumV(v.checks[k],['','performed','not-indicated','deferred'])]));need(reviewed.sphere!=='not-indicated','구면검사에는 해당 없음 대신 보류를 기록하세요.');
+  keys(v.binocular,['status','far','near']);const binocular={status:enumV(v.binocular.status,['','observed','not-indicated','deferred']),far:value(v.binocular.far,-100,100,'원거리 사위'),near:value(v.binocular.near,-100,100,'근거리 사위')};need(binocular.status!=='not-indicated'||binocular.far===null&&binocular.near===null);
+  keys(v.near,['ADD','acuity','review']);const near={ADD:value(v.near.ADD,0,4,'가입도'),acuity:acuity(v.near.acuity,true),review:enumV(v.near.review,['','performed','not-indicated','deferred'])};
+  need(intake.near||near.ADD===null&&near.acuity.B===null&&near.acuity.distanceCm===null,'근용 검사 범위를 다시 선택하세요.');
+  need(intake.glasses||!eyes.some(k=>lensmeter.pair[k]||v.habitual[k]!==''&&v.habitual[k]!=null)&&lensmeter.PD===null&&lensmeter.ADD===null,'기존 안경 검사 범위를 다시 선택하세요.');
+  const unaided=acuity(v.unaided),habitual=acuity(v.habitual),corrected=acuity(v.corrected);
+  need(Object.hasOwn(corrected,'B'));
+  return {format,intake,lensmeter,unaided,habitual,objective,subjective,corrected,checks:reviewed,binocular,near,imports:imports(v.imports),hold:v.hold}
+ }
+ function provenance(v,kind='autoref'){const field=kind==='autoref'?v.objective.pair:v.lensmeter.pair;const out={};for(const k of eyes){const item=v.imports.filter(x=>x.kind===kind&&Object.hasOwn(x.selected,k)).at(-1);const row=item?.readings.find(r=>r.row===item.selected[k]);const same=!!row&&JSON.stringify(row.rx)===JSON.stringify(field[k]);out[k]=same?{source:item.source,row:row.row,reading:row.reading}:null}return out}
+ function source(v){const p=provenance(v);return eyes.every(k=>p[k]&&['file','clipboard'].includes(p[k].source))?'csv':'manual'}
+ function status(v){const pending=[];const require=(ok,label)=>{if(!ok)pending.push(label)};
+  const a=x=>eyes.every(k=>x[k]!==null)&&x.distanceCm!==null;
+  if(v.intake.glasses){require(completePair(v.lensmeter.pair),'현용 안경 도수');require(a(v.habitual),'현용 시력·거리')}
+  require(a(v.unaided),'나안 시력·거리');require(completePair(v.objective.pair)&&v.objective.method,'타각 도수·검사 방법');
+  require(completePair(v.subjective.pair),'자각 도수');require(v.checks.sphere==='performed','구면검사 확인');
+  for(const [k,label] of [['jcc','난시 검사'],['color','적녹 검사'],['balance','양안균형']])require(['performed','not-indicated'].includes(v.checks[k]),label+' 실시 여부');
+  require(a(v.corrected)&&v.corrected.B!==null,'교정시력(우·좌·양안)과 거리');
+  require(v.binocular.status==='not-indicated'||v.binocular.status==='observed'&&(v.binocular.far!==null||v.binocular.near!==null),'사위 검토');
+  if(v.intake.near)require(v.near.review==='performed'&&v.near.ADD!==null&&v.near.acuity.B!==null&&v.near.acuity.distanceCm!==null,'근용 도수·시력·거리');
+  else if(['near','vdt'].includes(v.intake.use))require(v.near.review==='not-indicated','근거리 용도에 대한 근용 검사 여부');
+  require(!v.hold&&!v.intake.risk.length,'검사자 보류 또는 위험 소견');
+  return {pending,ready:pending.length===0}
+ }
+ function hasObservation(v){return [v.lensmeter.pair,v.objective.pair,v.subjective.pair].some(p=>eyes.some(k=>p[k]!==null))||[v.unaided,v.habitual,v.corrected,v.near.acuity].some(p=>['R','L','B'].some(k=>p[k]!=null))||v.imports.length>0||v.binocular.far!==null||v.binocular.near!==null||v.near.ADD!==null||v.intake.risk.length>0}
+ return {format,normalize,completePair,source,provenance,status,hasObservation}
+})();
+if(typeof module!=='undefined')module.exports=BVBasicExam;

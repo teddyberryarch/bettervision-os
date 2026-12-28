@@ -30,10 +30,13 @@ const BVExamAssist=(()=>{
    let plan=null,selection={};const apply=button('확인한 값만 입력란 채우기',()=>{
     if(!verify.checked||!plan)return;try{
      const selected=chosen(plan,Object.fromEntries(Object.entries(selection).map(([k,v])=>[k,v.value])));
+     if((state().importHistory||[]).length>=6)throw Error('한 방문의 장비 출력 가져오기는 6회까지입니다. 기존 원본을 확인하세요.');
      for(const [eye,v] of Object.entries(selected))for(const f of fields){const dest=document.getElementById(prefix+'_'+eye+'_'+f);if(!dest)throw Error('검사 화면이 변경되었습니다.');}
      const overwritten=Object.entries(selected).some(([eye,v])=>fields.some(f=>{const dest=document.getElementById(prefix+'_'+eye+'_'+f);return dest.value!==''&&dest.value!==String(v.rx[f]??'')}));
      if(overwritten&&!confirm('선택한 장비값으로 현재 입력란의 기존 값을 변경할까요?'))return;
      for(const [eye,v] of Object.entries(selected))for(const f of fields)document.getElementById(prefix+'_'+eye+'_'+f).value=v.rx[f]??'';
+     state().importHistory=state().importHistory||[];state().importHistory.push({kind:plan.kind,source:plan.source,readings:plan.readings,selected:Object.fromEntries(Object.entries(selected).map(([k,v])=>[k,v.row]))});
+     if(step==='objective'){const method=document.getElementById('objectiveMethod');if(method&&!method.value)method.value='autoref'}
      state().assistOrigins=state().assistOrigins||{};state().assistOrigins[step]={source:plan.source,selected};
      msg.textContent='확인한 '+Object.keys(selected).length+'개 눈의 값이 입력되었습니다. 기존 도수 기록 화면에서 한 번 더 확인한 후 다음으로 진행하세요.';panel.open=false;verify.checked=false;apply.disabled=true;plan=null;preview.replaceChildren();preview.hidden=true;label.hidden=true;
     }catch(e){msg.textContent=e.message}
@@ -45,7 +48,7 @@ const BVExamAssist=(()=>{
    text.oninput=reset;source.onchange=reset;input.onchange=async()=>{const f=input.files[0];reset();if(!f)return;if(f.size>I.maxBytes){msg.textContent='장비 출력 파일 크기를 확인하세요.';return}try{const raw=await f.text();if(!root.contains(input)||active!==step)return;text.value=raw;parse(raw,'file')}catch(e){msg.textContent=e.message}};
    if(state().sample){panel.append(button('가상 장비 출력 예시',()=>{text.value='EYE,SPH,CYL,AXIS\nOD,-1.25,-0.50,90\nOS,-1.00,0,';parse(text.value,'clipboard');msg.textContent='가상 예시입니다. 실제 고객 검사로 저장할 수 없습니다.'}))}
    const prev=state().assistOrigins?.[step];if(prev)root.append(n('p','앞서 '+I.sources[prev.source]+'에서 대조한 값이 있습니다. 현재 입력란이 실제 원본과 일치하는지 확인하세요.'));
-   root.append(msg,n('p','이 화면에서는 숫자 입력만 돕습니다. 상세 검사 원본 저장·직접 포트 수신은 상세 검안 기록에서 지원하며, 실제 제조사별 연동은 검증이 필요합니다.'));
+   root.append(msg,n('p','확인한 구조화 장비 원본은 검안 기록에 함께 저장할 수 있습니다. 직접 포트 수신과 실제 제조사별 연동은 추가 검증이 필요합니다.'));
   }else if(step==='va'){
    show('시표로 검사','시표 화면을 별도 창에서 열 수 있습니다. 검사 거리와 실제 화면 크기를 확인하세요. 실제 시력은 아래 기존 입력란에 검사자가 기록합니다.');
    root.append(button('디지털 시표 열기',()=>window.open(chartPath,'_blank','noopener')));
@@ -64,7 +67,7 @@ const BVExamAssist=(()=>{
     }controls.append(r);
    }
    const d=n('details');d.append(n('summary','세부 도수 입력 도구'),controls,msg);root.append(d);
-   const link=n('a',detailPath.includes('demo=1')?'상세 비교·반복 응답 시연':'상세 비교·반복 응답 기록');link.href=detailPath;link.target='_blank';link.rel='noopener';link.className='btn small ghost';root.append(link,n('p','상세 검안은 별도 기록 화면입니다. 현재 검안 결과가 자동 이전되지는 않습니다.'));
+   const link=n('a',detailPath.includes('demo=1')?'상세 비교·반복 응답 시연':'상세 비교·반복 응답 기록');link.href=detailPath;link.target='_blank';link.rel='noopener';link.className='btn small ghost';if(state().sample)root.append(link,n('p','가상 상세 비교 연습입니다. 현재 검안 결과가 자동 이전되지는 않습니다.'));
   }else if(step==='binocular'){
    show('필요한 양안검사만 실시','추가 검사 필요 여부를 안경사가 판단하세요. 검사하지 않은 수치를 0으로 입력하지 않습니다.');
    root.append(button('이번 검사는 해당 없음 · 다음',()=>{if(['b_pD','b_pN'].some(id=>document.getElementById(id)?.value.trim())){msg.textContent='이미 입력된 측정값이 있습니다. 확인 후 다음으로 진행하세요.';return}if(confirm('이번 방문에서 양안 추가검사를 실시하지 않는다는 검사자 판단을 기록하고 다음으로 진행할까요?'))onSkip()},true),msg);

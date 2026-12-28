@@ -59,14 +59,22 @@ const BVVisit=(()=>{
     return d
   }
   function normalize(v){
-    const guided=Object.hasOwn(v||{},'protocol');
-    keys(v,['depth','objective','source','subjective','final','ADD',...(guided?['protocol']:[])]);
+    const guided=Object.hasOwn(v||{},'protocol'), basic=Object.hasOwn(v||{},'basic');
+    check(!(guided&&basic),'기본 검안과 상세 검안 원본을 혼합할 수 없습니다.');
+    keys(v,['depth','objective','source','subjective','final','ADD',...(guided?['protocol']:[]),...(basic?['basic']:[])]);
     const d=v.depth===null?null:depth(v.depth);
     const o=v.objective===null?null:pair(v.objective),s=v.subjective===null?null:pair(v.subjective);
     const f=v.final===null?null:pair(v.final);
     const engine=guided?(typeof module!=='undefined'?require('./exam-core'):BVExam):null;
     const protocol=guided?engine.normalize(v.protocol):null;
-    check(d||o||s||f||protocol,'기록할 수치를 먼저 입력하세요.');
+    const B=basic?(typeof module!=='undefined'?require('./basic-exam-core'):BVBasicExam):null;
+    const b=basic?B.normalize(v.basic):null;
+    check(d||o||s||f||protocol||b&&B.hasObservation(b),'기록할 수치를 먼저 입력하세요.');
+    if(b){
+      check(JSON.stringify(o)===JSON.stringify(B.completePair(b.objective.pair))&&JSON.stringify(s)===JSON.stringify(B.completePair(b.subjective.pair)),'기본 검안 원본과 요약 수치가 다릅니다.');
+      check(!o||v.source===B.source(b),'장비 출처를 확인하세요.');
+      check(!f||B.status(b).ready&&JSON.stringify(f)===JSON.stringify(s)&&Number(v.ADD)===(b.intake.near?b.near.ADD:0),'검사 확인 또는 보류가 남아 있거나 최종 도수가 확인한 자각값과 다릅니다.');
+    }
     if(protocol){
       check(JSON.stringify(o)===JSON.stringify(engine.pair(protocol,'objective'))&&JSON.stringify(s)===JSON.stringify(engine.pair(protocol,'subjective')),'검안 원본과 요약 수치가 다릅니다.');
       check(!o||v.source===engine.source(protocol),'타각검사 출처를 확인하세요.');
@@ -74,7 +82,7 @@ const BVVisit=(()=>{
     }
     check(o?(['BV-EXAM-5','BV-EXAM-6'].includes(protocol?.format)?['manual','csv','instrument','mixed']:['manual','csv']).includes(v.source):v.source===null);
     check(f||v.ADD===null,'가입도와 최종 도수를 함께 입력하세요.');
-    return {depth:d,objective:o,source:v.source,subjective:s,final:f,ADD:f?number(v.ADD,0,4,'ADD'):null,...(protocol?{protocol}:{})}
+    return {depth:d,objective:o,source:v.source,subjective:s,final:f,ADD:f?number(v.ADD,0,4,'ADD'):null,...(protocol?{protocol}:{}),...(b?{basic:b}:{})}
   }
   function request(v){
     keys(v,['requestId','consentId','reviewed','record']);

@@ -78,7 +78,7 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
       <h2>검안 단계와 도수 기록</h2>
       <div class="sub">기존 검안 순서대로 진행하세요. 장비값 가져오기와 입력 보조 기능으로 반복 입력을 줄입니다. 최종 판단은 안경사가 확인합니다.</div>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn small" href="guided-exam.html">상세 검사 기록 (필요 시)</a><a class="btn small ghost" href="refraction.html">TrueDepth · 굴절검사 기록</a></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn small ghost" href="refraction.html">TrueDepth · 굴절검사 기록</a></div>
   </div>
 
   <div class="card pad">
@@ -92,7 +92,7 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
       <button class="chip" id="mmchip" onclick="toggleMM()">기계 입력 예시</button>
     </div>
     <div class="prog" id="prog"></div>
-    <div id="exambanner"></div>
+    <div id="examBinding" class="exam-assist-row" style="margin-bottom:12px;flex-wrap:wrap"></div>
     <div id="mmsummary"></div>
     <div id="examAssist" hidden></div>
     <div id="stage" class="ex-step"></div>
@@ -109,25 +109,26 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
   <span>표준 준수 · 결과값 본사 귀속</span>
 </div>
 
-<dialog id="reviewBox" style="width:min(96vw,840px);margin:auto;border:0;border-radius:12px;padding:12px">
-<form method="dialog"><button type="submit" class="btn small ghost">검안으로 돌아가기</button></form>
-<iframe id="reviewFrame" title="측정과 도수 기록" style="width:100%;height:78dvh;border:0;margin-top:8px"></iframe></dialog>
 <script src="/assets/bv-record.js"></script>
 <script src="/assets/exam-core.js"></script>
 <script src="/assets/instrument-core.js"></script>
 <script src="/assets/exam-assist.js"></script>
+<script src="/assets/basic-exam-core.js"></script>
+<script src="/assets/refraction-core.js"></script>
+<script src="/assets/basic-exam-ui.js"></script>
 <script>
 var S, idx;
-var EX_ASSIST_CHART='chart.html', EX_ASSIST_DETAIL='guided-exam.html';
+var EX_ASSIST_CHART='chart.html', EX_ASSIST_DETAIL='guided-exam.html?demo=1';
 function blankEye(){return {S:'',C:'',A:'',ADD:'',PD:''};}
 function resetAll(){
+  if(S&&!BVBasicUI.canReset())return;
   S={sample:false,mode:'new',age:'',use:'far',hasGlasses:'no',presby:false,risk:[],
      lm:{R:blankEye(),L:blankEye()},
-     va:{R:'',L:''},
+     va:{R:'',L:'',distanceCm:''}, habitual:{R:'',L:'',distanceCm:''}, corrected:{R:'',L:'',B:'',distanceCm:''}, objectiveMethod:'',
      obj:{R:{S:'',C:'',A:''},L:{S:'',C:'',A:''}},
-     subj:{R:{S:'',C:'',A:''},L:{S:'',C:'',A:''},vd:'12'},
+     subj:{R:{S:'',C:'',A:''},L:{S:'',C:'',A:''},vd:''}, checks:{sphere:'',jcc:'',color:'',balance:''}, hold:false, nearReview:'', nearVA:{B:'',distanceCm:''}, importHistory:[],
      bino:{pD:'',pN:''}, binoReview:null, add:'', machineMode:false };
-  idx=0; render();
+  idx=0; BVBasicUI.reset();render();
 }
 function steps(){
   var a=['intake'];
@@ -140,7 +141,7 @@ function steps(){
 function cur(){return steps()[idx];}
 function num(v){var n=parseFloat(v);return isNaN(n)?null:n;}
 var MM_AUTO=['lensmeter','va','objective'], MM_JUDGE=['subjective','binocular','add'];
-function toggleMM(){ S.machineMode=!S.machineMode; if(S.machineMode) seedMachine(); render(); }
+function toggleMM(){ if(!BVBasicUI.canReset())return; if(!S.sample)resetAll();S.machineMode=!S.machineMode; if(S.machineMode) seedMachine(); render(); }
 function seedMachine(){
   S.sample=true;
   if(S.hasGlasses==='yes'){ if(!S.lm.R.S){S.lm.R={S:'-2.00',C:'-0.75',A:'180',ADD:'',PD:'32'};} if(!S.lm.L.S){S.lm.L={S:'-2.25',C:'-0.50',A:'175',ADD:'',PD:'31'};} }
@@ -171,11 +172,12 @@ function render(){
   var stage=document.getElementById('stage'), assist=document.getElementById('examAssist');
   if(assist.parentNode===stage)stage.before(assist);stage.innerHTML=mmBadge(id)+view(id);
   var desc=stage.querySelector('.sdesc');if(desc)desc.after(assist);
-  BVExamAssist.mount({root:assist,step:id,state:function(){return S},onSkip:function(){S.binoReview='not-indicated';next()},chartPath:EX_ASSIST_CHART,detailPath:EX_ASSIST_DETAIL});
+  BVExamAssist.mount({root:assist,step:id,state:function(){return S},onSkip:function(){S.binoReview='not-indicated';document.getElementById('b_status').value='not-indicated';next()},chartPath:EX_ASSIST_CHART,detailPath:EX_ASSIST_DETAIL});
   var _ms=document.getElementById('mmsummary'); if(_ms)_ms.innerHTML=mmSummary();
   var _mc=document.getElementById('mmchip'); if(_mc)_mc.className='chip'+(S.machineMode?' mmon':'');
   document.getElementById('backBtn').style.visibility = idx===0?'hidden':'visible';
   document.getElementById('nextBtn').textContent = (id==='result')?'처음으로 ↺':'다음 ›';
+  BVBasicUI.renderBinding();
   if(id==='result') buildResult();
 }
 function eyeInputs(pfx,obj,withAdd){
@@ -191,7 +193,7 @@ function eyeInputs(pfx,obj,withAdd){
 function view(id){
   if(id==='intake') return ''+
     '<div class="eyebrow">1 · 문진</div><div class="stitle">기본 정보 · 분기</div>'+
-    '<div class="sdesc">여기서 받은 답에 따라 다음 단계 자동 결정(렌즈미터, 노안, 의뢰).</div>'+
+    '<div class="sdesc">손님을 확인하고 필요한 검사 범위를 선택하세요.</div>'+
     '<div class="frow">'+
       '<div class="fld"><label>구분</label><select id="i_mode"><option value="new"'+(S.mode==='new'?' selected':'')+'>초진</option><option value="re"'+(S.mode==='re'?' selected':'')+'>재방문</option></select></div>'+
       '<div class="fld"><label>나이</label><input id="i_age" type="number" placeholder="예: 45" value="'+S.age+'"></div>'+
@@ -201,9 +203,10 @@ function view(id){
       '<div class="fld"><label>기존 안경 지참</label><select id="i_glass"><option value="no"'+(S.hasGlasses==='no'?' selected':'')+'>없음</option><option value="yes"'+(S.hasGlasses==='yes'?' selected':'')+'>있음 (렌즈미터)</option></select></div>'+
     '</div>'+
     '<label class="chk"><input type="checkbox" id="i_presby" '+(S.presby?'checked':'')+'> 근용 검사 필요 (검사자 판단)</label>'+
+    '<div class="fld"><label>근용 검사 범위 검토 (근거리 용도인 경우)</label>'+selectCheck('nearReview',S.nearReview,true)+'</div>'+
     '<div class="sdesc" style="margin:10px 0 4px">위험 소견 (체크 시 의뢰 표시)</div>'+
     chk('r_va','급격한 시력 저하')+chk('r_dip','복시(겹보임)')+chk('r_field','시야 결손')+chk('r_pain','충혈·통증')+chk('r_dm','당뇨 등 전신질환')+
-    '<div class="hint">앱이 용도에 맞는 렌즈와 코팅 연결. 위험 소견은 안과 의뢰로 전달.</div>';
+    '<div class="hint">위험 소견이 있으면 최종 도수 확정을 보류하고 추가 확인·의뢰를 검토합니다.</div>';
 
   if(id==='lensmeter') return ''+
     '<div class="eyebrow">구도수 · 렌즈미터</div><div class="stitle">가져온 안경 측정</div>'+
@@ -215,13 +218,13 @@ function view(id){
 
   if(id==='va') return ''+
     '<div class="eyebrow">2 · 나안</div><div class="stitle">나안 / 현용 시력</div>'+
-    '<div class="sdesc">교정 전 시력. 이후 타각식·자각식의 기준.</div>'+
-    '<div class="frow"><div class="fld"><label>우안(R) 나안시력</label><input id="va_R" placeholder="예: 0.3" value="'+S.va.R+'"></div>'+
-      '<div class="fld"><label>좌안(L) 나안시력</label><input id="va_L" placeholder="예: 0.4" value="'+S.va.L+'"></div></div>';
+    '<div class="sdesc">실제 시표에서 확인한 나안·현용 시력과 검사 거리를 각각 기록합니다.</div>'+
+    acuityFields('va',S.va,'나안')+(S.hasGlasses==='yes'?acuityFields('habitual',S.habitual,'현용 안경 착용'):'');
 
   if(id==='objective') return ''+
     '<div class="eyebrow">3 · 타각식</div><div class="stitle">자동굴절기 / 레티노</div>'+
     '<div class="sdesc">타각검사 결과를 입력하세요. 자각검사와 별도로 기록합니다.</div>'+
+    '<div class="fld"><label>검사 방법</label><select id="objectiveMethod">'+option('',S.objectiveMethod,'선택')+option('autoref',S.objectiveMethod,'자동굴절검사기')+option('retinoscopy',S.objectiveMethod,'검영법')+option('other',S.objectiveMethod,'기타')+'</select></div>'+
     eyeInputs('obj',S.obj)+
     '<div class="hint">기록할 때 난시가 없으면 CYL에 0을 입력하세요.</div>';
 
@@ -232,17 +235,17 @@ function view(id){
     '<div class="sdesc">MPMVA(최고시력 최저 마이너스)로 시작, 크로스실린더로 난시 정밀 조정, 적녹 균형으로 마무리.</div>'+
     eyeInputs('subj',S.subj)+
     '<div class="frow"><div class="fld"><label>정점간거리 VD (mm)</label><input id="subj_vd" value="'+S.subj.vd+'"></div></div>'+
-    '<div class="hint">표준 VD 12mm. ±4.00D 이상은 조제 단계에서 유효도수로 환산.</div>'+ hi;
+    '<div class="hint">정점거리를 실제 확인한 경우만 입력합니다. 도수와 축은 실제 검사 결과를 기록하세요.</div>'+
+      '<div class="stitle" style="margin-top:16px">검사 확인</div>'+checkFields(['sphere','jcc','color'])+acuityFields('corrected',S.corrected,'교정시력')+hi;
   }
 
   if(id==='binocular'){
     return ''+
     '<div class="eyebrow">5 · 양안시</div><div class="stitle">양안균형 · 사위</div>'+
-    '<div class="sdesc">사위는 부호로 기록. 외사위(+) / 내사위(−). 정상범위 밖이면 프리즘 또는 의뢰.</div>'+
+    '<div class="sdesc">양안균형과 필요 시 사위를 확인합니다. 외사위(+) / 내사위(−). 확인하지 않은 값은 비워 두세요.</div>'+checkFields(['balance'])+
     '<div class="frow"><div class="fld"><label>원거리 사위 (Δ)</label><input id="b_pD" placeholder="예: +1" value="'+S.bino.pD+'"></div>'+
       '<div class="fld"><label>근거리 사위 (Δ)</label><input id="b_pN" placeholder="예: +3" value="'+S.bino.pN+'"></div></div>'+
-    '<div class="hint">정상(초안·Morgan): 원거리 −1~+3, 근거리 0~+6. 벗어나면 경고 표시.</div>'+
-    phoriaNote();
+    '<div class="fld"><label>사위 검사 상태</label><select id="b_status">'+option('',S.binoReview,'선택')+option('observed',S.binoReview,'측정값 기록')+option('not-indicated',S.binoReview,'검사자 판단: 해당 없음')+option('deferred',S.binoReview,'보류')+'</select></div>';
   }
 
   if(id==='add'){
@@ -250,37 +253,27 @@ function view(id){
     '<div class="eyebrow">6 · 가입도</div><div class="stitle">노안 ADD</div>'+
     '<div class="sdesc">근용 가입도. 실제 작업거리와 검사 결과를 바탕으로 검사자가 확인합니다.</div>'+
     '<div class="frow"><div class="fld"><label>가입도 ADD</label><input id="a_add" placeholder="예: +1.75" value="'+S.add+'"></div></div>'+
-    '';
+    acuityFields('nearVA',S.nearVA,'근용 교정시력')+'<div class="fld"><label>근용 검사 확인</label>'+selectCheck('nearReview',S.nearReview,false)+'</div>';
   }
 
-  if(id==='result') return '<div class="eyebrow">7 · 처방 확정</div><div class="stitle">결과값을 조제, 피팅, 9사이즈로 전달</div><div id="resbox"></div>';
+  if(id==='result') return '<div class="eyebrow">7 · 검안 결과</div><div class="stitle">기록 확인 후 다음 업무로</div><div id="resbox"></div>';
   return '';
 }
+function option(v,current,label){return '<option value="'+v+'"'+(v===current?' selected':'')+'>'+label+'</option>'}
+function selectCheck(id,value,optional){return '<select id="'+id+'">'+option('',value,'확인 전')+option('performed',value,'실시·확인')+(optional?option('not-indicated',value,'검사자 판단: 해당 없음'):'')+option('deferred',value,'보류')+'</select>'}
+function checkFields(names){var labels={sphere:'운무·구면 확인',jcc:'난시 정밀 확인',color:'적녹 확인',balance:'양안균형'};return '<div class="frow">'+names.map(k=>'<div class="fld"><label>'+labels[k]+'</label>'+selectCheck('check_'+k,S.checks[k],k!=='sphere')+'</div>').join('')+'</div>'}
+function acuityFields(prefix,obj,label){return '<div class="frow">'+Object.keys(obj).map(k=>'<div class="fld"><label>'+label+' '+({R:'우안',L:'좌안',B:'양안',distanceCm:'검사 거리 (cm)'}[k])+'</label><input id="'+prefix+'_'+k+'" inputmode="decimal" value="'+obj[k]+'"></div>').join('')+'</div>'}
+function collectAcuity(prefix,obj){for(const k of Object.keys(obj))obj[k]=g(prefix+'_'+k)}
 function chk(id,label){return '<label class="chk"><input type="checkbox" id="'+id+'" '+(S.risk.indexOf(id)>=0?'checked':'')+'> '+label+'</label>';}
 
 /* ---------- 라이브 노트 ---------- */
-function highPowerNote(){
-  var m=Math.max(Math.abs(num(g('subj_R_S'))||0),Math.abs(num(g('subj_L_S'))||0));
-  if(m>=4) return '<div class="warn">고도수(|S|≥4.00D). 정점거리 보정과 고굴절률 렌즈 권장.</div>';
-  return '';
-}
-function phoriaNote(){
-  var d=num(g('b_pD')), n=num(g('b_pN')), out=[];
-  if(d!==null&&(d<-1||d>3)) out.push('원거리 사위 '+d+'Δ 정상범위 벗어남');
-  if(n!==null&&(n<0||n>6)) out.push('근거리 사위 '+n+'Δ 정상범위 벗어남');
-  if(out.length) return '<div class="warn">'+out.join(' · ')+'. 프리즘 검토 또는 안과 의뢰.</div>';
-  return '';
-}
-function addSuggest(){
-  var a=num(S.age); if(a===null) return '';
-  if(a<40) return '없음(노안 아님)';
-  if(a<45) return '+1.00'; if(a<50) return '+1.50'; if(a<55) return '+1.75'; if(a<60) return '+2.00'; return '+2.25';
-}
+function highPowerNote(){return ''}
 function g(id){var e=document.getElementById(id);return e?e.value:'';}
 function gc(id){var e=document.getElementById(id);return e?e.checked:false;}
 
 /* ---------- 수집 ---------- */
 function collect(id){
+  if(id==='intake'&&((S.hasGlasses==='yes'&&g('i_glass')==='no'&&(S.importHistory.some(x=>x.kind==='lensmeter')||['R','L'].some(k=>[S.lm[k].S,S.lm[k].C,S.lm[k].A,S.habitual[k]].some(x=>x!==''))))||(S.presby&&!gc('i_presby')&&(S.add!==''||S.nearVA.B!=='')))){alert('이전에 기록한 검사값이 있습니다. 기존 범위를 유지하고 보류하거나 새 검사로 초기화하세요.');return false;}
   for(const x of document.querySelectorAll('#stage input:not([type=checkbox]):not([type=radio])')){
     if(x.closest('#examAssist'))continue;
     const n=x.value.trim().replace(/−/g,'-');
@@ -292,17 +285,17 @@ function collect(id){
   }
   if(id==='intake'){
     S.mode=g('i_mode'); S.age=g('i_age'); S.use=g('i_use'); S.hasGlasses=g('i_glass');
-    S.presby=gc('i_presby'); 
+    S.presby=gc('i_presby'); S.nearReview=g('nearReview'); 
     // 근용 검사 범위는 검사자 판단으로만 설정합니다.
     S.risk=['r_va','r_dip','r_field','r_pain','r_dm'].filter(function(k){return gc(k);});
   } else if(id==='lensmeter'){
     ['R','L'].forEach(function(s){S.lm[s].S=g('lm_'+s+'_S');S.lm[s].C=g('lm_'+s+'_C');S.lm[s].A=g('lm_'+s+'_A');});
     S.lm.R.PD=g('lm_PD'); S.lm.R.ADD=g('lm_ADD');
-  } else if(id==='va'){ S.va.R=g('va_R'); S.va.L=g('va_L');
-  } else if(id==='objective'){ ['R','L'].forEach(function(s){S.obj[s].S=g('obj_'+s+'_S');S.obj[s].C=g('obj_'+s+'_C');S.obj[s].A=g('obj_'+s+'_A');});
-  } else if(id==='subjective'){ ['R','L'].forEach(function(s){S.subj[s].S=g('subj_'+s+'_S');S.subj[s].C=g('subj_'+s+'_C');S.subj[s].A=g('subj_'+s+'_A');}); S.subj.vd=g('subj_vd');
-  } else if(id==='binocular'){ S.bino.pD=g('b_pD'); S.bino.pN=g('b_pN'); if(S.bino.pD!==''||S.bino.pN!=='')S.binoReview='observed';
-  } else if(id==='add'){ S.add=g('a_add'); }
+  } else if(id==='va'){ collectAcuity('va',S.va);if(S.hasGlasses==='yes')collectAcuity('habitual',S.habitual);
+  } else if(id==='objective'){ S.objectiveMethod=g('objectiveMethod'); ['R','L'].forEach(function(s){S.obj[s].S=g('obj_'+s+'_S');S.obj[s].C=g('obj_'+s+'_C');S.obj[s].A=g('obj_'+s+'_A');});
+  } else if(id==='subjective'){ ['R','L'].forEach(function(s){S.subj[s].S=g('subj_'+s+'_S');S.subj[s].C=g('subj_'+s+'_C');S.subj[s].A=g('subj_'+s+'_A');}); S.subj.vd=g('subj_vd');['sphere','jcc','color'].forEach(k=>S.checks[k]=g('check_'+k));collectAcuity('corrected',S.corrected);
+  } else if(id==='binocular'){ S.bino.pD=g('b_pD'); S.bino.pN=g('b_pN'); S.checks.balance=g('check_balance');S.binoReview=g('b_status');if(S.bino.pD!==''||S.bino.pN!=='')S.binoReview='observed';
+  } else if(id==='add'){ S.add=g('a_add');S.nearReview=g('nearReview');collectAcuity('nearVA',S.nearVA); }
 }
 
 /* ---------- 네비 ---------- */
@@ -316,109 +309,21 @@ function next(){
 function back(){ if(collect(cur())===false)return; if(idx>0) idx--; render(); }
 
 /* ---------- 결과 ---------- */
-function flags(){
-  var f=[];
-  if(S.risk.length) f.push({lv:'bad',t:'위험 소견, 안과 의뢰',d:S.risk.map(rl).join(', ')});
-  var d=num(S.bino.pD), n=num(S.bino.pN);
-  if(d!==null&&(d<-1||d>3)) f.push({lv:'warn',t:'원거리 사위 이상',d:d+'Δ, 프리즘/의뢰'});
-  if(n!==null&&(n<0||n>6)) f.push({lv:'warn',t:'근거리 사위 이상',d:n+'Δ, 프리즘/의뢰'});
-  var m=Math.max(Math.abs(num(S.subj.R.S)||0),Math.abs(num(S.subj.L.S)||0));
-  if(m>=4) f.push({lv:'warn',t:'고도수',d:'|S|≥4.00D, 정점거리 보정 + 고굴절률'});
-  return f;
-}
-function rl(k){return {r_va:'시력저하',r_dip:'복시',r_field:'시야결손',r_pain:'충혈·통증',r_dm:'전신질환'}[k]||k;}
-function idxRefr(){
-  var m=Math.max(Math.abs(num(S.subj.R.S)||0),Math.abs(num(S.subj.L.S)||0));
-  if(m>=4) return '1.74'; if(m>=2) return '1.67'; return '1.60';
-}
-function eyeStr(o){var s=(o.S||'·'),c=(o.C||'·'),a=(o.A||'·');return 'S '+s+' / C '+c+' / Ax '+a;}
+function eyeStr(o){return [o.S,o.C,o.A].map(x=>x===''?'—':x).join(' / ')}
 function buildResult(){
-  var fl=flags();
-  var flHtml = fl.length? fl.map(function(f){return '<div class="flagline"><span class="t" style="color:var(--'+f.lv+')">'+f.t+'</span>: '+f.d+'</div>';}).join('') : '<div class="flagline">표시된 확인 항목 없음 (정상 판정 아님)</div>';
-  var bundle={
-    환자:{구분:S.mode==='new'?'초진':'재방문',나이:S.age,용도:S.use,노안:S.presby},
-    구도수_렌즈미터:S.hasGlasses==='yes'?{R:eyeStr(S.lm.R),L:eyeStr(S.lm.L),PD:S.lm.R.PD,ADD:S.lm.R.ADD}:'없음',
-    최종처방:{R:eyeStr(S.subj.R),L:eyeStr(S.subj.L),ADD:S.presby?S.add:'-',VD:S.subj.vd+'mm'},
-    조제:{추천굴절률:idxRefr(),정점거리보정:(Math.max(Math.abs(num(S.subj.R.S)||0),Math.abs(num(S.subj.L.S)||0))>=4)?'필요':'불필요'},
-    양안시:{상태:S.binoReview==='not-indicated'?'검사자 판단: 해당 없음':S.binoReview==='observed'?'관찰값 기록':'미기록',원거리사위:S.bino.pD,근거리사위:S.bino.pN},
-    플래그:fl.map(function(f){return f.t;})
-  };
-  var html=''+
-    '<div class="kv"><div class="k">구분 / 나이</div><div class="v">'+(S.mode==='new'?'초진':'재방문')+' · '+(S.age||'-')+'세 '+(S.presby?'· 노안':'')+'</div>'+
-      '<div class="k">최종 처방 R</div><div class="v">'+eyeStr(S.subj.R)+'</div>'+
-      '<div class="k">최종 처방 L</div><div class="v">'+eyeStr(S.subj.L)+'</div>'+
-      (S.presby?'<div class="k">가입도 ADD</div><div class="v">'+(S.add||'-')+'</div>':'')+
-      '<div class="k">정점거리 VD</div><div class="v">'+S.subj.vd+'mm</div>'+
-      '<div class="k">추천 굴절률</div><div class="v">'+idxRefr()+'</div>'+
-      (S.hasGlasses==='yes'?'<div class="k">구도수(렌즈미터) R</div><div class="v">'+eyeStr(S.lm.R)+'</div>':'')+
-    '</div>'+
-    '<div class="eyebrow" style="margin:14px 0 4px">이상치 · 의뢰 점검</div>'+flHtml+
-    '<div class="eyebrow" style="margin:16px 0 4px">넘겨줄 값 (조제·피팅·9사이즈)</div>'+
-    '<div class="dump">'+JSON.stringify(bundle,null,2)+'</div>'+
-    '<div class="hint">이 값들은 조제(굴절률, 정점보정), 피팅(A4 시트), 9사이즈 매칭으로 그대로 전달. 모든 값은 원본값(1층)과 본사 코드(2층)로 본사 귀속.</div>';
-  // Provisional refraction stays in this page only.
-  document.getElementById('resbox').innerHTML='<div class="eyebrow" style="margin:0 0 4px">지난 처방과 비교 · 저장</div><div id="rxCmp"></div><div style="height:14px"></div>'+html;
-  rxCompare();
+ var box=document.getElementById('resbox');box.replaceChildren();
+ var summary=document.createElement('div');summary.className='kv';
+ for(const [k,v] of [['타각 우 / 좌',eyeStr(S.obj.R)+' | '+eyeStr(S.obj.L)],['자각 우 / 좌',eyeStr(S.subj.R)+' | '+eyeStr(S.subj.L)],['교정시력 우 / 좌 / 양안',[S.corrected.R,S.corrected.L,S.corrected.B].map(x=>x||'—').join(' / ')],['양안시',S.binoReview==='not-indicated'?'검사자 판단: 해당 없음':S.binoReview==='observed'?'관찰값 기록':'미확인'],['정점거리',S.subj.vd?S.subj.vd+' mm':'미측정']]){
+  const a=document.createElement('div'),b=document.createElement('div');a.className='k';a.textContent=k;b.className='v';b.textContent=v;summary.append(a,b)
+ }
+ if(S.presby){const a=document.createElement('p');a.textContent='근용 ADD '+(S.add||'미기록');box.append(a)}
+ box.append(summary);
+ var label=document.createElement('label');label.className='chk';var hold=document.createElement('input');hold.type='checkbox';hold.checked=S.hold;hold.onchange=()=>{S.hold=hold.checked;BVBasicUI.renderResult(review,S)};label.append(hold,document.createTextNode('검사자 보류 · 추가 확인 필요'));box.append(label);
+ var review=document.createElement('div');review.id='basicReview';box.append(review);BVBasicUI.renderResult(review,S);
 }
-/* ---------- [09.24] 검안 보조: 지난 처방과 달라진 점·이상값 (사업계획서 5.5, 12.2 모듈 2) ----------
-   기준값은 시작값이에요. 1호점 안경사가 확정하고 착용 결과로 고쳐요 */
-var RX_RULE={change:0.50, big:1.00, aniso:2.00, axis:20, cylMin:0.75};
-var EX_CUSTS=null;
-function se(o){ var S=parseFloat(o.S), C=parseFloat(o.C)||0; return isFinite(S)?S+C/2:null; }
-function rxCompare(){
-  var box=document.getElementById('rxCmp'); if(!box) return;
-  var rec={}; // A prior desk selection must not bind a new visit silently.
-  if(S.sample){box.textContent='예시 데이터입니다. 실제 기록을 시작하려면 초기화하세요.';return}
-  var clean=function(x){var t=document.createElement('span');t.textContent=String(x||'');return t.innerHTML};
-  var draw=function(){
-    box.innerHTML='<div class="row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="exCust" style="font-size:16px;padding:8px" onchange="rxCmpLoad()"><option value="">손님 선택</option>'+
-      EX_CUSTS.map(function(c){return '<option value="'+c.id+'"'+(String(c.id)===String(rec.customerId||'')?' selected':'')+'>'+clean(c.name)+' · '+clean(c.store)+'</option>';}).join('')+
-      '</select><button class="btn small" onclick="rxSave(this)">도수 확인·저장</button></div><div id="exCmpOut" style="margin-top:8px"></div>';
-    rxCmpLoad();
-  };
-  if(EX_CUSTS) return draw();
-  fetch('/api/customers').then(function(r){return r.json();}).then(function(j){ EX_CUSTS=j.customers||[]; draw(); }).catch(function(){ box.innerHTML='<div class="flagline">손님 목록을 불러오지 못함</div>'; });
-}
-function rxCmpLoad(){
-  var id=document.getElementById('exCust').value, out=document.getElementById('exCmpOut');
-  var now={R:S.subj.R,L:S.subj.L}, f=[], sR=se(now.R), sL=se(now.L);
-  ['R','L'].forEach(function(k){ var o=now[k], Sv=parseFloat(o.S), Cv=parseFloat(o.C)||0, Av=parseFloat(o.A);
-    if(isFinite(Sv)&&(Math.abs(Sv)>20||Math.abs(Cv)>6||(o.A!==''&&(Av<0||Av>180)))) f.push({lv:'bad',t:k+' 입력값 확인',d:'범위를 벗어난 값'}); });
-  if(sR!=null&&sL!=null&&Math.abs(sR-sL)>=RX_RULE.aniso) f.push({lv:'warn',t:'좌우 차이 큼',d:'SE 차 '+Math.abs(sR-sL).toFixed(2)+'D. 상 크기 차이 설명, 적응 확인'});
-  var show=function(prev,pd){
-    if(prev){ ['R','L'].forEach(function(k){ var a=se(now[k]), b=prev[k].S+(prev[k].C||0)/2; if(a==null) return; var d=Math.round((a-b)*100)/100;
-      if(Math.abs(d)>=RX_RULE.big) f.push({lv:'bad',t:k+' 지난 처방보다 '+(d<0?'근시 쪽 ':'원시 쪽 ')+Math.abs(d).toFixed(2)+'D',d:'변화가 커요. 다시 재거나 안과 의뢰 검토 ('+pd+' 처방 기준)'});
-      else if(Math.abs(d)>=RX_RULE.change) f.push({lv:'warn',t:k+' 지난 처방보다 '+Math.abs(d).toFixed(2)+'D 변화',d:'손님에게 달라진 점 설명 ('+pd+' 처방 기준)'});
-      var Cn=Math.abs(parseFloat(now[k].C)||0), An=parseFloat(now[k].A), Ap=prev[k].A||0;
-      if(Cn>=RX_RULE.cylMin&&isFinite(An)){ var da=Math.abs(An-Ap); da=Math.min(da,180-da); if(da>RX_RULE.axis) f.push({lv:'warn',t:k+' 난시 축 '+da+'° 바뀜',d:'축 재확인'}); } }); }
-    out.innerHTML=(prev?'<div class="flagline">지난 처방 ('+pd+'): R S '+prev.R.S.toFixed(2)+' C '+(prev.R.C||0).toFixed(2)+' / L S '+prev.L.S.toFixed(2)+' C '+(prev.L.C||0).toFixed(2)+'</div>':'<div class="flagline">'+(id?'지난 검안 기록 없음. 첫 기록으로 저장':'손님을 고르면 지난 처방과 비교')+'</div>')+
-      (f.length?f.map(function(x){return '<div class="flagline"><span class="t" style="color:var(--'+x.lv+')">'+x.t+'</span>: '+x.d+'</div>';}).join(''):(prev?'<div class="flagline">지난 처방과 큰 차이 없음</div>':''))+
-      '<div class="flagline" style="color:var(--muted)">기준: 변화 '+RX_RULE.change.toFixed(2)+'D 이상 표시, '+RX_RULE.big.toFixed(2)+'D 이상 다시 확인, 좌우 '+RX_RULE.aniso.toFixed(2)+'D. 시작값이고 1호점 안경사가 확정</div>';
-  };
-  if(!id){ show(null); return; }
-  fetch('/api/customers/'+id+'/vision').then(function(r){return r.json();}).then(function(j){ var me=(j.members||[]).filter(function(m){return m.member==='본인';})[0];
-    if(!me||!me.exams.length) return show(null); var l=me.exams[me.exams.length-1]; show({R:l.R,L:l.L},l.date); }).catch(function(){ show(null); });
-}
-function rxSave(btn){
-  var id=Number(document.getElementById('exCust').value),out=document.getElementById('exCmpOut');
-  if(!id||S.sample){out.textContent='실제 검안값을 입력하고 손님을 선택하세요.';return}
-  var copy=function(x){return {R:x.R,L:x.L}};
-  var any=function(x){return [x.R,x.L].some(function(r){return [r.S,r.C,r.A].some(function(t){return t!==''})})};
-  var dlg=document.getElementById('reviewBox'),frame=document.getElementById('reviewFrame');
-  var data={type:'BV_EXAM_INPUT',customer:id,objective:any(S.obj)?copy(S.obj):null,subjective:any(S.subj)?copy(S.subj):null,add:S.presby?S.add:''};
-  function listen(e){
-    if(e.origin!==location.origin||e.source!==frame.contentWindow||e.data?.customer!==id)return;
-    if(e.data.type==='BV_VISIT_READY')frame.contentWindow.postMessage(data,location.origin);
-    if(e.data.type==='BV_VISIT_SAVED'){btn.disabled=true;btn.textContent='저장 완료';out.textContent='손님 이력에서 기록을 확인하세요.'}
-  }
-  window.addEventListener('message',listen);
-  dlg.onclose=function(){window.removeEventListener('message',listen);frame.src='about:blank'};
-  frame.src='refraction.html?customer='+id;dlg.showModal();
-}
-
 /* ---------- 시나리오 프리셋 ---------- */
 function preset(kind){
-  resetAll();S.sample=true;
+  if(!BVBasicUI.canReset())return;resetAll();S.sample=true;
   if(kind==='myopia'){ S.mode='new';S.age='28';S.use='far';S.hasGlasses='no';S.presby=false;
     S.obj={R:{S:'-2.25',C:'-0.50',A:'180'},L:{S:'-2.00',C:'',A:''}};
     S.subj={R:{S:'-2.25',C:'-0.50',A:'180'},L:{S:'-2.00',C:'-0.25',A:'175'},vd:'12'};
@@ -438,10 +343,15 @@ function preset(kind){
     S.obj={R:{S:'-3.00',C:'-0.75',A:'10'},L:{S:'-3.25',C:'-0.50',A:'170'}};
     S.va={R:'0.15',L:'0.15'}; S.add='+1.00'; S.bino={pD:'+1',pN:'+3'};
   }
+  for(const group of [S.obj,S.subj,S.lm])for(const eye of ['R','L'])if(group[eye].S!==''&&group[eye].C==='')group[eye].C='0';
+  S.va.distanceCm='400';S.objectiveMethod='autoref';S.corrected={R:'1.0',L:'1.0',B:'1.0',distanceCm:'400'};
+  S.checks={sphere:'performed',jcc:'performed',color:'performed',balance:'performed'};
+  if(S.hasGlasses==='yes')S.habitual={R:'0.7',L:'0.8',distanceCm:'400'};
+  if(S.presby){S.nearVA={B:'0.8',distanceCm:'40'};S.nearReview='performed'}
   idx=0; render();
 }
-resetAll();
-(function(){var r=(window.BVRecord&&BVRecord.load)?BVRecord.load():null;var b=document.getElementById("exambanner");if(b)b.innerHTML=r?BVRecord.banner(r,"검안"):"";})();
+resetAll(); BVBasicUI.init();
+window.BV_EXAM_NEXT=()=>{const url=BVBasicUI.nextUrl();if(url)return url;alert('실제 검안 결과를 확인·저장한 후 테 판정으로 진행하세요. 가상 예시는 상단 메뉴에서 다른 화면을 볼 수 있습니다.');return null};
 </script>
 <script src="/assets/bv-nav.js"></script>
 </body>

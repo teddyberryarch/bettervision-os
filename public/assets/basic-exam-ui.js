@@ -1,0 +1,67 @@
+// Existing wizard: explicit customer binding, one reviewed save, no duplicate entry.
+'use strict';
+const BVBasicUI=(()=>{
+ const B=BVBasicExam, V=BVVisit, by=id=>document.getElementById(id);
+ let person=null, customers=null, available=false, generation=0, request=null, receipt=null, saving=false, attempted=false;
+ const make=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el};
+ const button=(text,fn)=>{const b=make('button',text);b.type='button';b.className='btn small';b.onclick=fn;return b};
+ const pair=x=>Object.fromEntries(['R','L'].map(k=>[k,{S:x[k].S,C:x[k].C,A:x[k].A}]));
+ function fromState(s){return B.normalize({
+  format:B.format,intake:{mode:s.mode,use:s.use,glasses:s.hasGlasses==='yes',near:s.presby,risk:s.risk,age:s.age},
+  lensmeter:{pair:pair(s.hasGlasses==='yes'?s.lm:{R:{S:'',C:'',A:''},L:{S:'',C:'',A:''}}),PD:s.hasGlasses==='yes'?s.lm.R.PD:'',ADD:s.hasGlasses==='yes'?s.lm.R.ADD:''},
+  unaided:s.va,habitual:s.hasGlasses==='yes'?s.habitual:{R:'',L:'',distanceCm:''},objective:{pair:pair(s.obj),method:s.objectiveMethod},
+  subjective:{pair:pair(s.subj),vd:s.subj.vd},corrected:s.corrected,checks:s.checks,
+  binocular:{status:s.binoReview||'',far:s.bino.pD,near:s.bino.pN},
+  near:{ADD:s.presby?s.add:'',acuity:s.presby?s.nearVA:{B:'',distanceCm:''},review:s.nearReview},
+  imports:(s.importHistory||[]).filter(x=>x.kind!=='lensmeter'||s.hasGlasses==='yes'),hold:s.hold
+ })}
+ async function api(path,opts){const r=await fetch('/api/optical-visits'+path,{cache:'no-store',...opts});const j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||'기록 연결을 확인하세요.');return j}
+ function reset(){generation++;person=null;request=receipt=null;attempted=false;saving=false;renderBinding()}
+ function canReset(){return !saving&&!attempted||!!receipt}
+ async function init(){try{const j=await api('');if(j.basicExamFormat!==B.format)throw Error('현재 서비스에서는 통합 검안 저장이 활성화되지 않았습니다.');customers=j.customers;available=true}catch{available=false}renderBinding()}
+ function bindText(){return person?person.customer.name+' · '+person.customer.store+' · #'+person.customer.id+' (본인·기록 동의 확인)':''}
+ function renderBinding(){
+  const box=by('examBinding');if(!box)return;box.replaceChildren();if(S.sample){box.append(make('p','가상 예시 · 실제 고객 기록에 저장하지 않습니다.'));return}
+  if(person){box.append(make('strong',bindText()));return}
+  if(!available){box.append(make('p','가상 화면 확인 가능 · 통합 실고객 저장은 인증된 파일럿에서 사용합니다.'));return}
+  if(cur()!=='intake'){box.append(make('p','손님을 연결하지 않았습니다. 이전으로 돌아가 문진에서 확인하세요.'));return}
+  const s=make('select');s.id='basicCustomer';s.append(new Option('손님 선택',''));for(const c of customers)s.append(new Option(c.name+' · '+c.tail+' (#'+c.id+')',c.id));
+  const msg=make('output');const b=button('손님 확인',async()=>{
+   const id=Number(s.value),n=++generation;if(!id)return;s.disabled=b.disabled=true;msg.textContent='지점과 기록 동의를 확인 중입니다.';
+   try{const j=await api('/'+id);if(n!==generation||S.sample||cur()!=='intake')return;if(!confirm(j.customer.name+' · '+j.customer.store+' · #'+id+' 본인 고객의 검사입니까?')){msg.textContent='고객 선택을 취소했습니다.';return}person=j;renderBinding()}
+   catch(e){if(n===generation)msg.textContent=e.message}finally{s.disabled=b.disabled=false}
+  });box.append(make('strong','검사할 손님'),s,b,msg);
+ }
+ function renderResult(root,s){
+  root.replaceChildren();let v;try{v=fromState(s)}catch(e){root.append(make('p','입력값 재확인: '+e.message));return}
+  const check=B.status(v),subjective=B.completePair(v.subjective.pair),objective=B.completePair(v.objective.pair);
+  root.append(make('strong',check.ready?'기록 확인 완료 가능':'아직 확인해야 할 항목'));
+  if(!check.ready){const list=make('ul');for(const item of check.pending)list.append(make('li',item));root.append(list)}
+  const p=B.provenance(v);root.append(make('p','타각 출처: 우안 '+(p.R?BVInstrument.sources[p.R.source]:'수기 / 미확인')+' · 좌안 '+(p.L?BVInstrument.sources[p.L.source]:'수기 / 미확인')));
+  if(s.sample||!person||!available){root.append(make('p',s.sample?'가상 예시입니다. 실제 기록은 저장되지 않습니다.':'저장하려면 문진에서 실제 손님을 확인해야 합니다.'));return}
+  root.append(make('p',bindText()));
+  if(person.previousFinal){const q=person.previousFinal;root.append(make('p','지난 확정 도수 ('+q.date+'): 우안 '+q.pair.R.S+' / '+q.pair.R.C+' / '+(q.pair.R.A??'—')+' · 좌안 '+q.pair.L.S+' / '+q.pair.L.C+' / '+(q.pair.L.A??'—')))}
+  if(receipt){root.append(make('p','저장 완료 · 기록 #'+receipt.id+(receipt.exam_id?' · 최종 도수 반영':' · 검사 기록만 저장')));return}
+  const confirmBox=make('input');confirmBox.type='checkbox';confirmBox.id='basicVerify';const label=make('label');label.className='chk';label.append(confirmBox,make('span','손님, 좌우 및 입력 수치를 실제 검사 결과와 대조했습니다.'));
+  const finalBox=make('input');finalBox.type='checkbox';finalBox.id='basicFinal';finalBox.disabled=!check.ready;const cl=make('label');cl.className='chk';cl.append(finalBox,make('span','확인한 자각값을 최종 도수로 확정합니다. (미선택 시 검사 기록만 저장)'));
+  const msg=make('output');msg.id='basicSaveMsg';const save=button('검안 기록 저장',async()=>{
+   if(!confirmBox.checked||saving||receipt)return;
+   try{
+    if(!request){
+     const final=finalBox.checked?subjective:null;
+     const record=V.normalize({depth:null,objective,source:objective?B.source(v):null,subjective,final,ADD:final?(v.intake.near?v.near.ADD:0):null,basic:v});
+     request={requestId:crypto.randomUUID(),consentId:person.consentId,reviewed:true,record};
+    }
+    saving=true;attempted=true;save.disabled=confirmBox.disabled=finalBox.disabled=true;document.querySelectorAll('#backBtn,#nextBtn,.ex-presets button,#resbox > label input').forEach(x=>x.disabled=true);msg.textContent='저장 중입니다.';
+    const r=await api('/'+person.customer.id,{method:'POST',headers:{'Content-Type':'application/json','X-BV-Visit':'1'},body:JSON.stringify(request)});
+    receipt=r.receipt;if(!receipt)throw Error('저장 결과를 확인하지 못했습니다.');
+    msg.textContent='저장 완료 · 기록 #'+receipt.id+(receipt.exam_id?' · 최종 도수 반영':' · 기존 도수 유지');
+    if(receipt.exam_id){const a=make('a','이 손님의 테 판정·가공으로');a.className='btn small';a.href='workorder.html?customer='+person.customer.id;root.append(a)}
+    document.querySelectorAll('#nextBtn,.ex-presets button').forEach(x=>x.disabled=false);
+   }catch(e){msg.textContent=e.message+(attempted?' 동일 요청으로만 다시 시도하거나 고객 이력을 확인하세요.':'');save.disabled=false}
+   finally{saving=false}
+  });save.id='basicSave';save.disabled=true;confirmBox.onchange=()=>save.disabled=!confirmBox.checked;root.append(label,cl,save,msg)
+ }
+ function nextUrl(){if(receipt?.exam_id&&person)return 'workorder.html?customer='+person.customer.id;return null}
+ return {init,reset,canReset,renderBinding,fromState,renderResult,nextUrl}
+})();

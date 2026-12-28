@@ -217,6 +217,22 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
     await req('POST','/api/consent',store,{customer_id:guidedIds[0],required:false},201);
     assert.deepEqual((await req('GET',qualityPath,hq)).d.items,[]);
 
+    // Existing wizard: one atomic reviewed final, instrument trace, same customer workorder.
+    const basic=require('./fixtures/basic-exam'), B=require('../public/assets/basic-exam-core');
+    const basicId=(await req('POST','/api/customers',store,{name:'Synthetic existing wizard'},201)).d.id;
+    const basicPath='/api/optical-visits/'+basicId;
+    const bc=(await req('POST','/api/consent',store,{customer_id:basicId,required:true,marketing:false},201)).d.consent.id;
+    assert.equal((await req('GET','/api/optical-visits',store)).d.basicExamFormat,B.format);
+    const b=basic.fixture();b.imports=[{kind:'autoref',source:'file',readings:[{row:1,reading:1,eye:'R',rx:basic.rx.R},{row:2,reading:1,eye:'L',rx:basic.rx.L}],selected:{R:1,L:2}}];
+    const nr=B.normalize(b),pack={requestId:randomUUID(),consentId:bc,reviewed:true,record:basic.record(nr)};
+    await req('POST',basicPath,other,pack,403);
+    const incomplete=structuredClone(pack);incomplete.requestId=randomUUID();incomplete.record.basic.corrected.B=null;
+    await req('POST',basicPath,store,incomplete,400);
+    const saved=(await req('POST',basicPath,store,pack,201)).d;
+    assert.ok(saved.receipt.exam_id);assert.deepEqual(saved.visits[0].record.basic,nr);
+    assert.deepEqual((await req('POST',basicPath,store,pack,201)).d.receipt,saved.receipt);
+    const seen=(await req('GET','/api/customers/'+basicId+'/vision',store)).d;assert.equal(seen.members.find(m=>m.member==='본인').exams.length,1);
+
   }finally{
     if(child){child.kill();await new Promise(r=>{if(child.exitCode!==null||child.signalCode!==null)r();else child.once('exit',r)})}
     await pg.end();

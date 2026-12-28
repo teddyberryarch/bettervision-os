@@ -110,7 +110,7 @@ async function api(req,res,url,staff,pool,authOn){
     if(!pool)fail(503,'DB 연결을 확인하세요. 임시 메모리에 저장하지 않습니다.');
     if(url.pathname==='/api/optical-visits'&&req.method==='GET'){
       const {rows}=await pool.query("SELECT id,name,right(regexp_replace(coalesce(phone,''),'[^0-9]','','g'),4) AS tail FROM customers WHERE store=$1 ORDER BY name,id",[staff.store]);
-      return send(res,200,{ok:true,store:staff.store,customers:rows});
+      return send(res,200,{ok:true,store:staff.store,customers:rows,basicExamFormat:require('./public/assets/basic-exam-core').format});
     }
     if(url.pathname==='/api/optical-visits/due'&&req.method==='GET'){
       await initialize(pool);
