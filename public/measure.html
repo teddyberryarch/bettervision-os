@@ -27,7 +27,7 @@
 <div class="card pad sec">
 <div class="ctitle">0 · 손님</div>
 <div class="fld" style="margin-bottom:6px"><label>손님 선택</label><select id="cust" onchange="pickCust()" style="width:100%;font-size:17px;border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:#fff"><option value="">불러오는 중…</option></select></div>
-<div id="custInfo" style="font-size:15px;color:var(--muted)"></div>
+<div id="custInfo" style="font-size:15px;color:var(--muted)"></div><div id="selfMeasureInfo" style="font-size:14px;margin-top:8px" role="status"></div>
 <div class="fld" id="newNameWrap" style="margin-top:8px;display:none"><label>새 손님 이름</label><input id="cname" placeholder="이름" style="width:100%;font-size:17px;border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:#fff"></div>
 </div>
 <div class="card pad sec">
@@ -66,7 +66,10 @@
 <script src="/assets/bv-size-engine.js"></script>
 <script src="/assets/bv-record.js"></script>
 <script src="/assets/bv-measure.js"></script>
+<script src="/assets/chart-core.js"></script><script src="/assets/self-evidence-core.js"></script>
 <script>
+var selfMeasureGeneration=0;
+function loadSelfMeasure(c){const root=document.getElementById("selfMeasureInfo"),gen=++selfMeasureGeneration;root.replaceChildren();if(!c)return;fetch("/api/optical-visits/"+c.id,{cache:"no-store"}).then(r=>r.json()).then(j=>{if(gen!==selfMeasureGeneration||!j.ok)return;for(const x of j.selfEvidence||[]){if(x.evidence.kind!=="face")continue;const p=document.createElement("p");p.className="note";p.textContent="손님 앱 참고 원본 #"+x.id+" · "+BVSelfEvidence.describe(x.evidence)+" (매장 실측값에 자동 적용하지 않음)";root.append(p)}}).catch(()=>{});}
 var E=window.BVSizeEngine, CUSTS=[], _cam=null, sample=false, activeCustomer=null, saving=false, consentVersion=0; // _cam: 카메라 측정 결과(v0.3 스키마)
 function gv(id){return parseFloat(document.getElementById(id).value);}
 function numv(id){var v=parseFloat(document.getElementById(id).value);return isFinite(v)?v:null;}
@@ -98,7 +101,7 @@ function loadConsent(c){
 function pickCust(){
   var c=curCust(),id=c?String(c.id):'';
   if(activeCustomer!==id){activeCustomer=id;BVRecord.clear();beginActual();document.getElementById('cname').value='';document.getElementById('hist').replaceChildren();}
-  loadConsent(c);
+  loadConsent(c);loadSelfMeasure(c);
   for(var pair of [['toExam','exam.html'],['toOrder','master-order.html'],['toFit','fit.html'],['toProfile','profile.html']])document.getElementById(pair[0]).href=pair[1]+(c?'?'+(pair[0]==='toProfile'?'id':'customer')+'='+c.id:'');
   document.getElementById('newNameWrap').style.display=c?'none':'block';
   document.getElementById('custInfo').innerHTML=c?('지금 사이즈 <b style="color:var(--ink)">'+esc(c.size||'없음')+'</b> · PD '+esc(c.pd||'-')+' · 얼굴 '+esc(c.face||'-')):'';

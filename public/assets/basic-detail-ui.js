@@ -38,7 +38,7 @@ const BVBasicDetailUI=(()=>{
   function capture(response){try{
    if(s!==S||cur()!==stage)throw Error('검사 단계가 변경되었습니다.');
    const t=D.trial({id:crypto.randomUUID(),kind:kind.value,eye:eye.value,a:extract(A),b:kind.value==='duochrome'?null:extract(B),response,method:method.value,instrument:instrument.value,target:target.value,distanceCm:numeric(distance),acuityA:numeric(aVA,true),acuityB:kind.value==='duochrome'?null:numeric(bVA,true)});
-   persist(D.append(s.detail,t));msg.textContent='실제 응답 '+D.responses[response]+' 기록됨. 아래 최종 자각 도수는 변경하지 않았습니다.';
+   persist(D.append(s.detail,t));const check=by('check_'+D.requiredCheck[t.kind]);if(check&&check.value!=='deferred'){check.value='performed';s.checks[D.requiredCheck[t.kind]]='performed'}msg.textContent='실제 응답 '+D.responses[response]+' 기록됨. 아래 최종 자각 도수는 변경하지 않았습니다.';
   }catch(e){msg.textContent=e.message}}
   function rebuild(){
    method.replaceChildren(new Option('선택',''),...Object.entries(J.methods[kind.value]).map(([k,v])=>new Option(v,k)));bl.hidden=bva.hidden=kind.value==='duochrome';answers.replaceChildren();

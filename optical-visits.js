@@ -1,6 +1,6 @@
 'use strict';
 const pairs=require('./eyewear'),pairCore=require('./public/assets/eyewear-core');
-const core=require('./public/assets/refraction-core'),previsit=require('./previsit');
+const core=require('./public/assets/refraction-core'),previsit=require('./previsit'),selfEvidence=require('./self-evidence');
 const send=(res,status,obj)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store'});res.end(JSON.stringify(obj))};
 const fail=(status,message)=>{throw Object.assign(new Error(message),{visitStatus:status})};
 async function parse(req,link) {
@@ -21,7 +21,7 @@ async function initialize(pool){
 }
 async function access(pool,staff,id,write=null,link=false){
   await initialize(pool);
-  if(link)await pairs.ensure(pool);else await previsit.ensure(pool);
+  if(link)await pairs.ensure(pool);else{await previsit.ensure(pool);await selfEvidence.ensure(pool)}
   const tx=await pool.connect();
   try{
     await tx.query('BEGIN');
@@ -44,6 +44,7 @@ async function access(pool,staff,id,write=null,link=false){
         receipt={id:old.id,exam_id:old.exam_id};
       }else{
         await previsit.verify(q,customer,consent.id,record.basic,record.final);
+        await selfEvidence.verify(q,customer,consent.id,record.basic?.selfRefs);
         const proto=record.protocol;
         if(proto?.resumeFrom){
           const [prior]=await q('SELECT record,exam_id,consent_id FROM bv_optical_visits WHERE id=$1 AND customer_id=$2 AND store=$3',[proto.resumeFrom,id,staff.store]);
@@ -72,9 +73,9 @@ async function access(pool,staff,id,write=null,link=false){
     let previousFinal=null;
     const [prior]=await q("SELECT id,date,rx FROM vision_exams WHERE customer_id=$1 AND member='본인' ORDER BY date DESC,id DESC LIMIT 1",[id]);
     if(prior){try{const raw=typeof prior.rx==='string'?JSON.parse(prior.rx):prior.rx;const pair=core.pair({R:raw.R,L:raw.L});previousFinal={id:prior.id,date:prior.date,pair}}catch{/* existing unstructured or incomplete history is not estimated */}}
-    const intake=await previsit.latest(q,customer,consent.id);
+    const intake=await previsit.latest(q,customer,consent.id),self=await selfEvidence.latest(q,customer,consent.id);
     await tx.query('COMMIT');
-    return {ok:true,customer,consentId:consent.id,receipt,visits,previousFinal,previsit:intake}
+    return {ok:true,customer,consentId:consent.id,receipt,visits,previousFinal,previsit:intake,selfEvidence:self}
   }catch(e){await tx.query('ROLLBACK');throw e}finally{tx.release()}
 }
 async function api(req,res,url,staff,pool,authOn){

@@ -161,10 +161,19 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
     await req('POST',identity+'/customer/previsit',customerCookie,{...pv,customerId:999},400);
     const latest=(await req('GET',visit,store)).d.previsit;assert.equal(latest.id,pre.id);assert.deepEqual(latest.form,pf);assert.ok(latest.fresh);
     await req('GET',visit,other,undefined,403);
-    const v3=B3.normalize({...BF.fixture(),intakeRef:pre.id});
+    const S=require('../public/assets/self-evidence-core'),face={format:S.format,kind:'face',method:'device',pdMm:63.5,faceWidthMm:null},ev={requestId:randomUUID(),evidence:face};
+    await req('POST',identity+'/customer/self-evidence',store,ev,401);
+    await req('POST',identity+'/customer/self-evidence',customerCookie,{...ev,customerId:999},400);
+    const eid=(await req('POST',identity+'/customer/self-evidence',customerCookie,ev,201)).d.id;
+    assert.equal((await req('POST',identity+'/customer/self-evidence',customerCookie,ev,201)).d.id,eid);
+    await req('POST',identity+'/customer/self-evidence',customerCookie,{...ev,evidence:{...face,pdMm:64}},409);
+    assert.deepEqual((await req('GET',identity+'/customer/me',customerCookie)).d.selfEvidence[0].evidence,face);
+    assert.equal((await req('GET',visit,store)).d.selfEvidence[0].id,eid);
+    const v3=B3.normalize({...BF.fixture(),intakeRef:pre.id,selfRefs:[eid]});
     await req('POST',visit,store,{requestId:randomUUID(),consentId:consent,reviewed:true,record:BF.record(v3)},409);
     const reviewed=B3.normalize({...v3,near:{...v3.near,review:'not-indicated'}});
     const rv={requestId:randomUUID(),consentId:consent,reviewed:true,record:BF.record(reviewed)};
+    await req('POST',visit,store,{...rv,record:BF.record({...reviewed,selfRefs:[2147483647]})},409);
     const rs=(await req('POST',visit,store,rv,201)).d;assert.deepEqual(rs.visits[0].record.basic,reviewed);assert.ok(rs.previsit.consumed);
     assert.deepEqual((await req('POST',visit,store,rv,201)).d.receipt,rs.receipt);
     await req('POST',visit,store,{...rv,requestId:randomUUID()},409);
@@ -184,6 +193,7 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
     await req('GET',pairPath,store,undefined,409);
     await req('GET',client,store,undefined,409);
     await req('GET',identity+'/customer/me',customerCookie,undefined,409);
+    await req('POST',identity+'/customer/self-evidence',customerCookie,{...ev,requestId:randomUUID()},409);
     await req('POST',visit,store,examCode,409);
     // Guided-exam protocol and HQ privacy threshold: use independent synthetic customers.
     const g=require('./fixtures/guided-exam'),qualityPath='/api/optical-visits/exam-quality';

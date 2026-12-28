@@ -13,7 +13,7 @@ const BVBasicUI=(()=>{
   subjective:{pair:pair(s.subj),vd:s.subj.vd},corrected:s.corrected,checks:s.checks,
   binocular:{status:s.binoReview||'',far:s.bino.pD,near:s.bino.pN},
   near:{ADD:s.presby?s.add:'',acuity:s.presby?s.nearVA:{B:'',distanceCm:''},review:s.nearReview},
-  imports:(s.importHistory||[]).filter(x=>x.kind!=='lensmeter'||s.hasGlasses==='yes'),hold:s.hold,chartRuns:s.chartRuns||[],intakeRef:s.intakeRef||null,intakeRiskReviewed:!!s.intakeRiskReviewed,detail:s.detail||BVBasicDetail.empty()
+  imports:(s.importHistory||[]).filter(x=>x.kind!=='lensmeter'||s.hasGlasses==='yes'),hold:s.hold,chartRuns:s.chartRuns||[],intakeRef:s.intakeRef||null,intakeRiskReviewed:!!s.intakeRiskReviewed,detail:s.detail||BVBasicDetail.empty(),selfRefs:s.sample?[]:(person?.selfEvidence||[]).map(x=>x.id)
  })}
  async function api(path,opts){const r=await fetch('/api/optical-visits'+path,{cache:'no-store',...opts});const j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||'기록 연결을 확인하세요.');return j}
  function reset(){closeChart();generation++;person=null;request=receipt=null;attempted=false;saving=false;renderBinding()}
@@ -65,10 +65,11 @@ const BVBasicUI=(()=>{
    c.msg.textContent='시표 응답 원본을 추가했습니다. 기존 시력 입력값은 변경하지 않았습니다.';
   }catch(err){closeChart();c.msg.textContent=err.message}
  }
+ function selfEvidence(root,rows){if(!rows?.length)return;const d=make('details');d.id='basicSelfEvidence';d.open=cur()==='intake'||cur()==='va';d.append(make('summary','손님 앱 참고 원본 '+rows.length+'건'),make('p','검사값으로 자동 반영하지 않습니다. 기존 기록은 다시 묻지 않고 실제 검사값과 대조하세요.'));for(const rec of rows)d.append(make('p','#'+rec.id+' · '+BVSelfEvidence.describe(rec.evidence)+' · '+new Date(rec.created_at).toLocaleString('ko-KR')));root.append(d)}
  function bindText(){return person?person.customer.name+' · '+person.customer.store+' · #'+person.customer.id+' (본인·기록 동의 확인)':''}
  function renderBinding(){
   const box=by('examBinding');if(!box)return;box.replaceChildren();if(S.sample){box.append(make('p','가상 예시 · 실제 고객 기록에 저장하지 않습니다.'));return}
-  if(person){box.append(make('strong',bindText()));if(S.intakeForm)box.append(make('span',' · 손님 앱 사전 문진 #'+S.intakeRef));else if(person.previsit)box.append(make('span',' · 이전 문진은 만료 또는 사용됨 (현재 변경 사항 확인)'));return}
+  if(person){box.append(make('strong',bindText()));if(S.intakeForm)box.append(make('span',' · 손님 앱 사전 문진 #'+S.intakeRef));else if(person.previsit)box.append(make('span',' · 이전 문진은 만료 또는 사용됨 (현재 변경 사항 확인)'));selfEvidence(box,person.selfEvidence);return}
   if(!available){box.append(make('p','가상 화면 확인 가능 · 통합 실고객 저장은 인증된 파일럿에서 사용합니다.'));return}
   if(cur()!=='intake'){box.append(make('p','손님을 연결하지 않았습니다. 이전으로 돌아가 문진에서 확인하세요.'));return}
   const s=make('select');s.id='basicCustomer';s.append(new Option('손님 선택',''));for(const c of customers)s.append(new Option(c.name+' · '+c.tail+' (#'+c.id+')',c.id));

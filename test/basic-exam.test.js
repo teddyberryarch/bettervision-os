@@ -38,7 +38,7 @@ test('comparison normalizes plus-cylinder notation and does not invent missing a
 const C=require('../public/assets/chart-core'),{randomUUID}=require('node:crypto');
 function chartRun(over={}){return {format:C.format,strategy:C.strategy,id:randomUUID(),step:'unaided-R',type:'E',calibration:{widthMm:52,heightMm:52,distanceCm:400,dpr:1,luminance:null},trials:[{n:1,level:5,direction:'right',response:'unsure',elapsedMs:100}],ended:'operator-stop',...over}}
 test('v2 raw digital chart responses persist without determining acuity or final Rx; v1 is backward compatible',()=>{
- const old=fixture();old.format=B.format1;delete old.chartRuns;delete old.intakeRef;delete old.intakeRiskReviewed;delete old.detail;
+ const old=fixture();old.format=B.format1;delete old.chartRuns;delete old.intakeRef;delete old.intakeRiskReviewed;delete old.detail;delete old.selfRefs;
  const v1=B.normalize(old);assert.equal(v1.format,'BV-BASIC-1');assert.equal(V.normalize(record(v1)).basic.format,B.format1);assert.ok(!Object.hasOwn(v1,'chartRuns'));
  const f=fixture(),run=chartRun();f.chartRuns=[run];f.unaided.R=null;
  const v=B.normalize(f);assert.deepEqual(v.chartRuns,[run]);assert.equal(v.unaided.R,null);assert.equal(B.status(v).ready,false);
@@ -62,6 +62,6 @@ test('chart scope, duplicate id, capture format and maximum are enforced indepen
 test('v3 intake reference and reviewed unknown risk are structured; earlier formats remain readable',()=>{
  const v=B.normalize({...fixture(),intakeRef:27,intakeRiskReviewed:true});assert.equal(v.intakeRef,27);assert.equal(V.normalize(record(v)).basic.intakeRiskReviewed,true);
  assert.throws(()=>B.normalize({...fixture(),intakeRef:0}));assert.throws(()=>B.normalize({...fixture(),intakeRiskReviewed:true}));
- const prior=fixture();prior.format=B.format2;delete prior.intakeRef;delete prior.intakeRiskReviewed;delete prior.detail;assert.equal(B.normalize(prior).format,'BV-BASIC-2');
- const v3=fixture();v3.format=B.format3;delete v3.detail;assert.equal(B.normalize(v3).format,'BV-BASIC-3');
+ const prior=fixture();prior.format=B.format2;delete prior.intakeRef;delete prior.intakeRiskReviewed;delete prior.detail;delete prior.selfRefs;assert.equal(B.normalize(prior).format,'BV-BASIC-2');
+ const v3=fixture();v3.format=B.format3;delete v3.detail;delete v3.selfRefs;assert.equal(B.normalize(v3).format,'BV-BASIC-3');
 });

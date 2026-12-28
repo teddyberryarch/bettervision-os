@@ -136,7 +136,8 @@ async function customerRead(pool,p){
   const pairs=await q(`SELECT b.id,b.created_at,w.frame,w.lens FROM bv_eyewear b JOIN workorders w ON w.id=b.order_id WHERE b.customer_id=$1 AND b.pair_id IS NULL ORDER BY b.id DESC LIMIT 50`,[c.id]);
   const feedback=await q('SELECT id,pair_id,issue,created_at,seen_at FROM bv_customer_feedback WHERE customer_id=$1 ORDER BY id DESC LIMIT 50',[c.id]);
   const previsit=await require('./previsit').latest(q,c,c.consentId);
-  await audit(q,p.username,'view_self',c.id,c.store);return {ok:true,customer:{name:c.name,store:c.store},pairs,feedback,previsit}
+  const selfEvidence=await require('./self-evidence').latest(q,c,c.consentId);
+  await audit(q,p.username,'view_self',c.id,c.store);return {ok:true,customer:{name:c.name,store:c.store},pairs,feedback,previsit,selfEvidence}
  })
 }
 const issues=['편함','흘러내림','코 눌림','귀 눌림','관자놀이 압박','먼 곳 불편','가까운 곳 불편','기타 불편'];
@@ -178,13 +179,19 @@ async function api(req,res,url,staff,pool,auth,stores,customerToken,secure){
    const p=await byToken(pool,customerToken,'customer');check(p,'고객 로그인이 필요합니다.',401);
    if(req.method==='POST'&&path==='/customer/logout'){await parse(req);await logout(pool,customerToken,'customer');return send(200,{ok:true},{'Set-Cookie':cookie('',0)})}
    // Ensure table exists if first customer was enrolled before a delivery.
-   await require('./optical-visits').initialize(pool);await require('./eyewear').ensure(pool);await require('./previsit').ensure(pool);
+   await require('./optical-visits').initialize(pool);await require('./eyewear').ensure(pool);await require('./previsit').ensure(pool);await require('./self-evidence').ensure(pool);
    if(req.method==='GET'&&path==='/customer/me')return send(200,await customerRead(pool,p));
    if(req.method==='POST'&&path==='/customer/previsit'){
     const v=await parse(req);
     return send(201,await transaction(pool,async q=>{
      const c=await customerConsent(q,p.customerId),id=await require('./previsit').submit(q,c,c.consentId,v);
      await audit(q,p.username,'submit_previsit',id,c.store);return {ok:true,id}
+    }))
+   }
+   if(req.method==='POST'&&path==='/customer/self-evidence'){
+    const v=await parse(req);return send(201,await transaction(pool,async q=>{
+     const c=await customerConsent(q,p.customerId),id=await require('./self-evidence').submit(q,c,c.consentId,v);
+     await audit(q,p.username,'submit_self_evidence',id,c.store);return {ok:true,id}
     }))
    }
    if(req.method==='POST'&&path==='/customer/feedback')return send(201,await feedback(pool,p,await parse(req)));

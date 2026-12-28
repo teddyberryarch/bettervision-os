@@ -6,7 +6,7 @@ const BVBasicExam=(()=>{
  const I=typeof module!=='undefined'?require('./instrument-core'):BVInstrument;
  const Chart=typeof module!=='undefined'?require('./chart-core'):BVChart;
  const Detail=()=>typeof module!=='undefined'?require('./basic-detail-core'):BVBasicDetail;
- const format1='BV-BASIC-1',format2='BV-BASIC-2',format3='BV-BASIC-3',format='BV-BASIC-4',eyes=['R','L'],checks=['sphere','jcc','color','balance'];
+ const format1='BV-BASIC-1',format2='BV-BASIC-2',format3='BV-BASIC-3',format4='BV-BASIC-4',format='BV-BASIC-5',eyes=['R','L'],checks=['sphere','jcc','color','balance'];
  const riskCodes=['r_va','r_dip','r_field','r_pain','r_dm'];
  function need(x,msg='검안 기록 형식을 확인하세요.'){if(!x)throw Error(msg)}
  function keys(o,ks){need(o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===ks.length&&ks.every(k=>Object.hasOwn(o,k)))}
@@ -36,8 +36,8 @@ const BVBasicExam=(()=>{
   return out
  }
  function normalize(v){
-  const v4=v?.format===format,v3=v4||v?.format===format3,v2=v3||v?.format===format2;
-  keys(v,['format','intake','lensmeter','unaided','habitual','objective','subjective','corrected','checks','binocular','near','imports','hold',...(v2?['chartRuns']:[]),...(v3?['intakeRef','intakeRiskReviewed']:[]),...(v4?['detail']:[])]);need(v2||v.format===format1);
+  const v5=v?.format===format,v4=v5||v?.format===format4,v3=v4||v?.format===format3,v2=v3||v?.format===format2;
+  keys(v,['format','intake','lensmeter','unaided','habitual','objective','subjective','corrected','checks','binocular','near','imports','hold',...(v2?['chartRuns']:[]),...(v3?['intakeRef','intakeRiskReviewed']:[]),...(v4?['detail']:[]),...(v5?['selfRefs']:[])]);need(v2||v.format===format1);
   if(v3)need((v.intakeRef===null||Number.isInteger(v.intakeRef)&&v.intakeRef>0&&v.intakeRef<=2147483647)&&typeof v.intakeRiskReviewed==='boolean'&&(!v.intakeRiskReviewed||v.intakeRef!==null));
   const i=v.intake;keys(i,['mode','use','glasses','near','risk','age']);need(typeof i.glasses==='boolean'&&typeof i.near==='boolean'&&typeof v.hold==='boolean');need(Array.isArray(i.risk)&&new Set(i.risk).size===i.risk.length&&i.risk.every(x=>riskCodes.includes(x)));
   const age=value(i.age,0,130,'나이');need(age===null||Number.isInteger(age));
@@ -52,7 +52,7 @@ const BVBasicExam=(()=>{
   need(intake.glasses||!eyes.some(k=>lensmeter.pair[k]||v.habitual[k]!==''&&v.habitual[k]!=null)&&lensmeter.PD===null&&lensmeter.ADD===null,'기존 안경 검사 범위를 다시 선택하세요.');
   const unaided=acuity(v.unaided),habitual=acuity(v.habitual),corrected=acuity(v.corrected);
   need(Object.hasOwn(corrected,'B'));
-  return {format:v.format,intake,lensmeter,unaided,habitual,objective,subjective,corrected,checks:reviewed,binocular,near,imports:imports(v.imports),hold:v.hold,...(v2?{chartRuns:normalizeRuns(v.chartRuns,intake)}:{}),...(v3?{intakeRef:v.intakeRef,intakeRiskReviewed:v.intakeRiskReviewed}:{}),...(v4?{detail:Detail().normalize(v.detail)}:{})}
+  return {format:v.format,intake,lensmeter,unaided,habitual,objective,subjective,corrected,checks:reviewed,binocular,near,imports:imports(v.imports),hold:v.hold,...(v2?{chartRuns:normalizeRuns(v.chartRuns,intake)}:{}),...(v3?{intakeRef:v.intakeRef,intakeRiskReviewed:v.intakeRiskReviewed}:{}),...(v4?{detail:Detail().normalize(v.detail)}:{}),...(v5?{selfRefs:(typeof module!=='undefined'?require('./self-evidence-core'):BVSelfEvidence).refs(v.selfRefs)}:{})}
  }
  function provenance(v,kind='autoref'){const field=kind==='autoref'?v.objective.pair:v.lensmeter.pair;const out={};for(const k of eyes){const item=v.imports.filter(x=>x.kind===kind&&Object.hasOwn(x.selected,k)).at(-1);const row=item?.readings.find(r=>r.row===item.selected[k]);const same=!!row&&JSON.stringify(row.rx)===JSON.stringify(field[k]);out[k]=same?{source:item.source,row:row.row,reading:row.reading}:null}return out}
  function source(v){const p=provenance(v);return eyes.every(k=>p[k]&&['file','clipboard'].includes(p[k].source))?'csv':'manual'}
@@ -80,6 +80,6 @@ const BVBasicExam=(()=>{
   }))
  }
  function hasObservation(v){return [v.lensmeter.pair,v.objective.pair,v.subjective.pair].some(p=>eyes.some(k=>p[k]!==null))||[v.unaided,v.habitual,v.corrected,v.near.acuity].some(p=>['R','L','B'].some(k=>p[k]!=null))||v.imports.length>0||!!v.chartRuns?.length||!!v.detail?.trials.length||!!v.detail?.functional.length||v.binocular.far!==null||v.binocular.near!==null||v.near.ADD!==null||v.intake.risk.length>0}
- return {format,format1,format2,format3,normalize,completePair,source,provenance,status,compare,hasObservation,chartNames,chartSteps,normalizeRuns}
+ return {format,format1,format2,format3,format4,normalize,completePair,source,provenance,status,compare,hasObservation,chartNames,chartSteps,normalizeRuns}
 })();
 if(typeof module!=='undefined')module.exports=BVBasicExam;

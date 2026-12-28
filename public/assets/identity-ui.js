@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
  const $=x=>document.getElementById(x),el=(tag,t)=>{const n=document.createElement(tag);if(t!==undefined)n.textContent=t;return n},page=document.body.dataset.page;
- let busy=false,last=null,intakeRequest=null;
+ let busy=false,last=null,intakeRequest=null,selfRequest=null,selfChartContext=null,selfRun=null;
  const show=(id,on)=>$(id).hidden=!on, date=t=>new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
  async function req(p,b){const r=await fetch('/api/identity'+p,b?{method:'POST',headers:{'Content-Type':'application/json','X-BV-Identity':'1'},body:JSON.stringify(b)}:{}),j=await r.json();if(!r.ok||!j.ok)throw Object.assign(Error(j.error||'요청 실패'),{status:r.status});return j}
  function row(a,b){const n=el('div');n.className='master-item';const d=el('div');d.append(el('strong',a),el('p',b));n.append(d);return n}
@@ -32,14 +32,18 @@
   $('previsitStatus').textContent=pre?('최근 문진 · '+date(pre.created_at)+(pre.consumed?' · 매장 검사에 연결됨':pre.fresh?' · 매장에서 불러올 수 있습니다.':' · 현재 상태를 확인 후 새로 보내 주세요.')):'문진을 미리 작성하면 매장에서 같은 질문을 반복하지 않습니다.';
   $('previsitDetails').open=!pre; 
  }
+ function showEvidence(rows){$('selfEvidenceHistory').replaceChildren(...(rows||[]).map(x=>row(BVSelfEvidence.describe(x.evidence),date(x.created_at)+' · 자가 참고 원본 #'+x.id)))}
+ function closeSelfChart(){selfChartContext=null;if($('selfChartDialog').open)$('selfChartDialog').close();$('selfChartFrame').removeAttribute('src')}
+ function clearEvidence(){closeSelfChart();selfRun=selfRequest=null;$('selfFaceForm').reset();show('selfChartPending',false);$('selfEvidenceMsg').textContent='';$('selfEvidenceHistory').replaceChildren()}
+ async function sendEvidence(evidence){const e=BVSelfEvidence.normalize(evidence),sig=JSON.stringify(e);if(selfRequest?.sig!==sig)selfRequest={sig,id:crypto.randomUUID()};await req('/customer/self-evidence',{requestId:selfRequest.id,evidence:e});selfRequest=null;await self();$('selfEvidenceMsg').textContent='매장에 참고 원본을 보냈습니다.'}
  async function self(){
-  try{const r=await req('/customer/me');$('state').textContent=r.customer.name+'님 · '+r.customer.store;show('loginCard',false);show('selfCard',true);showIntake(r.previsit);
+  try{const r=await req('/customer/me');$('state').textContent=r.customer.name+'님 · '+r.customer.store;show('loginCard',false);show('selfCard',true);showIntake(r.previsit);showEvidence(r.selfEvidence);
    $('pairs').replaceChildren(...r.pairs.map(p=>row(p.frame,date(p.created_at)+' · '+p.lens)));
    $('pair').replaceChildren(new Option('안경 선택',''),...r.pairs.map(p=>new Option(p.frame+' · '+date(p.created_at),p.id)));$('history').replaceChildren(...r.feedback.map(f=>row(f.issue,date(f.created_at)+(f.seen_at?' · 매장 확인':' · 매장 확인 대기'))));
    if(!r.pairs.length)$('pairs').append(el('p','인도된 안경 기록이 없습니다.'));
-  }catch(e){$('previsitForm').reset();$('previsitStatus').textContent='';$('previsitMessage').textContent='';intakeRequest=null;show('selfCard',false);show('loginCard',true);$('state').textContent=e.status===401?'매장에서 발급받은 계정으로 로그인하세요.':e.message}
+  }catch(e){clearEvidence();$('previsitForm').reset();$('previsitStatus').textContent='';$('previsitMessage').textContent='';intakeRequest=null;show('selfCard',false);show('loginCard',true);$('state').textContent=e.status===401?'매장에서 발급받은 계정으로 로그인하세요.':e.message}
  }
- function form(id,fn){$(id).onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{await fn()}catch(e){(id==='previsitForm'?$('previsitMessage'):($('feedback')||$('state'))).textContent=e.message}finally{busy=false}}}
+ function form(id,fn){$(id).onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{await fn()}catch(e){(id==='previsitForm'?$('previsitMessage'):id==='selfFaceForm'?$('selfEvidenceMsg'):($('feedback')||$('state'))).textContent=e.message}finally{busy=false}}}
  if(page==='staff'){
   $('permission').onchange=()=>$('store').disabled=$('permission').value==='admin';
   form('staffForm',async()=>{const permission=$('permission').value,r=await req('/staff/invite',{username:$('username').value.trim(),permission,role:permission==='admin'?'hq':'store',store:permission==='admin'?null:$('store').value});invite(r);await staff();$('feedback').textContent='초대 발급 완료'});staff().catch(e=>$('state').textContent=e.message)
@@ -49,6 +53,14 @@
   form('activateForm',async()=>{const r=await req('/activate',{username:$('username').value.trim(),code:$('code').value.trim(),password:$('pass').value});$('activateForm').reset();$('feedback').textContent='활성화 완료. '+(r.kind==='staff'?'직원':'고객')+' 로그인으로 이동하세요.'})
  }else{
   initIntake();
+  form('selfFaceForm',async()=>{const val=id=>$(id).value===''?null:Number($(id).value);await sendEvidence({format:BVSelfEvidence.format,kind:'face',method:$('selfMethod').value,pdMm:val('selfPD'),faceWidthMm:val('selfFaceWidth')});$('selfFaceForm').reset()});
+  $('selfChartOpen').onclick=()=>{if(busy||$('selfCard').hidden)return;const step=$('selfChartStep').value;if(!BVSelfEvidence.steps.includes(step))return;selfRun=null;show('selfChartPending',false);const token=crypto.randomUUID();selfChartContext={token,step};$('selfChartFrame').src='customer-chart.html?step='+step+'&token='+token;$('selfChartDialog').showModal()};
+  $('selfChartClose').onclick=closeSelfChart;$('selfChartDialog').addEventListener('cancel',e=>{e.preventDefault();closeSelfChart()});
+  addEventListener('message',e=>{const c=selfChartContext;if(!c||!$('selfChartDialog').open||e.origin!==location.origin||e.source!==$('selfChartFrame').contentWindow||e.data?.type!=='BV_CHART_RUN'||e.data.token!==c.token||$('selfCard').hidden)return;
+   try{const x=BVSelfEvidence.normalize({format:BVSelfEvidence.format,kind:'chart',run:e.data.run});if(x.run.step!==c.step)throw Error('다른 시표 항목입니다.');selfRun=x;closeSelfChart();$('selfChartSummary').textContent=BVSelfEvidence.describe(x);show('selfChartPending',true)}catch(err){closeSelfChart();$('selfEvidenceMsg').textContent=err.message}
+  });
+  $('selfChartSend').onclick=async()=>{if(busy||!selfRun||$('selfCard').hidden)return;busy=true;try{await sendEvidence(selfRun);selfRun=null;show('selfChartPending',false)}catch(e){$('selfEvidenceMsg').textContent=e.message}finally{busy=false}};
+
   form('previsitForm',async()=>{
    const f=BVPrevisit.normalize({format:BVPrevisit.format,age:$('previsitAge').value===''?null:Number($('previsitAge').value),use:$('previsitUse').value,glasses:$('previsitGlasses').value==='yes',symptoms:intakeSelected('previsitSymptoms'),risk:intakeSelected('previsitRisks'),riskStatus:$('previsitRiskStatus').value});
    const sig=JSON.stringify(f);if(intakeRequest?.sig!==sig)intakeRequest={sig,id:crypto.randomUUID()};
@@ -56,6 +68,6 @@
   });
   form('loginForm',async()=>{try{await req('/customer/login',{username:$('username').value.trim(),password:$('pass').value});$('pass').value='';await self()}catch(e){$('state').textContent=e.message}});
   form('responseForm',async()=>{const v={pair:+$('pair').value,issue:$('issue').value},sig=JSON.stringify(v);if(last?.sig!==sig)last={sig,id:crypto.randomUUID()};await req('/customer/feedback',{...v,requestId:last.id});last=null;await self();$('feedback').textContent='매장에 전달했습니다.'});
-  $('logout').onclick=async()=>{try{await req('/customer/logout',{});$('loginForm').reset();await self()}catch(e){$('state').textContent=e.message}};self()
+  $('logout').onclick=async()=>{if(busy)return;busy=true;try{await req('/customer/logout',{});$('loginForm').reset();await self()}catch(e){$('state').textContent=e.message}finally{busy=false}};self()
  }
 })();
