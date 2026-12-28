@@ -53,4 +53,5 @@ iOS 내부 배포는 등록된 기기와 Apple 서명 자격이 필요. 유료 �
 | M05 | TrueDepth 실기기 및 Android 대안·현장 리허설·보안/UX 교정 | 미완료 |
 
 정의된 상위 단계 기준 구현 2/5(40%). 기능 전체 정확도나 출시 진행률과 다르다.
+검증 기록: ddb593d9f0ec10b293a04ffc41afc8d2374ceec8 / Actions 52376906121 contracts 성공. 8개 계약 테스트 및 390px/1024px 소비자·매장 브라우저 가상 흐름 모두 통과. 첫 Android 빌드 CI는 setup-android의 구형 SDK tools 설치 실패로 중단. 호스팅 러너의 기존 SDK만 사용하도록 수정.
 다음 재개: CI 계약/UI 테스트 및 Android 빌드 결과 확인 → APK/Apple 개발용 설치 경로 확보 → 기존 BVDepth Swift 원본 검토 및 모듈 연결 → 격리 OS 인증/DB 연결 → 단일 가상 고객 종단 시연 → 현장 기준 검증. 운영 main 또는 실제 Railway 운영 DB를 변경하지 않는다.

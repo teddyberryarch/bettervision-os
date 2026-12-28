@@ -46,13 +46,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Use runner Android SDK
+        run: |
+          test -d "$ANDROID_HOME"
+          command -v sdkmanager
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - run: npm install --no-audit --no-fund
       - run: npm run export:android
       - run: npm run export:ios
       - run: npx expo prebuild --platform android --no-install
-      - run: ./gradlew assembleRelease -x lint
+      - run: bash ./gradlew assembleRelease -x lint
         working-directory: mobile/android
       - run: |
           apk="android/app/build/outputs/apk/release/app-release.apk"
