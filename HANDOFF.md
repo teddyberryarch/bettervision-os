@@ -29,3 +29,4 @@ pos-connector.js(외부 정규화 CSV 원장/매핑/대조), identity.js(개별 
 창업자가 POS 자체 개발 동결, 지능형 굴절검사 및 AI 검안 판단 보조 우선으로 방향을 수정. 기존 C 단계는 보존한다. MASTER_PLAN/BACKLOG/DEVELOPMENT_RULES의 새 항목이 우선.
 EX-01~04: public/guided-exam.html 및 assets/exam-core.js, guided-exam.js/css, refraction-core.js, optical-visits.js; BV-EXAM-1 원본 시도와 결과 분리, 불확실 응답·누락·재확인 분기, 기존 고객 동의/최종 처방 원자 저장, 미확정 검사 재개(이전 기록 접두사와 동의·지점 확인), HQ 기록 집계. 기존 결과입력 화면 유지. 실제 AI 모델 미연동, 규칙 기반 초기 확인 기능임. 로컬 17 통과/1 DB 제외. GitHub CI에서 새 guided-exam 단위, 실제 HTTP PostgreSQL, 복원 및 PC/모바일 화면 검증 실행. 운영 main 미변경.
 재개: CI 결과 확인 및 실패 수정, EX-05 안경사 기준 분기 및 예외·정답 사례 수립, EX-06 장비 사양/파일/포트 확보, EX-07 별도 환경에서 실제 검사 비교. 코드의 임상 기준 승인 및 현장 검증 필요. EXAM_PROTOCOL.md 참조.
+- 검증 완료: 2dc13b8, Actions 52220393480 전체 녹색. 신규 7 + 기존 11 + 인증 HTTP/격리 DB 1 + 백업 복원 1 = 20/20, 모바일·PC 화면 회귀 성공. 새 코드는 PR #2 검증 브랜치에 있다. 다음은 EX-05/06/07. 운영 main 직접 병합 및 실고객 입력은 별도 승인·환경 확보와 전문가/실기기 검증 전 금지.
