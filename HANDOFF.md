@@ -24,3 +24,8 @@ C-01/02/03 구현, C-04/05/06 미완료. 새 통합 시나리오(test/pilot-http
 pos-connector.js(외부 정규화 CSV 원장/매핑/대조), identity.js(개별 계정+별도 고객 인증/착용 응답), pilot-env.js 및 scripts/pilot-db.js(엄격 마커/암호화 백업/빈 대상 복원), 각 신규 UI와 PILOT_RUNBOOK.md. 6개 C 작업축 모두 1차 구현. CI 결과 확인 대기. 테스트는 /test/pilot-http.test.js 확장 및 /test/pilot-environment.test.js(신규 일회용 DB), 브라우저 데모 확인.
 정확한 다음 재개: CI 로그 실패 시 수정 → 성공 시 별도 Railway/DB 개설 승인 및 공급사 POS 샘플·장비·실물 준비 → PILOT_RUNBOOK 실행 → D 현장 검증. 기존 main b91fdc3/Railway 운영 변경 없음. 실제 POS 연결, 보안 최종 감사, 고객 확인 정책, 실제 백업 일정/보존·현장 운영 미완료.
 - 최종 검증 1ae0c5c / Actions 52128879404 전체 성공. C 6/6 작업축 1차 코드 및 합성 데이터/로컬 격리 DB 검증, 실제 운영 준비와 보안·법률·실측 검증 별도. 다음 D-01: 별도 Railway 환경 및 신규 DB (PILOT_RUNBOOK.md) 개설 승인/접근 확보, 코드 검증 버전 배포 및 가상 고객 화면 확인. 공급사 POS 실 파일·제품 실측 및 장비 수신 사양도 수집. 기존 운영 main 미변경.
+
+## 12/28 핵심 검안 개발로 전환 (가장 최신 작업)
+창업자가 POS 자체 개발 동결, 지능형 굴절검사 및 AI 검안 판단 보조 우선으로 방향을 수정. 기존 C 단계는 보존한다. MASTER_PLAN/BACKLOG/DEVELOPMENT_RULES의 새 항목이 우선.
+EX-01~04: public/guided-exam.html 및 assets/exam-core.js, guided-exam.js/css, refraction-core.js, optical-visits.js; BV-EXAM-1 원본 시도와 결과 분리, 불확실 응답·누락·재확인 분기, 기존 고객 동의/최종 처방 원자 저장, 미확정 검사 재개(이전 기록 접두사와 동의·지점 확인), HQ 기록 집계. 기존 결과입력 화면 유지. 실제 AI 모델 미연동, 규칙 기반 초기 확인 기능임. 로컬 17 통과/1 DB 제외. GitHub CI에서 새 guided-exam 단위, 실제 HTTP PostgreSQL, 복원 및 PC/모바일 화면 검증 실행. 운영 main 미변경.
+재개: CI 결과 확인 및 실패 수정, EX-05 안경사 기준 분기 및 예외·정답 사례 수립, EX-06 장비 사양/파일/포트 확보, EX-07 별도 환경에서 실제 검사 비교. 코드의 임상 기준 승인 및 현장 검증 필요. EXAM_PROTOCOL.md 참조.

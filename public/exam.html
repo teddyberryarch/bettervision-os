@@ -74,10 +74,10 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
   <div class="lead">
     <div>
       <div class="eyebrow">가맹점 · 2 검안</div>
-      <h2>화면 따라 검안하면 같은 기준. 조제값은 자동 산출</h2>
-      <div class="sub">맨눈 검안 절차와 가져온 안경(렌즈미터) 측정을 단계별 안내. 상황에 따라 다음 단계 자동 분기. AI가 기준값과 이상치 표시. 결과값은 조제, 피팅, 9사이즈로 전달. <b>표준 매뉴얼(b)을 실제로 쓰는 도구.</b></div>
+      <h2>검안 단계와 도수 기록</h2>
+      <div class="sub">기존 결과 입력 방식입니다. 상세 검사 시도와 응답 기록은 새 검안실에서 시작하세요. 기준값은 검증 전 초안이며 최종 판단은 안경사가 확인합니다.</div>
     </div>
-    <a class="btn small ghost" style="text-decoration:none" href="refraction.html">TrueDepth · 굴절검사 기록</a>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn small" href="guided-exam.html">새 검안실 · 검사 과정 기록</a><a class="btn small ghost" href="refraction.html">TrueDepth · 굴절검사 기록</a></div>
   </div>
 
   <div class="card pad">

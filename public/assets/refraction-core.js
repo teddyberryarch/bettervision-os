@@ -59,14 +59,22 @@ const BVVisit=(()=>{
     return d
   }
   function normalize(v){
-    keys(v,['depth','objective','source','subjective','final','ADD']);
+    const guided=Object.hasOwn(v||{},'protocol');
+    keys(v,['depth','objective','source','subjective','final','ADD',...(guided?['protocol']:[])]);
     const d=v.depth===null?null:depth(v.depth);
     const o=v.objective===null?null:pair(v.objective),s=v.subjective===null?null:pair(v.subjective);
     const f=v.final===null?null:pair(v.final);
-    check(d||o||s||f,'기록할 수치를 먼저 입력하세요.');
+    const engine=guided?(typeof module!=='undefined'?require('./exam-core'):BVExam):null;
+    const protocol=guided?engine.normalize(v.protocol):null;
+    check(d||o||s||f||protocol,'기록할 수치를 먼저 입력하세요.');
+    if(protocol){
+      check(JSON.stringify(o)===JSON.stringify(engine.pair(protocol,'objective'))&&JSON.stringify(s)===JSON.stringify(engine.pair(protocol,'subjective')),'검안 원본과 요약 수치가 다릅니다.');
+      check(!o||v.source===engine.source(protocol),'타각검사 출처를 확인하세요.');
+      check(!f||engine.report(protocol).ready,'검사 확인 또는 보류 항목이 남아 있어 최종 도수를 저장할 수 없습니다.');
+    }
     check(o?['manual','csv'].includes(v.source):v.source===null);
     check(f||v.ADD===null,'가입도와 최종 도수를 함께 입력하세요.');
-    return {depth:d,objective:o,source:v.source,subjective:s,final:f,ADD:f?number(v.ADD,0,4,'ADD'):null}
+    return {depth:d,objective:o,source:v.source,subjective:s,final:f,ADD:f?number(v.ADD,0,4,'ADD'):null,...(protocol?{protocol}:{})}
   }
   function request(v){
     keys(v,['requestId','consentId','reviewed','record']);

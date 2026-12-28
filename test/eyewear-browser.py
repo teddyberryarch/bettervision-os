@@ -9,6 +9,21 @@ with sync_playwright() as p:
   page.on('pageerror',lambda e:errors.append(str(e)))
   page.on('request',lambda e:posts.append(e.url) if e.method=='POST' else None)
   url='http://127.0.0.1:4189/'
+  page.goto(url+'guided-exam.html')
+  page.click('#demo')
+  assert '나안 원거리' in page.inner_text('#stepTitle')
+  page.fill('#trialValue','0.5');page.fill('#distanceCm','400');page.select_option('#response','unsure');page.select_option('#decision','confirmed')
+  page.click('#record');assert '불확실' in page.inner_text('#stepMsg')
+  page.select_option('#decision','continue');page.click('#record')
+  assert '불확실 응답' in page.inner_text('#checks')
+  page.select_option('#response','observed');page.select_option('#decision','confirmed');page.click('#record')
+  page.click('#next');assert '좌안' in page.inner_text('#stepEye')
+  page.click('#review');assert '가상 미리보기' in page.inner_text('#reviewMsg')
+  assert '검사 과정만 저장' in page.inner_text('#summary')
+  assert page.locator('#save').is_hidden()
+  assert page.evaluate('document.documentElement.scrollWidth-innerWidth')<=1
+  assert not posts,posts
+  assert not errors,errors
   page.goto(url+'refraction.html')
   page.click('#example')
   assert '눈꼬리' in page.inner_text('#depthV')

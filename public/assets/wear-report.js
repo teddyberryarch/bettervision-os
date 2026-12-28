@@ -47,5 +47,16 @@
      el('qualityTable').hidden=!rows.length
    }catch{el('qualityState').textContent='본사 계정과 DB 연결을 확인하세요.'}
  }
- load();quality()
+ async function examQuality(){
+   try{
+     const r=await fetch('/api/optical-visits/exam-quality',{cache:'no-store'}),j=await r.json();
+     if(!r.ok||!j.ok)throw Error();
+     const rows=j.demo?[{store:'가상 매장',visits:12,finalized:7,exam_only:5,attempts:160,uncertain_records:3}]:j.items;
+     el('examQualityState').textContent=j.demo?'가상 예시 · 실적 아님':rows.length?'전체 기간 · 동의 확인된 기록만 집계':'아직 손님 5명 이상인 매장이 없습니다.';
+     el('examQualityRows').replaceChildren();
+     for(const r of rows){const tr=node('tr','');for(const v of [r.store,r.visits,r.finalized,r.exam_only,r.attempts,r.uncertain_records]){const td=node('td',v);td.style.padding='10px 8px';tr.append(td)}el('examQualityRows').append(tr)}
+     el('examQualityTable').hidden=!rows.length;
+   }catch{el('examQualityState').textContent='본사 계정과 DB 연결을 확인하세요.'}
+ }
+ load();quality();examQuality()
 })();

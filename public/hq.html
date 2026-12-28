@@ -263,7 +263,12 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
     </div>
     <p class="label" style="line-height:1.7">인도한 안경 중 피팅 기록 연결과 테 실측 등록 여부를 집계합니다. 응답률 분모는 확인 예정일이 지난 안경입니다. 조정 결과는 마지막 실측 조정의 기록이며 장기 만족도나 임상 정확도를 의미하지 않습니다. 손님 5명 미만 매장 및 조정 결과는 제한 표시합니다.</p>
   </section>
-  <script src="/assets/wear-report.js"></script>
+  <section id="examQuality" class="card pad" style="margin-bottom:14px;scroll-margin-top:88px">
+    <div class="eyebrow">검안실 기록 품질</div><h3 style="margin:8px 0">검안 과정 및 재확인 기록</h3>
+    <p class="label" id="examQualityState" role="status">기록을 집계합니다.</p>
+    <div style="overflow:auto;margin:12px 0" id="examQualityTable" hidden><table style="width:100%;white-space:nowrap;text-align:left;font-size:14px"><thead><tr><th>매장</th><th>검안 기록</th><th>최종 처방</th><th>검사만</th><th>시도 기록</th><th>불확실 응답 기록</th></tr></thead><tbody id="examQualityRows"></tbody></table></div>
+    <p class="label">상세 검안실에서 저장한 기록 수입니다. 시도 수는 이어하기에서 새로 기록한 시도만 합산합니다. 기록 수는 환자 수나 검안 정확도 지표가 아닙니다. 현재 동의가 원본 기록과 일치하며 해당 매장 손님 5명 이상인 경우만 표시합니다.</p>
+  </section><script src="/assets/wear-report.js"></script>
   <!-- 본사 분석 리포트 -->
   <div class="card pad" style="margin-bottom:6px">
     <div class="eyebrow">본사 분석 리포트 <span class="livedot">LIVE</span> <span class="label" style="font-weight:400">· 데이터로 생산·소싱 결정</span></div>

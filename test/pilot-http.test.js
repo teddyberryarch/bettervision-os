@@ -159,6 +159,37 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
     await req('GET',client,store,undefined,409);
     await req('GET',identity+'/customer/me',customerCookie,undefined,409);
     await req('POST',visit,store,examCode,409);
+    // Guided-exam protocol and HQ privacy threshold: use independent synthetic customers.
+    const g=require('./fixtures/guided-exam'),qualityPath='/api/optical-visits/exam-quality';
+    await req('GET',qualityPath,store,undefined,403);
+    const guidedIds=[];
+    for(let i=0;i<5;i++){
+      const id=(await req('POST','/api/customers',store,{name:'Synthetic guided '+i},201)).d.id;
+      const c=(await req('POST','/api/consent',store,{customer_id:id,required:true},201)).d.consent.id;
+      const path='/api/optical-visits/'+id;
+      const env=record=>({requestId:randomUUID(),consentId:c,reviewed:true,record});
+      const partial=g.protocol();partial.events=partial.events.slice(0,1);
+      const partialBody=env(g.record(partial));
+      await req('POST',path,other,partialBody,403);
+      const first=(await req('POST',path,store,partialBody,201)).d.receipt;
+      assert.equal(first.exam_id,null);
+      assert.equal((await req('POST',path,store,partialBody,201)).d.receipt.id,first.id);
+      await req('POST',path,store,env({...g.record(partial),final:rx,ADD:0}),400);
+      const full={...g.protocol(),resumeFrom:first.id},finalBody=env(g.record(full,rx));
+      const result=(await req('POST',path,store,finalBody,201)).d;
+      assert.ok(result.receipt.exam_id);assert.deepEqual(result.visits[0].record.protocol,full);
+      await req('POST',path,store,env(g.record({...full,events:full.events.map((o,j)=>j===0?{...o,value:0.6}:o)},rx)),409);
+      await req('POST',path,store,env(g.record(full,rx)),409);
+      assert.deepEqual(result.previousFinal.pair,rx);
+      assert.equal((await req('POST',path,store,finalBody,201)).d.receipt.id,result.receipt.id);
+      await req('GET',path,operator,undefined,401);
+      guidedIds.push(id);
+    }
+    const metrics=(await req('GET',qualityPath,hq)).d.items;
+    assert.equal(metrics.length,1);assert.equal(metrics[0].visits,10);assert.equal(metrics[0].finalized,5);assert.equal(metrics[0].exam_only,5);assert.equal(metrics[0].attempts,5*g.protocol().events.length);
+    await req('POST','/api/consent',store,{customer_id:guidedIds[0],required:false},201);
+    assert.deepEqual((await req('GET',qualityPath,hq)).d.items,[]);
+
   }finally{
     if(child){child.kill();await new Promise(r=>{if(child.exitCode!==null||child.signalCode!==null)r();else child.once('exit',r)})}
     await pg.end();

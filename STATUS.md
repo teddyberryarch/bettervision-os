@@ -63,3 +63,8 @@ C 단계 6개 작업축 모두 1차 코드 구현. 실제 공급사별 연동·�
 - C-06 엄격 PILOT_MODE DB 마커·인증/데모오프 가드, 빈 DB 신규 등록 및 초기 개인 관리자, 운영 시작 실패 시 메모리 폴백 금지, 데모 수정 SQL 실제 모드 제외, AES-256-GCM 비밀키 암호화 pg_dump 및 새 빈 DB에 복원·세션/초대 폐기. 실제 Railway 파일럿/원격 DB/백업 스케줄·보존·복구 리허설은 미실시. PILOT_RUNBOOK.md 참조.
 - 새 화면: /pos-connector.html, /staff-accounts.html, /activate-account.html, /customer-enrollment.html, /customer-access.html. /development.html에 단계 표시. 로컬 구문/기존 단위 10 통과; 새 DB/백업/화면 CI 결과 미확인. 운영 main/Railway 변경 없음.
 - C-04~06 구현 c5391df, 수정 981cab6/1ae0c5c. 최종 Actions 52128879404 성공: 기본 11/11, 실제 HTTP 통합 1/1(외부 원장/반품/재고 대조·개별 직원 권한·고객 본인 계정·응답·동의 철회), 별도 DB 암호화 백업/복원 1/1(원본 보존, 세션 폐기, 손상 파일 및 비어 있지 않은 대상 거부), 모바일/PC 기존 회귀 및 신규 데모 페이지 스모크 성공. 실패했던 초기 pg_dump 인증 및 pg_restore 기본 스키마 충돌 수정 완료. 실제 Railway/공급사/고객·장비 검증은 없음.
+
+## 12/28 지능형 검안실 1차 (우선순위 변경)
+- EX-01~04: BV-EXAM-1 스키마, /guided-exam.html, 환자 응답 및 반복 검사 원본, 결정적 확인 규칙, CSV 출처, 검사자 확인, 검사만 저장 및 이어하기, 기존 확정 검안과 연결, HQ 기록 집계 1차 구현.
+- 로컬 자동 테스트 17개 통과(신규 7, 기존 10), 기존 격리 PostgreSQL 1개는 로컬 환경상 제외. 로컬 Chromium 실행 불가로 GitHub Actions 검증 대기. 임상 기준·실제 기기·AI 모델·실기기 비교·Railway 배포는 미완료. POS 개발 동결. 기존 운영 main 미변경.
+- 정확한 다음 재개: 이 묶음 CI 결과 확인 및 수정 → EX-05 검안 분기 기준표와 안경사 기준 사례 확보, EX-06 실제 검안기 출력/연동 방식 확보, EX-07 격리 환경 및 반복 비교. EXAM_PROTOCOL.md 참조.
