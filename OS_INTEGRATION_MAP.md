@@ -17,3 +17,8 @@
 
 ## 2026-12-29 UX-04 1차 끝단 연결
 기존 손님 이력(profile.html)은 주문별 기록을 읽어 등록/측정 → 검안 → 등록 상품 가공(master-order.html) → 피팅(fit.html) → 인도 및 안경별 착용(eyewear.html) → 7/30일 확인과 고객 계정 초대(customer-enrollment.html)를 이어 준다. 기존 메뉴와 별도 레거시 지시서는 유지. 고객/확정 검안/주문/인도 ID를 전달하고 확실한 연결만 표시한다. POS는 외부 거래 참조일 뿐 결제 처리하지 않는다. 등록 상품 및 출처·정확도·실장비 검증과 UI 교정은 파일럿에서 이어간다.
+
+## 2026-12-29 UX-05 모바일 공통 API 계약 (1차)
+- 고객 본인 인증 후 `POST /api/identity/customer/previsit` (`X-BV-Identity: 1`, JSON `{requestId,form}`), `GET /api/identity/customer/me` → `previsit`의 id, form, created_at, fresh, consumed. form 구조는 assets/previsit-core.js의 BV-INTAKE-1. 고객 ID는 인증 세션에서 도출. 과거 답은 사전 입력 편집에 재사용 가능하되 현재 변경 여부 확인 후 제출. 원본은 변경하지 않고 신규 문진으로 기록.
+- 담당 매장 인증 `GET /api/optical-visits/:id` → previsit. 동일 고객/매장/동의 및 최신 24시간 이내 미사용(잠정 구현 기준)일 때 기본 문진에 채움. `POST /api/optical-visits/:id` BV-BASIC-3 basic.intakeRef/intakeRiskReviewed로 실제 검사와 연결, BV-BASIC-1/2 조회 및 기록 호환. 고객 입력과 실제 검사/처방은 별도. 명시적 검토 없이 위험 소견/근거리 불편이 있는 최종 기록을 자동 확정하지 않음. 환자용 자가 시표/자가 측정 원본의 본격 연계는 다음 개발.
+- 사용자 결정: 같은 질문, 같은 값, 같은 확인을 반복하지 않고 하나의 고객 기록/공통 API에 연결. 기본 타각·자각과 증상/실측 기반 필요 검사 범위, 안전 필수 확인 구분. 기존 상세 검안 모듈은 유지하며 필요한 기능을 기존 검안 화면에 통합. 모바일 기본 화면 개발을 병행하되 복잡한 검안 로직을 따로 만들지 않는다. 네이티브 인증/세션 방식, 장비/임상 기준 및 보안·법률 검토는 별도 확정.
