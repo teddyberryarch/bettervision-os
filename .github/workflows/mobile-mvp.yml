@@ -24,6 +24,7 @@ jobs:
       - run: python -m pip install playwright && python -m playwright install --with-deps chromium
       - run: python test/mobile-browser.py
   android-preview:
+    if: github.event_name == 'workflow_dispatch'
     needs: contracts
     runs-on: ubuntu-latest
     strategy:

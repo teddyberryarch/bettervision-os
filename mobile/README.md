@@ -1,4 +1,4 @@
-# BETTERVISION MOBILE — 0.1
+# BETTERVISION MOBILE — 0.2 (연결형 테스트 데모)
 
 기준: 2026.12.29 / OS 검증 커밋 5d8bdc83a98497d9aa11b7ee88c13383d4d944ec / 공통기준 v3.
 
@@ -6,7 +6,8 @@
 
 - 앱 두 개, 공통 코드 한 벌. 소비자 com.bettervision.customer, 매장 com.bettervision.pro. 본사 별도 앱 없음.
 - 첫 구현은 Expo + React Native WebView 하이브리드. 화면/업무 흐름은 동일 OS의 모바일 전용 화면과 기존 웹 모듈을 재사용한다. 앱 내부 탐색/뒤로/홈은 네이티브 컨테이너. 별도 DB, 검안 알고리즘, POS 없음.
-- 기본 빌드는 오프라인 가상 데이터만 사용한다. 서버 대체 제품이 아닌 시연 도구. 두 앱의 오프라인 저장소는 서로 동기화되지 않는다.
+- 기본 빌드는 오프라인 가상 데이터만 사용한다. 서버 대체 제품이 아닌 시연 도구. 두 별도 앱/파일의 오프라인 저장소는 서로 동기화되지 않는다. 통합 데모에서는 한 화면에서 소비자/매장 앱을 전환하며 하나의 메모리 내 가상 고객을 공유한다. 새로고침하면 초기화한다.
+- 소비자 앱: 제품 탐색·관심 상품, 사전 문진, 자가측정, 가상 시표 응답, 예약, 진행 주문 및 인도 안경, 착용 후기. PRO: 예약 확인/방문, 고객 조회, 제출 자료 열람, 동의→안면 실측→검안 완료 확인→상품·렌즈·사이즈/가공→피팅→인도→후속 관리. 가상 매장 실측 값과 고객 자가측정 원본을 별개로 관리한다. 프로토타입은 가상 처방 또는 임상 판정값을 만들지 않는다.
 - 파일럿 빌드는 격리 OS origin만 지정. 기존 production URL은 빌드 설정에서 거부. 서버 AUTH_ON/PILOT_MODE/신규 DB/실고객 금지 원칙 유지. 실제 HTTP 쿠키 세션은 기존 HttpOnly 인증을 그대로 쓰며 토큰을 앱 JS로 꺼내지 않는다.
 - 소비자 문진 BV-INTAKE-1과 self-evidence BV-SELF-1, 매장 optical-visits/:id는 기존 API 그대로 사용한다. 자가 기록은 실측 및 최종 처방과 구분. 전문 검사/가공/피팅은 기존 OS 단계 화면과 주문별 원본 ID 흐름을 재사용.
 - 기존 BVDepth iOS 코드는 폐기하지 않는다. BV-FIT-1/2 JSON 참고 검토 화면을 제공하며 자동 PD 변환 없음. 실제 Swift 모듈 이식, 12회 측정 실기기 검증, Android 카메라 방식 비교는 다음 단계. 기존 원본 ZIP은 이 작업에서 변경하지 않음.
@@ -16,6 +17,8 @@
 
 저장소 루트에서 `node --test test/mobile-app.test.js`로 계약/가상 흐름 확인.
 OS 개발 서버의 `/mobile.html?role=customer&demo=1` 또는 `/mobile.html?role=store&demo=1`로 브라우저 시연.
+통합 시연: `/mobile.html?demo=1&role=customer&lab=1`. 소비자 앱에서 가상 계정을 열어 문진·예약·관심 상품을 입력한 뒤 PRO 앱으로 전환, 고객 선택 및 7단계 진행 후 소비자 앱에서 내 안경 기록과 후기, PRO에서 확인 처리. 개발자 계정이나 실제 OS 접근 필요 없음.
+독립 HTML 3개를 생성하려면 저장소 루트에서 `node mobile/scripts/embed-demo.cjs /path/to/demo-output` 실행. 개별 소비자/매장 데모와 데이터를 공유하는 통합 데모를 생성한다.
 실제 파일럿: 개발 브랜치 전용 HTTPS 배포 후 demo 파라미터 없이 접속, 합성 계정으로 확인.
 
 Windows PowerShell에서:
@@ -40,7 +43,7 @@ npx eas-cli build --platform ios --profile customer-preview
 npx eas-cli build --platform ios --profile store-preview
 ```
 
-iOS 내부 배포는 등록된 기기와 Apple 서명 자격이 필요. 유료 계정/빌드 결제는 대표 승인 전 신청하지 않는다. Expo 계정의 각 앱 project ID 등록/서명 필요. 파일럿 URL은 별도 빌드 환경 변수 BV_PILOT_URL을 HTTPS origin으로 설정한다; 공개 버전 아님.
+iOS 내부 배포는 등록된 기기와 Apple 서명 자격이 필요. 대표 결정(2026.12.29): 개발자 등록은 테스트 완료 후 진행. 당분간 HTML/브라우저 데모로 전체 기능을 먼저 완성하고, 등록/빌드·실기기 서명 및 디버깅은 후속. 파일럿 URL은 별도 빌드 환경 변수 BV_PILOT_URL을 HTTPS origin으로 설정한다; 공개 버전 아님.
 
 ## 현재 진척표 (5개 단계)
 
@@ -53,5 +56,5 @@ iOS 내부 배포는 등록된 기기와 Apple 서명 자격이 필요. 유료 �
 | M05 | TrueDepth 실기기 및 Android 대안·현장 리허설·보안/UX 교정 | 미완료 |
 
 정의된 상위 단계 기준 구현 2/5(40%). 기능 전체 정확도나 출시 진행률과 다르다.
-검증 기록: ddb593d9f0ec10b293a04ffc41afc8d2374ceec8 / Actions 52376906121 contracts 성공. 8개 계약 테스트 및 390px/1024px 소비자·매장 브라우저 가상 흐름 모두 통과. 첫 Android 빌드 CI는 setup-android의 구형 SDK tools 설치 실패로 중단. 호스팅 러너의 기존 SDK만 사용하도록 수정.
-다음 재개: CI 계약/UI 테스트 및 Android 빌드 결과 확인 → APK/Apple 개발용 설치 경로 확보 → 기존 BVDepth Swift 원본 검토 및 모듈 연결 → 격리 OS 인증/DB 연결 → 단일 가상 고객 종단 시연 → 현장 기준 검증. 운영 main 또는 실제 Railway 운영 DB를 변경하지 않는다.
+검증 기록: 기존 Actions 52376906121/52377450844 contracts 성공. Android 빌드는 준비 단계 실패(SDK 부재). 등록 후 빌드할 때 재개하도록 push 시 계약·브라우저 테스트만 실행하고, Android 작업은 수동 dispatch 전용으로 변경. 0.2 로컬 계약 테스트 9개 통과, 통합 데모 브라우저 회귀 테스트 추가.
+다음 재개: 통합 데모 브라우저 흐름 검증 → 세부 기능 및 매장 운영 도구 확장 → 격리 OS 인증/DB 연결 → 기존 BVDepth Swift 원본 검토 및 모듈 연결 → 테스트 후 개발자 등록·실기기 설치 → 현장 기준 검증. 운영 main 또는 실제 Railway 운영 DB를 변경하지 않는다.

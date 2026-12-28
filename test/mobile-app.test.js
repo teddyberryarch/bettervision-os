@@ -68,3 +68,18 @@ test('staff demo contains visibly synthetic example records',async()=>{
  const api=M.transport({mock:M.demo({seed:true})});await api(M.paths.staffLogin,{});
  const d=await api(M.visitPath(101));assert.equal(d.customer.name,'가상 고객');assert.ok(d.previsit.fresh);assert.equal(d.visits.length,0);
 });
+test('complete synthetic customer -> staff -> delivered pair -> customer feedback flow',async()=>{
+ const mock=M.demo(),api=M.transport({mock}),p=M.paths;
+ await api(p.login,{});const intake=await api(p.intake,M.intake(form,M.uuid()));await api(p.evidence,M.evidence(face,M.uuid()));
+ assert.deepEqual(mock.favorite('DEMO-02'),['DEMO-02']);const booking=await api(p.booking,{store:'테스트점',date:'2027-01-02',time:'14:00',name:'가상 고객',phone:'00000000000',purpose:'신규 안경'});
+ assert.throws(()=>mock.advance(0,{confirmed:true}),/직원 로그인/);
+ await api(p.staffLogin,{});mock.checkin(booking.booking.id);
+ assert.throws(()=>mock.advance(3,{}),/순서/);mock.advance(0,{confirmed:true});mock.advance(1,{pd:'65',width:'145'});mock.advance(2,{confirmed:true});
+ const first=await api(M.visitPath(101));assert.equal(first.previsit.id,intake.id);assert.equal(first.previsit.consumed,true);assert.equal(first.selfEvidence[0].evidence.pdMm,64.1);assert.equal(first.demoProfessional[0].pd,65);assert.deepEqual(first.visits,[]);
+ assert.throws(()=>mock.advance(3,{sku:'DEMO-02',size:'S',lens:'단초점'}),/선택/);mock.advance(3,{sku:'DEMO-02',size:'M',lens:'단초점'});
+ assert.equal((await api(p.me)).demoOrder.status,'가공 진행');assert.equal(mock.advance(4,{fit:'추가 조정 필요'}).stage,4);assert.equal((await api(p.me)).demoOrder.status,'피팅 조정 중');
+ mock.advance(4,{fit:'피팅 완료'});mock.advance(5,{confirmed:true});mock.advance(6,{confirmed:true});
+ const c=await api(p.me);assert.equal(c.demoOrder.status,'인도 완료');assert.equal(c.demoBookings[0].status,'방문 완료');const pair=c.pairs.find(x=>x.order_id===c.demoOrder.id);assert.ok(pair);
+ const feedback=await api(p.feedback,M.feedback(pair.id,'귀 눌림',M.uuid()));await api(p.seen,{id:feedback.id});assert.ok((await api(p.me)).feedback.find(x=>x.id===feedback.id).seen_at);
+ const final=await api(M.visitPath(101));assert.equal(final.demoHistory.length,7);assert.equal(final.demoStage,7);assert.equal(final.previousFinal,null);
+});
