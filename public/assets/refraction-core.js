@@ -72,7 +72,7 @@ const BVVisit=(()=>{
       check(!o||v.source===engine.source(protocol),'타각검사 출처를 확인하세요.');
       check(!f||engine.report(protocol).ready,'검사 확인 또는 보류 항목이 남아 있어 최종 도수를 저장할 수 없습니다.');
     }
-    check(o?(protocol?.format==='BV-EXAM-5'?['manual','csv','instrument','mixed']:['manual','csv']).includes(v.source):v.source===null);
+    check(o?(['BV-EXAM-5','BV-EXAM-6'].includes(protocol?.format)?['manual','csv','instrument','mixed']:['manual','csv']).includes(v.source):v.source===null);
     check(f||v.ADD===null,'가입도와 최종 도수를 함께 입력하세요.');
     return {depth:d,objective:o,source:v.source,subjective:s,final:f,ADD:f?number(v.ADD,0,4,'ADD'):null,...(protocol?{protocol}:{})}
   }

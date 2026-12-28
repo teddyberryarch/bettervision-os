@@ -162,7 +162,7 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
     // Guided-exam protocol and HQ privacy threshold: use independent synthetic customers.
     const g=require('./fixtures/guided-exam'),qualityPath='/api/optical-visits/exam-quality';
     await req('GET',qualityPath,store,undefined,403);
-    const guidedIds=[];let totalAttempts=0;const E=require('../public/assets/exam-core'),Q=require('../public/assets/exam-evidence'),D=require('../public/assets/exam-device-core'),J=require('../public/assets/exam-decision'),I=require('../public/assets/instrument-core');
+    const guidedIds=[];let totalAttempts=0;const E=require('../public/assets/exam-core'),Q=require('../public/assets/exam-evidence'),D=require('../public/assets/exam-device-core'),J=require('../public/assets/exam-decision'),I=require('../public/assets/instrument-core'),R=require('../public/assets/exam-route');
     for(let i=0;i<5;i++){
       const id=(await req('POST','/api/customers',store,{name:'Synthetic guided '+i},201)).d.id;
       const c=(await req('POST','/api/consent',store,{customer_id:id,required:true},201)).d.consent.id;
@@ -172,6 +172,7 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
       if(i===0)Object.assign(partial,{format:E.format3,policy:Q.policy,review:[],chartRuns:[{format:'BV-CHART-1',strategy:'BV-CHART-DEMO-1',id:randomUUID(),step:'unaided-R',type:'E',calibration:{widthMm:52,heightMm:52,distanceCm:400,dpr:1,luminance:null},trials:[{n:1,level:5,direction:'right',response:'unsure',elapsedMs:100}],ended:'completed'}]});
       if(i===1){const fullInit=g.protocol(),idx=fullInit.events.findIndex(e=>e.step==='sphere-R');partial.events=fullInit.events.slice(0,idx+1);partial.events[idx]={...partial.events[idx],a:g.base,b:{S:-1.25,C:0,A:null},response:'first'};Object.assign(partial,{format:E.format4,policy:Q.policy,review:[],chartRuns:[],decision:{policy:J.policy,contexts:[{ref:idx+1,method:'mpmva',instrument:'phoropter',target:'line',distanceCm:400,acuityA:0.8,acuityB:0.8}],functional:[{id:randomUUID(),kind:'npc',eye:'B',method:'target',status:'observed',distanceCm:40,correction:'trial',values:{breakCm:8,recoveryCm:null},response:null,reason:null}]}})}
       if(i===2){const general=g.protocol({glasses:true});partial.config=general.config;const lm=E.steps(partial.config).find(x=>x.id==='lensmeter-R');const raw=g.event(lm,0,{method:'instrument',state:'continue',capture:{adapter:I.adapter,batch:randomUUID(),row:1,reading:1,kind:'lensmeter',source:'ocr'}});partial.events=[raw,{...raw,elapsedMs:1,state:'confirmed'}];Object.assign(partial,{format:E.format5,policy:Q.policy,review:[],chartRuns:[],decision:J.empty()})}
+      if(i===3)Object.assign(partial,{format:E.format6,policy:Q.policy,review:[],chartRuns:[],decision:J.empty(),route:R.declineNear(partial)});
       const partialBody=env(g.record(partial));
       await req('POST',path,other,partialBody,403);
       const first=(await req('POST',path,store,partialBody,201)).d.receipt;
@@ -193,11 +194,13 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
        await req('POST',path,store,env(g.record(forged)),400);
       }
       if(i===2){const batch=randomUUID();for(const [n,eye] of ['R','L'].entries()){const st=E.steps(full.config).find(s=>s.id==='objective-'+eye);const raw=g.event(st,103+n*2,{method:'instrument',state:'continue',capture:{adapter:I.adapter,batch,row:n+1,reading:1,kind:'autoref',source:'serial'}});full.events.push(raw,{...raw,elapsedMs:104+n*2,state:'confirmed'})};assert.equal(E.source(full),'instrument');}
+      if(i===3){Object.assign(full,{format:E.format6,chartRuns:[],decision:J.empty(),route:R.addNear({...full,events:partial.events,route:partial.route},'operator')});for(const [j,st] of E.plan(full).filter(x=>x.id.startsWith('near-')).entries())full.events.push(g.event(st,110+j,{value:st.type==='add'?1:0.8,distanceCm:40}));}
       await req('POST',path,store,env(g.record(full,rx)),400);
       full.review=E.report(full).analysis.open.map(x=>({id:x.id,reason:'repeat-reviewed'}));
       if(i===0){const changed=structuredClone(full);changed.chartRuns[0].trials[0].response='left';await req('POST',path,store,env(g.record(changed,rx)),409);const downgrade={...full,format:E.format2};delete downgrade.chartRuns;await req('POST',path,store,env(g.record(downgrade,rx)),409);}
       if(i===1){const changed=structuredClone(full);changed.decision.contexts[0].distanceCm=300;await req('POST',path,store,env(g.record(changed,rx)),409);changed.decision.contexts[0].distanceCm=400;changed.decision.functional[0].values.breakCm=9;await req('POST',path,store,env(g.record(changed,rx)),409);const downgraded={...full,format:E.format3};delete downgraded.decision;await req('POST',path,store,env(g.record(downgraded,rx)),409);}
       if(i===2){const changed=structuredClone(full);changed.events[0].capture.source=changed.events[1].capture.source='clipboard';await req('POST',path,store,env(g.record(changed,rx)),409);const downgrade={...full,format:E.format4};await req('POST',path,store,env(g.record(downgrade,rx)),400);}
+      if(i===3){const changed=structuredClone(full);changed.route.changes[0].atEvent=0;await req('POST',path,store,env(g.record(changed,rx)),409);}
       totalAttempts+=full.events.length;
       const finalBody=env(g.record(full,rx));
       const result=(await req('POST',path,store,finalBody,201)).d;
@@ -210,7 +213,7 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
       guidedIds.push(id);
     }
     const metrics=(await req('GET',qualityPath,hq)).d.items;
-    assert.equal(metrics.length,1);assert.equal(metrics[0].visits,10);assert.equal(metrics[0].finalized,5);assert.equal(metrics[0].exam_only,5);assert.equal(metrics[0].attempts,totalAttempts);assert.equal(metrics[0].evidence_records,8);assert.equal(metrics[0].reviewed_records,5);
+    assert.equal(metrics.length,1);assert.equal(metrics[0].visits,10);assert.equal(metrics[0].finalized,5);assert.equal(metrics[0].exam_only,5);assert.equal(metrics[0].attempts,totalAttempts);assert.equal(metrics[0].evidence_records,9);assert.equal(metrics[0].reviewed_records,5);
     await req('POST','/api/consent',store,{customer_id:guidedIds[0],required:false},201);
     assert.deepEqual((await req('GET',qualityPath,hq)).d.items,[]);
 

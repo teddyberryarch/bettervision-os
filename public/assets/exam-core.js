@@ -2,7 +2,8 @@
 // No automatic lens changes, clinical thresholds, diagnosis or prescription.
 'use strict';
 const BVExam=(()=>{
- const format='BV-EXAM-1',format2='BV-EXAM-2',format3='BV-EXAM-3',format4='BV-EXAM-4',format5='BV-EXAM-5';
+ const format='BV-EXAM-1',format2='BV-EXAM-2',format3='BV-EXAM-3',format4='BV-EXAM-4',format5='BV-EXAM-5',format6='BV-EXAM-6';
+ const route=()=>typeof module!=='undefined'?require('./exam-route'):BVRoute;
  const instrument=()=>typeof module!=='undefined'?require('./instrument-core'):BVInstrument;
  const decision=()=>typeof module!=='undefined'?require('./exam-decision'):BVDecision;
  const chart=()=>typeof module!=='undefined'?require('./chart-core'):BVChart;
@@ -43,6 +44,7 @@ const BVExam=(()=>{
   add('corrected','원거리 교정시력','acuity',['R','L','B']);
   return out
  }
+ function plan(v){return steps(v.format===format6?{...v.config,near:route().hasNear(v)}:v.config)}
  function observation(v,step){
   const hasCapture=Object.hasOwn(v||{},'capture');
   keys(v,['step','elapsedMs','state','response','a','b','value','reason','method','distanceCm',...(hasCapture?['capture']:[])]);
@@ -78,13 +80,13 @@ const BVExam=(()=>{
   return {step:v.step,elapsedMs,state,response,a,b,value,reason,method,distanceCm,...(hasCapture?{capture}: {})}
  }
  function normalize(v){
-  const instrumentVersion=v.format===format5,decisionVersion=v.format===format4||instrumentVersion,chartVersion=v.format===format3||decisionVersion,enhanced=v.format===format2||chartVersion;
-  keys(v,['format','config','events','resumeFrom',...(enhanced?['policy','review']:[]),...(chartVersion?['chartRuns']:[]),...(decisionVersion?['decision']:[])]);check(v.format===format||enhanced);
+  const routeVersion=v.format===format6,instrumentVersion=v.format===format5||routeVersion,decisionVersion=v.format===format4||instrumentVersion,chartVersion=v.format===format3||decisionVersion,enhanced=v.format===format2||chartVersion;
+  keys(v,['format','config','events','resumeFrom',...(enhanced?['policy','review']:[]),...(chartVersion?['chartRuns']:[]),...(decisionVersion?['decision']:[]),...(routeVersion?['route']:[])]);check(v.format===format||enhanced);
   check(v.resumeFrom===null||(Number.isSafeInteger(v.resumeFrom)&&v.resumeFrom>0&&v.resumeFrom<=2147483647));
-  const c=config(v.config),by=new Map(steps(c).map(s=>[s.id,s]));
+  const c=config(v.config),r=routeVersion?route().normalize(v.route,c,Array.isArray(v.events)?v.events.length:0):null,examPlan=plan({format:v.format,config:c,route:r}),by=new Map(examPlan.map(s=>[s.id,s]));
   check(Array.isArray(v.events)&&(v.events.length>0||chartVersion&&Array.isArray(v.chartRuns)&&v.chartRuns.length>0||decisionVersion&&Array.isArray(v.decision?.functional)&&v.decision.functional.length>0)&&v.events.length<=180,'검사 시도는 1~180개까지 저장합니다.');
   let last=-1;
-  const events=v.events.map(e=>{check(e&&by.has(e.step));const o=observation(e,by.get(e.step));check(o.elapsedMs>=last,'기록 순서를 확인하세요.');last=o.elapsedMs;return o});
+  const events=v.events.map((e,i)=>{check(e&&by.has(e.step));if(r?.changes.some(x=>x.type==='add-near')&&/^near-(?:add|va)-/.test(e.step))check(i>=r.changes.find(x=>x.type==='add-near').atEvent,'근용 검사 추가 전의 기록입니다.');const o=observation(e,by.get(e.step));check(o.elapsedMs>=last,'기록 순서를 확인하세요.');last=o.elapsedMs;return o});
   const captures=new Map(),rows=new Set(),samples=new Set();
   for(const o of events){
    if(!o.capture)continue;
@@ -99,8 +101,9 @@ const BVExam=(()=>{
   }
   const norm={format:v.format,config:c,events,resumeFrom:v.resumeFrom};
   if(chartVersion){const C=chart();check(Array.isArray(v.chartRuns)&&v.chartRuns.length<=C.maxRuns,'시표 기록은 최대 12회입니다.');norm.chartRuns=v.chartRuns.map(C.normalize);check(new Set(norm.chartRuns.map(r=>r.id)).size===norm.chartRuns.length&&norm.chartRuns.every(r=>by.get(r.step)?.type==='acuity'),'시표 검사 단계 또는 중복 기록을 확인하세요.')}
+  if(routeVersion)norm.route=r;
   if(decisionVersion)norm.decision=decision().normalize(v.decision,events);
-  if(enhanced){const e=evidence();check(v.policy===e.policy,'판단 근거 버전을 확인하세요.');norm.policy=e.policy;norm.review=e.normalizeReview(v.review,e.analyze(norm,steps(c)))}
+  if(enhanced){const e=evidence();check(v.policy===e.policy,'판단 근거 버전을 확인하세요.');norm.policy=e.policy;norm.review=e.normalizeReview(v.review,e.analyze(norm,examPlan))}
   return norm
  }
  function latest(v,id){return v.events.filter(e=>e.step===id).at(-1)||null}
@@ -108,10 +111,10 @@ const BVExam=(()=>{
   const R=latest(v,id+'-R'),L=latest(v,id+'-L');
   return R?.state==='confirmed'&&L?.state==='confirmed'&&R.a&&L.a?{R:R.a,L:L.a}:null
  }
- function source(v){const a=['R','L'].map(e=>latest(v,'objective-'+e));if(v.format===format5){const sources=a.map(e=>e?.method||'manual');return sources.every(x=>x==='instrument')?'instrument':new Set(sources).size>1?'mixed':sources[0]}return a.every(e=>e?.method==='csv')?'csv':'manual'}
+ function source(v){const a=['R','L'].map(e=>latest(v,'objective-'+e));if(v.format===format5||v.format===format6){const sources=a.map(e=>e?.method||'manual');return sources.every(x=>x==='instrument')?'instrument':new Set(sources).size>1?'mixed':sources[0]}return a.every(e=>e?.method==='csv')?'csv':'manual'}
  function report(v){
-  const plan=steps(v.config),items=[],flags=[];
-  for(const s of plan){
+  const examPlan=plan(v),items=[],flags=[];
+  for(const s of examPlan){
    const attempts=v.events.filter(e=>e.step===s.id),last=attempts.at(-1);
    let status='missing';
    if(last?.state==='confirmed')status='confirmed';
@@ -128,10 +131,12 @@ const BVExam=(()=>{
    items.push({...s,status,attempts:attempts.length});
   }
   if(v.config.hold)flags.unshift({step:null,label:'검사자 보류',reason:'추가 확인이 필요하다고 표시했습니다. 처방을 저장하지 않습니다.'});
+  const scopePending=v.format===format6&&!route().hasNear(v)&&!route().nearReviewed(v)&&route().needsNear(v);
+  if(scopePending)flags.push({step:null,label:'근용 검사 범위 검토',reason:'근거리 문진에 대한 검사자 실시 여부 확인이 필요합니다.'});
   const resolved=items.filter(i=>['confirmed','excluded'].includes(i.status)).length;
-  const analysis=(v.format===format2||v.format===format3||v.format===format4||v.format===format5)?evidence().review(evidence().analyze(v,plan),v.review):null;
-  return {items,flags,resolved,total:items.length,next:items.find(i=>i.status==='review'||i.status==='blocked')?.id||analysis?.open[0]?.step||items.find(i=>i.status==='missing')?.id||null,ready:resolved===items.length&&!v.config.hold&&!!pair(v,'objective')&&!!pair(v,'subjective')&&(!analysis||analysis.open.length===0),...(analysis?{analysis}:{})}
+  const analysis=(v.format===format2||v.format===format3||v.format===format4||v.format===format5||v.format===format6)?evidence().review(evidence().analyze(v,examPlan),v.review):null;
+  return {items,flags,resolved,total:items.length,next:items.find(i=>i.status==='review'||i.status==='blocked')?.id||analysis?.open[0]?.step||items.find(i=>i.status==='missing')?.id||null,ready:resolved===items.length&&!scopePending&&!v.config.hold&&!!pair(v,'objective')&&!!pair(v,'subjective')&&(!analysis||analysis.open.length===0),...(analysis?{analysis}:{})}
  }
- return {format,format2,format3,format4,format5,uses,decisions,replies,reasons,sides,steps,config,rx,observation,normalize,report,pair,source,latest}
+ return {format,format2,format3,format4,format5,format6,uses,decisions,replies,reasons,sides,steps,plan,config,rx,observation,normalize,report,pair,source,latest}
 })();
 if(typeof module!=='undefined')module.exports=BVExam;

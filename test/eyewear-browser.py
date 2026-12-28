@@ -90,6 +90,8 @@ with sync_playwright() as p:
   page.fill('#functionalDistance','40');page.select_option('#functionalCorrection','trial')
   page.fill('#function_breakCm','8')
   page.click('#functionalAdd');assert '폭주근점' in page.inner_text('#functionalHistory');assert '미측정' in page.inner_text('#functionalHistory')
+  page.once('dialog',lambda dialog:dialog.accept())
+  page.click('#addNear');assert '근용 검사 3개 항목 추가' in page.inner_text('#routeMsg');assert '근용 가입도' in page.inner_text('#steps')
   page.click('#review');assert '가상 미리보기' in page.inner_text('#reviewMsg')
   assert '검사 과정만 저장' in page.inner_text('#summary')
   assert '폭주근점' in page.inner_text('#summary')
@@ -121,6 +123,14 @@ with sync_playwright() as p:
   patient.close();page.wait_for_selector('#done')
   assert '화면 변경으로 중단' in page.inner_text('#finalInfo')
   assert not posts and not errors
+  page.goto(url+'refraction-simulation.html')
+  assert '10/10' in page.inner_text('#simScore')
+  for choice in ['first','second','first','second']:page.locator('#simResponses [data-response='+choice+']').click()
+  assert '합성 후보' in page.inner_text('#simResult')
+  page.select_option('#simPhase','jcc-axis');page.locator('#simResponses [data-response=unsure]').click()
+  assert '불확실' in page.inner_text('#simResult');page.click('#simRetry');assert page.locator('#simResponses [data-response=first]').is_visible()
+  assert not posts and not errors
+  assert page.evaluate('document.documentElement.scrollWidth-innerWidth')<=1
   page.goto(url+'exam-lab.html')
   assert '16/16' in page.inner_text('#labSummary')
   page.select_option('#caseSelect','C02')
