@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
- const C=BVChart,P=BVRefractionPlan,E=BVExam,Q=BVEvidence,D=BVExamDevice,V=BVVisit,el=id=>document.getElementById(id),show=(id,v)=>el(id).hidden=!v,say=(id,t)=>el(id).textContent=t;
+ const C=BVChart,P=BVRefractionPlan,J=BVDecision,E=BVExam,Q=BVEvidence,D=BVExamDevice,V=BVVisit,el=id=>document.getElementById(id),show=(id,v)=>el(id).hidden=!v,say=(id,t)=>el(id).textContent=t;
  const make=(tag,v)=>{const n=document.createElement(tag);if(v!=null)n.textContent=v;return n};
  const options=(id,entries)=>{el(id).replaceChildren(...entries.map(([v,n])=>new Option(n,v)))};
  const stateLabel={missing:'미기록',review:'확인 필요',blocked:'보류',confirmed:'확인',excluded:'해당 없음'};
@@ -33,6 +33,7 @@
    const d=make('details'),s=make('summary',new Date(row.created_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+(row.exam_id?' · 확정 처방':' · 검사 기록'));
    d.append(s,make('div','R '+rxText(row.record.final?.R)+' / L '+rxText(row.record.final?.L)));
    if(row.record.protocol){
+    if(row.record.protocol.decision?.functional.length)d.append(make('p','조절·양안시 기능검사 '+row.record.protocol.decision.functional.length+'건'));
     if(row.record.protocol.chartRuns?.length)d.append(make('p','실험 시표 원본 '+row.record.protocol.chartRuns.length+'회 · 임상 시력값 아님'));
     if(row.record.protocol.review?.length)d.append(make('p','판단 근거 검토 '+row.record.protocol.review.length+'건 · '+row.record.protocol.policy));
     if(!row.exam_id&&row.consent_id===person.consentId&&!person.visits.some(v=>v.record.protocol?.resumeFrom===row.id)&&!session&&!submitted){
@@ -60,7 +61,7 @@
  el('begin').onclick=()=>{
   if(session||(!person&&!demo))return;try{
    if(!el('use').value||!el('glasses').value||!el('near').value||!el('objectiveMethod').value)throw Error('문진 선택 항목을 확인하세요.');
-   session={format:E.format3,policy:Q.policy,review:[],chartRuns:[],config:E.config({use:el('use').value,glasses:el('glasses').value==='yes',near:el('near').value==='yes',hold:el('hold').checked,complaints:[...el('complaints').querySelectorAll('input:checked')].map(n=>n.value),objectiveMethod:el('objectiveMethod').value,workingDistanceCm:value('workDistance',true)}),events:[],resumeFrom:null};
+   session={format:E.format4,policy:Q.policy,review:[],chartRuns:[],decision:J.empty(),config:E.config({use:el('use').value,glasses:el('glasses').value==='yes',near:el('near').value==='yes',hold:el('hold').checked,complaints:[...el('complaints').querySelectorAll('input:checked')].map(n=>n.value),objectiveMethod:el('objectiveMethod').value,workingDistanceCm:value('workDistance',true)}),events:[],resumeFrom:null};
    t0=performance.now();for(const id of ['use','glasses','near','objectiveMethod','workDistance','begin'])el(id).disabled=true;
    for(const n of el('complaints').querySelectorAll('input'))n.disabled=true;
    show('session',true);current=E.steps(session.config)[0].id;renderAll();renderStep();
@@ -70,7 +71,7 @@
  function resume(row){
   if(session||!person||demo||submitted)return;
   try{
-    const prior=E.normalize(row.record.protocol);session={...prior,format:E.format3,policy:Q.policy,review:[],chartRuns:prior.chartRuns||[],resumeFrom:row.id};
+    const prior=E.normalize(row.record.protocol);session={...prior,format:E.format4,policy:Q.policy,review:[],chartRuns:prior.chartRuns||[],decision:prior.decision||J.empty(),resumeFrom:row.id};
     el('use').value=prior.config.use;el('glasses').value=prior.config.glasses?'yes':'no';el('near').value=prior.config.near?'yes':'no';
     el('objectiveMethod').value=prior.config.objectiveMethod;el('workDistance').value=prior.config.workingDistanceCm??'';el('hold').checked=prior.config.hold;
     for(const n of el('complaints').querySelectorAll('input')){n.checked=prior.config.complaints.includes(n.value);n.disabled=true}
@@ -90,12 +91,12 @@
   const replies={compare:['first','second','same','unsure'],color:['red','green','balanced','unsure']}[s.type]||['observed','unsure'];
   options('response',[['','선택'],...replies.map(k=>[k,replyLabel[k]])]);
   el('decision').value='continue';el('reason').value='';el('response').disabled=false;show('deferInputs',false);show('fileImport',s.id.startsWith('objective-'));say('stepMsg','');say('csvMsg','');csvVersion++;pendingCsv=null;show('csvPreview',false);show('csvApply',false);
-  renderTrials();renderStage(E.report(session))
+  renderContext(s);renderTrials();renderStage(E.report(session))
  }
- el('decision').onchange=()=>{const d=el('decision').value==='deferred';show('deferInputs',d);el('response').disabled=d;for(const input of el('stepInputs').querySelectorAll('input'))input.disabled=d};
+ el('decision').onchange=()=>{const d=el('decision').value==='deferred';show('deferInputs',d);el('response').disabled=d;for(const input of [...el('stepInputs').querySelectorAll('input'),...el('contextInputs').querySelectorAll('input,select')])input.disabled=d};
  function renderTrials(){
   const list=el('trials');list.replaceChildren();
-  for(const [idx,o] of session.events.entries()){if(o.step!==current)continue;const n=make('div','#'+(idx+1)+' · '+summaryEvent(o));n.className='trial';list.append(n)}
+  for(const [idx,o] of session.events.entries()){if(o.step!==current)continue;const n=make('div','#'+(idx+1)+' · '+summaryEvent(o));n.className='trial';const c=session.decision.contexts.find(c=>c.ref===idx+1);if(c)n.append(make('div',contextText(c)));list.append(n)}
   if(!list.childNodes.length)list.append(make('p','아직 기록이 없습니다.'));
   const selected=el('csvReading').value;const originals=session.events.map((o,i)=>({o,i})).filter(x=>x.o.step===current&&x.o.method==='csv'&&x.o.state==='continue');
   options('csvReading',[['','원본 선택'],...originals.map(({o,i})=>[String(i),'#'+(i+1)+' · '+(o.capture?'회차 '+o.capture.reading+' · ':'')+rxText(o.a)])]);
@@ -108,7 +109,7 @@
   if(!session||locked||submitted)return;try{
    const s=step(),state=el('decision').value,deferred=state==='deferred';
    const o=E.observation({step:s.id,elapsedMs:elapsed(),state,response:deferred?null:el('response').value,a:!deferred&&el('trialAS')?readRx('trialA'):null,b:!deferred&&el('trialBS')?readRx('trialB'):null,value:!deferred&&el('trialValue')?value('trialValue'):null,reason:deferred?el('reason').value:null,method:'manual',distanceCm:!deferred&&el('distanceCm')?value('distanceCm'):null},s);
-   append([o]);renderAll();renderTrials();say('stepMsg','시도 기록됨. '+(state==='confirmed'?'다음 확인 항목을 열 수 있습니다.':state==='deferred'?'보류 사유를 보존했습니다.':'필요하면 추가 시도를 기록하세요.'));
+   const ctx=deferred?null:readContext(o);append([o]);if(ctx)session.decision.contexts.push(ctx);renderAll();renderTrials();say('stepMsg','시도 기록됨. '+(state==='confirmed'?'다음 확인 항목을 열 수 있습니다.':state==='deferred'?'보류 사유를 보존했습니다.':'필요하면 추가 시도를 기록하세요.'));
   }catch(e){say('stepMsg',e.message)}
  };
  el('next').onclick=()=>{if(!session||locked)return;const n=E.report(session).next;if(n)choose(n);else say('stepMsg','계획 단계 확인 완료. 최종 처방 검토로 이동하세요.')};
@@ -157,7 +158,51 @@
    }root.append(d)
   }
  }
- function chartText(run){const s=C.summary(run.trials);return run.type+' · '+run.calibration.distanceCm+' cm · 응답 '+s.n+'개 중 일치 '+s.correct+' · '+run.ended+' · 명목 시표 기록'}
+ function addSelect(root,id,label,choices,placeholder='선택'){
+  const l=make('label',label),n=make('select');n.id=id;n.append(new Option(placeholder,''),...Object.entries(choices).map(([k,v])=>new Option(v,k)));l.append(n);root.append(l);return n
+ }
+ function addNumber(root,id,label){const l=make('label',label),n=make('input');n.id=id;n.inputMode='decimal';n.autocomplete='off';n.placeholder='미측정';l.append(n);root.append(l);return n}
+ function renderContext(st){
+  const root=el('contextInputs'),methods=J.methods[st.id.slice(0,-2)];root.replaceChildren();show('contextInputs',!!methods);if(!methods)return;
+  root.append(make('strong','실제 검사 조건'),make('p','방법을 선택해 기록하면 같은 조건과 응답을 비교합니다. 기존 기록에는 조건이 없을 수 있습니다.'));
+  const grid=make('div');grid.className='exam-grid';root.append(grid);
+  addSelect(grid,'comparisonMethod','검사 방법',methods,'미기록 (비교 분석 제외)');
+  addSelect(grid,'comparisonInstrument','검사 장비',J.instruments);
+  addSelect(grid,'comparisonTarget','실제 시표',J.targets);
+  addNumber(grid,'comparisonDistance','실제 검사거리 (cm)');
+  addNumber(grid,'comparisonAcuityA','A 실제 소수시력 (선택)');
+  if(st.type==='compare')addNumber(grid,'comparisonAcuityB','B 실제 소수시력 (선택)')
+ }
+ function readContext(o){
+  if(!el('comparisonMethod')?.value){
+   if(['comparisonInstrument','comparisonTarget','comparisonDistance','comparisonAcuityA','comparisonAcuityB'].some(id=>el(id)?.value))throw Error('실제 검사 방법을 선택하세요.');
+   return null
+  }
+  return J.context({ref:session.events.length+1,method:el('comparisonMethod').value,instrument:el('comparisonInstrument').value,target:el('comparisonTarget').value,distanceCm:value('comparisonDistance'),acuityA:value('comparisonAcuityA',true),acuityB:el('comparisonAcuityB')?value('comparisonAcuityB',true):null},[...session.events,o])
+ }
+ function contextText(c){return '#'+c.ref+' · '+c.method+' · '+J.instruments[c.instrument]+' · '+J.targets[c.target]+' · '+c.distanceCm+' cm'+(c.acuityA!==null?' · A 시력 '+c.acuityA:'')+(c.acuityB!==null?' · B 시력 '+c.acuityB:'')}
+ const actionText={collect:'실제 응답 수집','record-context':'검사 조건 추가','check-condition':'제시 조건 대조','repeat-review':'상충·불확실 응답 재확인','repeat-comparison':'비교 조건 재확인','review-preference':'일치하는 응답 근거 검토','review-endpoint':'차이 없음·균형 응답 검토'};
+ function renderDecision(st){
+  const root=el('decisionDetail'),d=J.inspect(session,st);root.replaceChildren();show('decisionDetail',!!d);if(!d)return;
+  root.append(make('strong',actionText[d.action]),make('p',d.note));
+  if(d.refs.length)root.append(make('p','근거 기록 '+d.refs.map(x=>'#'+x).join(', ')));
+  if(d.counts){const labels={...replyLabel};root.append(make('p',Object.entries(d.counts).filter(([,n])=>n).map(([k,n])=>labels[k]+' '+n+'회').join(' · ')||'명확한 응답 없음'))}
+  if(d.observation){const o=d.observation;root.append(make('p','최신 '+o.latest+' ('+o.distance+' cm)'+(o.prior===null?'':' · 이전 '+o.prior+' ('+o.priorDistance+' cm)')))}
+  if(d.optics){const x=d.optics;root.append(make('p','기록 도수 A→B: SPH '+signed(x.sphereDelta)+' D · CYL '+signed(x.cylinderDelta)+' D · 축차 '+(x.axisDifference===null?'해당 없음':x.axisDifference+'°')+' · SE 차 '+signed(x.sphericalEquivalentDelta)+' D'))}
+  if(d.acuityComparison){const x=d.acuityComparison;root.append(make('p','실제 기록 소수시력 A '+x.a+' / B '+x.b+' · '+(x.equal?'기록상 같은 시력':'기록상 다른 시력')+' · 상대적으로 플러스인 제시 조건 '+x.higherPlus+' (선택 권고 아님)'))}
+  if(d.preference)root.append(make('p','관찰 응답: '+replyLabel[d.preference]+' · 마지막 기록의 제시 순서 기준. 처방 후보가 아닙니다.'));
+  if(d.repeat){const b=make('button',st.eye==='B'?'같은 우·좌안 조건 다시 입력':'기존 조건으로 재검사 준비');b.type='button';b.className='btn small ghost';b.disabled=locked;b.onclick=()=>{if(locked||!el('trialAS'))return;fillRx('trialA',d.repeat.a);if(el('trialBS'))fillRx('trialB',d.repeat.b);const c=d.repeat.context;for(const [id,val] of [['comparisonMethod',c.method],['comparisonInstrument',c.instrument],['comparisonTarget',c.target],['comparisonDistance',c.distanceCm],['comparisonAcuityA',''],['comparisonAcuityB','']])if(el(id))el(id).value=val;el('response').value='';el('decision').value='continue';el('decision').onchange();say('stepMsg','실제 재검사 후 새 응답을 입력하세요. 새로운 도수나 응답을 만들지 않았습니다.')};root.append(b)}
+ }
+ function functionalText(r){const k=J.functional[r.kind];return k.label+' · '+E.sides[r.eye]+' · '+k.methods[r.method]+' · '+(r.status==='deferred'?'보류: '+J.reasons[r.reason]:r.distanceCm+' cm · '+J.correction[r.correction]+' · '+Object.entries(r.values).map(([f,v])=>k.fields[f][0]+': '+(v===null?'미측정':v)).join(' / ')+(r.response?' · '+k.responses[r.response]:'') )}
+ function functionalState(){const d=el('functionalState').value==='deferred';show('functionalObserved',!d);show('functionalReasonWrap',d);for(const n of el('functionalObserved').querySelectorAll('input,select'))n.disabled=d||locked;el('functionalReason').disabled=!d||locked}
+ options('functionalKind',Object.entries(J.functional).map(([k,v])=>[k,v.label]));
+ options('functionalCorrection',[['','선택'],...Object.entries(J.correction)]);
+ options('functionalReason',[['','선택'],...Object.entries(J.reasons)]);
+ function functionalForm(){const k=J.functional[el('functionalKind').value];options('functionalEye',k.eyes.map(x=>[x,E.sides[x]]));options('functionalMethod',Object.entries(k.methods));const root=el('functionalFields');root.replaceChildren();for(const [key,[label]] of Object.entries(k.fields))addNumber(root,'function_'+key,label);if(k.responses)addSelect(root,'functionalResponse','실제 관찰 응답',k.responses);functionalState()}
+ el('functionalKind').onchange=functionalForm;el('functionalState').onchange=functionalState;functionalForm();
+ function renderFunctionalHistory(){const root=el('functionalHistory');root.replaceChildren();for(const [i,r] of session.decision.functional.entries()){const row=make('div','#'+(i+1)+' · '+functionalText(r));row.className='trial';root.append(row)}if(!session.decision.functional.length)root.append(make('p','기록된 추가 기능검사 없음. 실시 여부는 검사자가 판단합니다.'));el('functionalAdd').disabled=locked||session.decision.functional.length>=J.maxFunctional}
+ el('functionalAdd').onclick=()=>{if(!session||locked||submitted)return;try{if(session.decision.functional.length>=J.maxFunctional)throw Error('최대 기록 수에 도달했습니다.');const kind=el('functionalKind').value,k=J.functional[kind],status=el('functionalState').value,observed=status==='observed';const rec=J.functionalRecord({id:crypto.randomUUID(),kind,eye:el('functionalEye').value,method:el('functionalMethod').value,status,distanceCm:observed?value('functionalDistance'):null,correction:observed?el('functionalCorrection').value:null,values:observed?Object.fromEntries(Object.keys(k.fields).map(key=>[key,value('function_'+key,true)])):null,response:observed&&k.responses?el('functionalResponse').value:null,reason:observed?null:el('functionalReason').value});session.decision.functional.push(rec);renderAll();say('functionalMsg','추가 검사 원본을 기록했습니다. 진단·처방은 생성하지 않습니다.')}catch(e){say('functionalMsg',e.message)}};
+ function chartText(run){const s=C.summary(run.trials);return run.type+' · '+(run.display?'환자용 별도 화면 · ':'')+run.calibration.distanceCm+' cm · 응답 '+s.n+'개 중 일치 '+s.correct+' · '+run.ended+' · 명목 시표 기록'}
  function renderStage(r){
   if(!session||!current)return;
   const st=step(),plan=P.inspect(session,st,r),root=el('stagePlan');root.replaceChildren();
@@ -166,7 +211,7 @@
   for(const item of plan.todo){const b=make('button',item.label);b.className='btn ghost small';b.type='button';b.disabled=locked;b.onclick=()=>choose(item.step);root.append(b)}
   if(plan.context)root.append(make('p','문진의 작업거리가 미확인 상태입니다. 실제 검사거리를 별도 기록하세요.'));
   if(plan.repeat){const b=make('button','직전 기록 조건 다시 불러오기');b.className='btn ghost small';b.type='button';b.disabled=locked;b.onclick=()=>{if(locked)return;if(el('trialAS'))fillRx('trialA',plan.repeat.a);if(el('trialBS'))fillRx('trialB',plan.repeat.b);say('stepMsg','기존 조건만 채웠습니다. 실제 재검사 후 응답을 기록하세요.')};root.append(b)}
-  show('chartTools',st.type==='acuity');el('openChart').disabled=locked||session.chartRuns.length>=C.maxRuns;
+  renderDecision(st);show('chartTools',st.type==='acuity');el('openChart').disabled=locked||session.chartRuns.length>=C.maxRuns;
   const history=el('chartHistory');history.replaceChildren(make('p','시표 원본과 실제 검사자가 확인한 소수시력은 분리됩니다.'));
   for(const run of session.chartRuns.filter(a=>a.step===current)){const details=make('details');details.append(make('summary',chartText(run)));for(const row of C.summary(run.trials).levels)details.append(make('div','명목 logMAR '+(row.level/10).toFixed(1)+' · 일치 '+row.correct+'/'+row.n+' · 불확실 '+row.unsure));history.append(details)}
  }
@@ -178,14 +223,14 @@
  function stepEye(id){return E.steps(session.config).find(s=>s.id===id)?.eye||'B'}
  function renderAll(){
   const r=E.report(session),list=el('steps');list.replaceChildren();
-  say('progress',r.resolved+' / '+r.total+' 단계 확인');say('attemptCount',session.events.length+'개 시도 · 시표 '+session.chartRuns.length+'회');el('meter').max=r.total;el('meter').value=r.resolved;
+  say('progress',r.resolved+' / '+r.total+' 단계 확인');say('attemptCount',session.events.length+'개 시도 · 시표 '+session.chartRuns.length+'회 · 기능 '+session.decision.functional.length+'건');el('meter').max=r.total;el('meter').value=r.resolved;
   for(const i of r.items){const b=make('button');b.type='button';b.setAttribute('aria-current',String(i.id===current));b.append(make('span',i.label+' · '+E.sides[i.eye]),make('small',stateLabel[i.status]));b.onclick=()=>choose(i.id);b.disabled=locked;list.append(b)}
   const checks=el('checks');checks.replaceChildren();
   const flags=r.flags.filter(f=>f.reason!=='아직 기록되지 않았습니다.');
   if(r.next&&!flags.some(f=>f.step===r.next)){const i=r.items.find(j=>j.id===r.next);flags.unshift({step:i.id,label:i.label+' · '+E.sides[i.eye],reason:r.analysis?.open.some(f=>f.step===r.next)?'반복 응답·원본 확인 필요':'다음 미기록 단계'})}
   if(!flags.length)checks.append(make('p',r.ready?'계획 단계가 확인되었습니다. 검사자가 최종 결과를 검토하세요.':'확인 항목을 기록하세요.'));
   for(const f of flags){const row=make('div');row.className='check-item';const title=make(f.step?'button':'strong',f.label);if(f.step){title.onclick=()=>choose(f.step);title.disabled=locked}row.append(title,make('span',f.reason));checks.append(row)}
-  renderEvidence(r.analysis);renderStage(r);
+  renderEvidence(r.analysis);renderStage(r);renderFunctionalHistory();
   const prior=person?.previousFinal?.pair||person?.visits?.find(v=>v.record.final)?.record.final;
   const comparisons=[['이전 확정 처방',prior],['이번 타각검사',E.pair(session,'objective')],['이번 자각검사',E.pair(session,'subjective')]];
   el('comparison').replaceChildren(make('h3','도수 원본 비교'));
@@ -212,7 +257,7 @@
   locked=b;
   for(const n of el('session').querySelectorAll('input,select,button'))if(!['save','edit','approved'].includes(n.id))n.disabled=b;
   el('hold').disabled=b;el('reset').disabled=saving;
-  if(!b){el('decision').onchange();renderAll()}
+  if(!b){el('decision').onchange();functionalState();renderAll()}
  }
  el('review').onclick=()=>{
   if(locked||submitted||!session)return;try{
@@ -220,7 +265,7 @@
    const final=r.ready&&!el('pauseFinal').checked?{R:readRx('finalR'),L:readRx('finalL')}:null;
    const rec=V.normalize({depth:null,objective,source:objective?E.source(protocol):null,subjective,final,ADD:final?value('finalAdd'):null,protocol});
    draft=person&&!demo?{requestId:crypto.randomUUID(),consentId:person.consentId,reviewed:true,record:rec}:null;
-   say('summary',(person?name(person):'가상 기록 · 서버 저장 없음')+'\n'+r.resolved+'/'+r.total+' 단계 확인, '+protocol.events.length+'개 시도 · 시표 '+protocol.chartRuns.length+'회\n'+(final?'확정 도수: R '+rxText(final.R)+' / L '+rxText(final.L)+' · ADD '+rec.ADD:'검사 과정만 저장 · 기존 처방 유지')+'\n\n'+protocol.events.map((o,i)=>'#'+(i+1)+' '+o.step+' · '+summaryEvent(o)).join('\n')+'\n\n시표 원본 (임상 시력값 아님)\n'+protocol.chartRuns.map(chartText).join('\n')+'\n\n검토 기록 ('+Q.policy+')\n'+r.analysis.issues.map(i=>i.id+' · '+(i.reviewed?Q.reasonLabels[i.reason]:'미검토')).join('\n'));
+   say('summary',(person?name(person):'가상 기록 · 서버 저장 없음')+'\n'+r.resolved+'/'+r.total+' 단계 확인, '+protocol.events.length+'개 시도 · 시표 '+protocol.chartRuns.length+'회\n'+(final?'확정 도수: R '+rxText(final.R)+' / L '+rxText(final.L)+' · ADD '+rec.ADD:'검사 과정만 저장 · 기존 처방 유지')+'\n\n'+protocol.events.map((o,i)=>'#'+(i+1)+' '+o.step+' · '+summaryEvent(o)).join('\n')+'\n\n시표 원본 (임상 시력값 아님)\n'+protocol.chartRuns.map(chartText).join('\n')+'\n\n검사 환경 기록\n'+protocol.decision.contexts.map(contextText).join('\n')+'\n\n기능 검사 원본\n'+protocol.decision.functional.map(functionalText).join('\n')+'\n\n검토 기록 ('+Q.policy+')\n'+r.analysis.issues.map(i=>i.id+' · '+(i.reviewed?Q.reasonLabels[i.reason]:'미검토')).join('\n'));
    pendingCsv=null;show('csvPreview',false);show('csvApply',false);show('reviewBox',true);show('approval',!!draft);show('save',!!draft);el('approved').checked=false;el('save').disabled=true;freeze(true);say('reviewMsg',draft?'저장할 원본과 대상 손님을 확인하세요.':'가상 미리보기입니다. 서버로 전송되지 않습니다.');
   }catch(e){say('reviewMsg',e.message)}
  };
@@ -233,7 +278,7 @@
   catch(e){say('reviewMsg',e.message+' 동일한 요청으로 재시도할 수 있습니다.');el('save').disabled=el('approved').disabled=false}
   finally{saving=false;el('reset').disabled=false}
  };
- window.addEventListener('pagehide',()=>{version++;csvVersion++;if(chartContext)closeChart();draft=person=session=pendingCsv=null;for(const n of document.querySelectorAll('input,select'))n.value='';for(const id of ['prior','summary','comparison','evidence','trials','state'])el(id).replaceChildren()});
+ window.addEventListener('pagehide',()=>{version++;csvVersion++;if(chartContext)closeChart();draft=person=session=pendingCsv=null;for(const n of document.querySelectorAll('input,select'))n.value='';for(const id of ['prior','summary','comparison','evidence','trials','state','functionalHistory','decisionDetail','contextInputs'])el(id).replaceChildren()});
  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
  start()
 })();

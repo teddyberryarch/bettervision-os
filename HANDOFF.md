@@ -39,3 +39,6 @@ EX-01~04: public/guided-exam.html 및 assets/exam-core.js, guided-exam.js/css, r
 ## 12/28 — 최신 작업 EX-10A / EX-05C
 코드: public/chart.html, assets/chart-core.js/chart-ui.js/chart.css/refraction-plan.js, guided-exam.html/JS/CSS, exam-core.js, optical-visits.js, test/chart-core.test.js, test/pilot-http.test.js, test/eyewear-browser.py. v3 시표 원본/기존 기록 분리, 선행 단계 확인 및 기존 조건 재사용. 로컬 단위 19/19. 먼저 GitHub CI 결과 확인·실패 수정. 이후 EX-10B (환자 화면 및 시표 검증), EX-05D (구면/MPMVA·JCC·적녹·양안·근용 검증된 분기 및 구체 렌즈 변경 흐름), EX-05B 실제 모델 평가, EX-06B 장비 사양, EX-07 격리 파일럿. 실제 시력 또는 처방의 자동 판정, 임상 정확도, 직접 장비 연동·실제 AI 검증 아직 없음. POS 동결, 운영 main/Railway 미변경.
 - 9ab8967 / Actions 52271593640 모두 성공. 자동 테스트 32/32, 모바일·PC 및 새 시표 실험/검안실 저장 연결 회귀 완료. 다음 재개는 EX-05D와 EX-10B: 실제 안경원 검안 폭을 넓힐 분기 기준안 및 사례를 전문가 검토 가능하게 만들고, 분리된 환자 시표 화면과 실제 보정·장비 사양을 준비. EX-05B/06B/07은 계속 미완료. 검증 브랜치 PR #2만 반영, 운영 배포 없음.
+
+## 12/28 — EX-05D1 / EX-11A / EX-10B1 (최신)
+BV-EXAM-4 원본: public/assets/exam-decision.js, exam-core.js, guided-exam.html/JS, optical-visits.js. 기존 비교의 맥락 및 A/B 응답 분석, 구면 실측 시력 비교, JCC 기록 차이, 적녹/양안 및 사위/근용 수치, 10종 기능검사 원본. 환자용 팝업 chart-display.html/chart-display.js/CSS/chart-render.js, chart-ui/core의 BV-CHART-2 표시 출처 및 표시 확인·중단. v1~v3/BV-CHART-1 호환. 단위 26/26. 다음 GitHub Actions 결과 및 수정, 이어 EX-05D2 전문가 검증 규칙과 임상 종료/렌즈 조정, EX-11B 기능검사 전문가 검토, EX-10B2 실측/전용 시표, EX-05B 실제 모델 및 EX-06B 장비 스펙, EX-07 파일럿. POS 및 운영 main 미변경.

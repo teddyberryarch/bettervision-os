@@ -2,7 +2,8 @@
 // No automatic lens changes, clinical thresholds, diagnosis or prescription.
 'use strict';
 const BVExam=(()=>{
- const format='BV-EXAM-1',format2='BV-EXAM-2',format3='BV-EXAM-3';
+ const format='BV-EXAM-1',format2='BV-EXAM-2',format3='BV-EXAM-3',format4='BV-EXAM-4';
+ const decision=()=>typeof module!=='undefined'?require('./exam-decision'):BVDecision;
  const chart=()=>typeof module!=='undefined'?require('./chart-core'):BVChart;
  const evidence=()=>typeof module!=='undefined'?require('./exam-evidence'):BVEvidence;
  const device=()=>typeof module!=='undefined'?require('./exam-device-core'):BVExamDevice;
@@ -74,11 +75,11 @@ const BVExam=(()=>{
   return {step:v.step,elapsedMs,state,response,a,b,value,reason,method,distanceCm,...(hasCapture?{capture:device().capture(v.capture)}:{})}
  }
  function normalize(v){
-  const chartVersion=v.format===format3,enhanced=v.format===format2||chartVersion;
-  keys(v,['format','config','events','resumeFrom',...(enhanced?['policy','review']:[]),...(chartVersion?['chartRuns']:[])]);check(v.format===format||enhanced);
+  const decisionVersion=v.format===format4,chartVersion=v.format===format3||decisionVersion,enhanced=v.format===format2||chartVersion;
+  keys(v,['format','config','events','resumeFrom',...(enhanced?['policy','review']:[]),...(chartVersion?['chartRuns']:[]),...(decisionVersion?['decision']:[])]);check(v.format===format||enhanced);
   check(v.resumeFrom===null||(Number.isSafeInteger(v.resumeFrom)&&v.resumeFrom>0&&v.resumeFrom<=2147483647));
   const c=config(v.config),by=new Map(steps(c).map(s=>[s.id,s]));
-  check(Array.isArray(v.events)&&(v.events.length>0||chartVersion&&Array.isArray(v.chartRuns)&&v.chartRuns.length>0)&&v.events.length<=180,'검사 시도는 1~180개까지 저장합니다.');
+  check(Array.isArray(v.events)&&(v.events.length>0||chartVersion&&Array.isArray(v.chartRuns)&&v.chartRuns.length>0||decisionVersion&&Array.isArray(v.decision?.functional)&&v.decision.functional.length>0)&&v.events.length<=180,'검사 시도는 1~180개까지 저장합니다.');
   let last=-1;
   const events=v.events.map(e=>{check(e&&by.has(e.step));const o=observation(e,by.get(e.step));check(o.elapsedMs>=last,'기록 순서를 확인하세요.');last=o.elapsedMs;return o});
   const captures=new Map(),rows=new Set(),samples=new Set();
@@ -95,6 +96,7 @@ const BVExam=(()=>{
   }
   const norm={format:v.format,config:c,events,resumeFrom:v.resumeFrom};
   if(chartVersion){const C=chart();check(Array.isArray(v.chartRuns)&&v.chartRuns.length<=C.maxRuns,'시표 기록은 최대 12회입니다.');norm.chartRuns=v.chartRuns.map(C.normalize);check(new Set(norm.chartRuns.map(r=>r.id)).size===norm.chartRuns.length&&norm.chartRuns.every(r=>by.get(r.step)?.type==='acuity'),'시표 검사 단계 또는 중복 기록을 확인하세요.')}
+  if(decisionVersion)norm.decision=decision().normalize(v.decision,events);
   if(enhanced){const e=evidence();check(v.policy===e.policy,'판단 근거 버전을 확인하세요.');norm.policy=e.policy;norm.review=e.normalizeReview(v.review,e.analyze(norm,steps(c)))}
   return norm
  }
@@ -124,9 +126,9 @@ const BVExam=(()=>{
   }
   if(v.config.hold)flags.unshift({step:null,label:'검사자 보류',reason:'추가 확인이 필요하다고 표시했습니다. 처방을 저장하지 않습니다.'});
   const resolved=items.filter(i=>['confirmed','excluded'].includes(i.status)).length;
-  const analysis=(v.format===format2||v.format===format3)?evidence().review(evidence().analyze(v,plan),v.review):null;
+  const analysis=(v.format===format2||v.format===format3||v.format===format4)?evidence().review(evidence().analyze(v,plan),v.review):null;
   return {items,flags,resolved,total:items.length,next:items.find(i=>i.status==='review'||i.status==='blocked')?.id||analysis?.open[0]?.step||items.find(i=>i.status==='missing')?.id||null,ready:resolved===items.length&&!v.config.hold&&!!pair(v,'objective')&&!!pair(v,'subjective')&&(!analysis||analysis.open.length===0),...(analysis?{analysis}:{})}
  }
- return {format,format2,format3,uses,decisions,replies,reasons,sides,steps,config,rx,observation,normalize,report,pair,source,latest}
+ return {format,format2,format3,format4,uses,decisions,replies,reasons,sides,steps,config,rx,observation,normalize,report,pair,source,latest}
 })();
 if(typeof module!=='undefined')module.exports=BVExam;

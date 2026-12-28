@@ -2,7 +2,7 @@
 // Not a certified visual acuity chart, clinical threshold, or diagnosis.
 'use strict';
 const BVChart=(()=>{
- const format='BV-CHART-1',strategy='BV-CHART-DEMO-1',maxTrials=40,maxRuns=12,refPx=200;
+ const format='BV-CHART-1',format2='BV-CHART-2',strategy='BV-CHART-DEMO-1',maxTrials=40,maxRuns=12,refPx=200;
  const directions=['right','down-right','down','down-left','left','up-left','up','up-right'];
  const chartTypes=['E','C'];
  const minLevel=-3,maxLevel=13; // nominal logMAR tenths, geometry only
@@ -38,13 +38,14 @@ const BVChart=(()=>{
   return {n,level,direction:v.direction,response:v.response,elapsedMs}
  }
  function normalize(v){
-  keys(v,['format','strategy','id','step','type','calibration','trials','ended']);
-  check(v.format===format&&v.strategy===strategy&&typeof v.id==='string'&&uuid.test(v.id)&&validStep(v.step)&&chartTypes.includes(v.type));
+  const remote=v.format===format2;keys(v,['format','strategy','id','step','type','calibration','trials','ended',...(remote?['display']:[])]);
+  check((v.format===format||remote)&&v.strategy===strategy&&typeof v.id==='string'&&uuid.test(v.id)&&validStep(v.step)&&chartTypes.includes(v.type));
   const c=calibration(v.calibration);
   check(Array.isArray(v.trials)&&v.trials.length>0&&v.trials.length<=maxTrials&&['completed','operator-stop','display-changed'].includes(v.ended));
   let last=-1;
   const trials=v.trials.map((x,i)=>{const t=trial(x,c,v.type);check(t.n===i+1&&t.elapsedMs>=last,'시표 시도 기록 순서를 확인하세요.');last=t.elapsedMs;return t});
-  return {format,strategy,id:v.id.toLowerCase(),step:v.step,type:v.type,calibration:c,trials,ended:v.ended}
+  let display=null;if(remote){keys(v.display,['mode','width','height','screenWidth','screenHeight']);check(v.display.mode==='separate-window');display={mode:v.display.mode,width:int(v.display.width,100,32768),height:int(v.display.height,100,32768),screenWidth:int(v.display.screenWidth,100,32768),screenHeight:int(v.display.screenHeight,100,32768)};check(trials.every(t=>{const g=target(c,t.level);return g.widthCss<=display.width-4&&g.heightCss<=display.height-4}),'환자 화면 내 표시 크기를 확인하세요.')}
+  return {format:v.format,strategy,id:v.id.toLowerCase(),step:v.step,type:v.type,calibration:c,trials,ended:v.ended,...(display?{display}:{})}
  }
  function summary(trials){
   const map=new Map();let correct=0,unsure=0;
@@ -70,6 +71,6 @@ const BVChart=(()=>{
   if(n<=2&&level<maxLevel)return {kind:'offer-larger',level:level+1,reason:'가상 분기: 최근 5개 중 '+n+'개 일치. 한 단계 큰 명목 크기 제시 후보.'};
   return {kind:'repeat',level,reason:'가상 분기: 현재 크기 유지 또는 검사자가 종료 판단.'}
  }
- return {format,strategy,maxTrials,maxRuns,refPx,minLevel,maxLevel,dirs,chartTypes,validStep,calibration,target,normalize,trial,summary,suggestion}
+ return {format,format2,strategy,maxTrials,maxRuns,refPx,minLevel,maxLevel,dirs,chartTypes,validStep,calibration,target,normalize,trial,summary,suggestion}
 })();
 if(typeof module!=='undefined')module.exports=BVChart;

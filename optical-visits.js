@@ -48,8 +48,11 @@ async function access(pool,staff,id,write=null,link=false){
           const [prior]=await q('SELECT record,exam_id,consent_id FROM bv_optical_visits WHERE id=$1 AND customer_id=$2 AND store=$3',[proto.resumeFrom,id,staff.store]);
           const before=prior?.record?.protocol;
           const withoutHold=c=>({...c,hold:false});
-          if(!before||prior.exam_id||prior.consent_id!==consent.id||(['BV-EXAM-1','BV-EXAM-2','BV-EXAM-3'].indexOf(before.format)>['BV-EXAM-1','BV-EXAM-2','BV-EXAM-3'].indexOf(proto.format))||JSON.stringify(withoutHold(require('./public/assets/exam-core').config(before.config)))!==JSON.stringify(withoutHold(proto.config))||
-            proto.events.length<before.events.length||JSON.stringify(require('./public/assets/exam-core').normalize(before).events)!==JSON.stringify(proto.events.slice(0,before.events.length))||(before.chartRuns?.length||0)>(proto.chartRuns?.length||0)||JSON.stringify(require('./public/assets/exam-core').normalize(before).chartRuns||[])!==JSON.stringify((proto.chartRuns||[]).slice(0,before.chartRuns?.length||0)))
+          const previous=before?require('./public/assets/exam-core').normalize(before):null;
+          const prefix=(a,b)=>JSON.stringify(a||[])===JSON.stringify((b||[]).slice(0,a?.length||0));
+
+          if(!before||prior.exam_id||prior.consent_id!==consent.id||(['BV-EXAM-1','BV-EXAM-2','BV-EXAM-3','BV-EXAM-4'].indexOf(before.format)>['BV-EXAM-1','BV-EXAM-2','BV-EXAM-3','BV-EXAM-4'].indexOf(proto.format))||JSON.stringify(withoutHold(require('./public/assets/exam-core').config(before.config)))!==JSON.stringify(withoutHold(proto.config))||
+            proto.events.length<before.events.length||JSON.stringify(require('./public/assets/exam-core').normalize(before).events)!==JSON.stringify(proto.events.slice(0,before.events.length))||(before.chartRuns?.length||0)>(proto.chartRuns?.length||0)||JSON.stringify(previous.chartRuns||[])!==JSON.stringify((proto.chartRuns||[]).slice(0,before.chartRuns?.length||0))||!prefix(previous.decision?.contexts,proto.decision?.contexts)||!prefix(previous.decision?.functional,proto.decision?.functional))
             fail(409,'이전 검안 기록과 이어지는 시도가 일치하지 않습니다.');
           const [child]=await q("SELECT id FROM bv_optical_visits WHERE customer_id=$1 AND store=$2 AND record->'protocol'->>'resumeFrom'=$3 LIMIT 1",[id,staff.store,String(proto.resumeFrom)]);
           if(child)fail(409,'이미 이어서 저장된 기록이 있습니다. 최신 이력을 다시 확인하세요.');
@@ -84,7 +87,7 @@ async function api(req,res,url,staff,pool,authOn){
         const {rows}=await pool.query(`SELECT v.store,count(*)::int AS visits,
           count(*) FILTER (WHERE v.exam_id IS NOT NULL)::int AS finalized,
           count(*) FILTER (WHERE v.exam_id IS NULL)::int AS exam_only,
-          count(*) FILTER (WHERE v.record->'protocol'->>'format' IN ('BV-EXAM-2','BV-EXAM-3'))::int AS evidence_records,
+          count(*) FILTER (WHERE v.record->'protocol'->>'format' IN ('BV-EXAM-2','BV-EXAM-3','BV-EXAM-4'))::int AS evidence_records,
           count(*) FILTER (WHERE jsonb_array_length(coalesce(v.record->'protocol'->'review','[]'::jsonb))>0)::int AS reviewed_records,
           sum(jsonb_array_length(v.record->'protocol'->'events')-coalesce(jsonb_array_length(parent.record->'protocol'->'events'),0))::int AS attempts,
           count(*) FILTER (WHERE EXISTS (
@@ -93,7 +96,7 @@ async function api(req,res,url,staff,pool,authOn){
           FROM bv_optical_visits v LEFT JOIN bv_optical_visits parent ON parent.id=(v.record->'protocol'->>'resumeFrom')::int AND parent.customer_id=v.customer_id AND parent.store=v.store
           JOIN customers c ON c.id=v.customer_id AND c.store=v.store
           JOIN LATERAL (SELECT id,required FROM consents WHERE customer_id=v.customer_id ORDER BY id DESC LIMIT 1) live ON live.required AND live.id=v.consent_id
-          WHERE v.record->'protocol'->>'format' IN ('BV-EXAM-1','BV-EXAM-2','BV-EXAM-3')
+          WHERE v.record->'protocol'->>'format' IN ('BV-EXAM-1','BV-EXAM-2','BV-EXAM-3','BV-EXAM-4')
           GROUP BY v.store HAVING count(DISTINCT v.customer_id)>=5 ORDER BY v.store`);
         return send(res,200,{ok:true,items:rows});
       }
