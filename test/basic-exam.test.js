@@ -31,3 +31,7 @@ test('database JSONB key reordering preserves canonical retry payload',()=>{
  const v=B.normalize(fixture()),rev=x=>Array.isArray(x)?x.map(rev):x&&typeof x==='object'?Object.fromEntries(Object.entries(x).reverse().map(([k,v])=>[k,rev(v)])):x;
  const a=V.normalize(record(v));assert.equal(JSON.stringify(V.normalize(rev(a))),JSON.stringify(a));
 });
+test('comparison normalizes plus-cylinder notation and does not invent missing axis',()=>{
+ const a={R:{S:-1,C:-1,A:10},L:{S:-1,C:0,A:null}},b={R:{S:-2,C:1,A:100},L:{S:-.75,C:0,A:null}};
+ assert.deepEqual(B.compare(a,b),{R:{sphere:0,cylinder:0,sphericalEquivalent:0,axis:0},L:{sphere:.25,cylinder:0,sphericalEquivalent:.25,axis:null}});
+});

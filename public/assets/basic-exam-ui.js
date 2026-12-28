@@ -26,6 +26,7 @@ const BVBasicUI=(()=>{
   if(!available){box.append(make('p','가상 화면 확인 가능 · 통합 실고객 저장은 인증된 파일럿에서 사용합니다.'));return}
   if(cur()!=='intake'){box.append(make('p','손님을 연결하지 않았습니다. 이전으로 돌아가 문진에서 확인하세요.'));return}
   const s=make('select');s.id='basicCustomer';s.append(new Option('손님 선택',''));for(const c of customers)s.append(new Option(c.name+' · '+c.tail+' (#'+c.id+')',c.id));
+  const target=new URLSearchParams(location.search).get('customer')||String(window.BVRecord?.load()?.customerId||'');if(customers.some(c=>String(c.id)===target))s.value=target;
   const msg=make('output');const b=button('손님 확인',async()=>{
    const id=Number(s.value),n=++generation;if(!id)return;s.disabled=b.disabled=true;msg.textContent='지점과 기록 동의를 확인 중입니다.';
    try{const j=await api('/'+id);if(n!==generation||S.sample||cur()!=='intake')return;if(!confirm(j.customer.name+' · '+j.customer.store+' · #'+id+' 본인 고객의 검사입니까?')){msg.textContent='고객 선택을 취소했습니다.';return}person=j;renderBinding()}
@@ -37,10 +38,12 @@ const BVBasicUI=(()=>{
   const check=B.status(v),subjective=B.completePair(v.subjective.pair),objective=B.completePair(v.objective.pair);
   root.append(make('strong',check.ready?'기록 확인 완료 가능':'아직 확인해야 할 항목'));
   if(!check.ready){const list=make('ul');for(const item of check.pending)list.append(make('li',item));root.append(list)}
+  const diff=(a,b,title)=>{const map=B.compare(a,b);if(!map)return;const t=make('p',title),sgn=n=>n>0?'+'+n:String(n);root.append(t);for(const eye of ['R','L']){const x=map[eye];root.append(make('p',(eye==='R'?'우안':'좌안')+' · SPH '+sgn(x.sphere)+'D / CYL '+sgn(x.cylinder)+'D / SE '+sgn(x.sphericalEquivalent)+'D'+(x.axis===null?'':' / 축 차이 '+x.axis+'°')))}};
+  diff(objective,subjective,'타각 대비 자각 변화 (마이너스 원주 표기 환산·비교)');
   const p=B.provenance(v);root.append(make('p','타각 출처: 우안 '+(p.R?BVInstrument.sources[p.R.source]:'수기 / 미확인')+' · 좌안 '+(p.L?BVInstrument.sources[p.L.source]:'수기 / 미확인')));
   if(s.sample||!person||!available){root.append(make('p',s.sample?'가상 예시입니다. 실제 기록은 저장되지 않습니다.':'저장하려면 문진에서 실제 손님을 확인해야 합니다.'));return}
   root.append(make('p',bindText()));
-  if(person.previousFinal){const q=person.previousFinal;root.append(make('p','지난 확정 도수 ('+q.date+'): 우안 '+q.pair.R.S+' / '+q.pair.R.C+' / '+(q.pair.R.A??'—')+' · 좌안 '+q.pair.L.S+' / '+q.pair.L.C+' / '+(q.pair.L.A??'—')))}
+  if(person.previousFinal){const q=person.previousFinal;root.append(make('p','지난 확정 도수 ('+q.date+'): 우안 '+q.pair.R.S+' / '+q.pair.R.C+' / '+(q.pair.R.A??'—')+' · 좌안 '+q.pair.L.S+' / '+q.pair.L.C+' / '+(q.pair.L.A??'—')));diff(q.pair,subjective,'지난 도수 대비 자각 변화 · 검사자 확인용')}
   if(receipt){root.append(make('p','저장 완료 · 기록 #'+receipt.id+(receipt.exam_id?' · 최종 도수 반영':' · 검사 기록만 저장')));return}
   const confirmBox=make('input');confirmBox.type='checkbox';confirmBox.id='basicVerify';const label=make('label');label.className='chk';label.append(confirmBox,make('span','손님, 좌우 및 입력 수치를 실제 검사 결과와 대조했습니다.'));
   const finalBox=make('input');finalBox.type='checkbox';finalBox.id='basicFinal';finalBox.disabled=!check.ready;const cl=make('label');cl.className='chk';cl.append(finalBox,make('span','확인한 자각값을 최종 도수로 확정합니다. (미선택 시 검사 기록만 저장)'));

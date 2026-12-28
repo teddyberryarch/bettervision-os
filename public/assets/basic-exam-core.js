@@ -54,7 +54,16 @@ const BVBasicExam=(()=>{
   require(!v.hold&&!v.intake.risk.length,'검사자 보류 또는 위험 소견');
   return {pending,ready:pending.length===0}
  }
+ // Compare equivalent minus-cylinder notation, not an automatic clinical decision.
+ function compare(a,b){
+  if(!a||!b)return null;const minus=x=>x.C>0?{S:x.S+x.C,C:-x.C,A:x.A===null?null:(x.A+90)%180}:{...x}, round=n=>Math.round(n*1000)/1000;
+  return Object.fromEntries(eyes.map(k=>{
+   const x=minus(E.rx(a[k])),y=minus(E.rx(b[k]));
+   const ax=x.C!==0&&y.C!==0?Math.abs(x.A-y.A):null;
+   return [k,{sphere:round(y.S-x.S),cylinder:round(y.C-x.C),sphericalEquivalent:round(y.S+y.C/2-x.S-x.C/2),axis:ax===null?null:Math.min(ax,180-ax)}]
+  }))
+ }
  function hasObservation(v){return [v.lensmeter.pair,v.objective.pair,v.subjective.pair].some(p=>eyes.some(k=>p[k]!==null))||[v.unaided,v.habitual,v.corrected,v.near.acuity].some(p=>['R','L','B'].some(k=>p[k]!=null))||v.imports.length>0||v.binocular.far!==null||v.binocular.near!==null||v.near.ADD!==null||v.intake.risk.length>0}
- return {format,normalize,completePair,source,provenance,status,hasObservation}
+ return {format,normalize,completePair,source,provenance,status,compare,hasObservation}
 })();
 if(typeof module!=='undefined')module.exports=BVBasicExam;
