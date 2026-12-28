@@ -100,3 +100,7 @@ test('pair-specific aftercare moves from customer to staff to customer, with ind
  assert.throws(()=>mock.nextCase(x.id),/직원 로그인/);await api(p.staffLogin,{});for(const expected of ['확인','방문 안내','완료'])assert.equal(mock.nextCase(x.id).status,expected);
  assert.equal(mock.operations().caseCount,0);assert.equal((await api(p.me)).demoCases[0].status,'완료');assert.throws(()=>mock.nextCase(x.id),/진행 가능한/);
 });
+test('account-bound reservation schema rejects identity spoofing and invalid slots',()=>{
+ const R=require('../mobile-reservations'),v={requestId:M.uuid(),date:'2027-01-02',time:'14:00',purpose:'신규 안경'};
+ assert.deepEqual(R.validate(v),v);assert.throws(()=>R.validate({...v,customerId:101}));assert.throws(()=>R.validate({...v,store:'다른 지점'}));assert.throws(()=>R.validate({...v,date:'2027-02-30'}));assert.throws(()=>R.validate({...v,time:'14:15'}));
+});

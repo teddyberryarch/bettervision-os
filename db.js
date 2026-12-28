@@ -132,6 +132,7 @@ async function init(){
     size TEXT, face TEXT, pd TEXT, rx TEXT, nose TEXT,
     seg TEXT, points INT DEFAULT 0, created_at TIMESTAMPTZ DEFAULT now())`);
   await pool.query(`ALTER TABLE customers ADD COLUMN IF NOT EXISTS points INT DEFAULT 0`);
+  await require('./mobile-reservations').ensure(pool);
   await pool.query(`ALTER TABLE sales ADD COLUMN IF NOT EXISTS customer_id INT`);
   await pool.query(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS deadline TEXT`);
   await pool.query(`CREATE TABLE IF NOT EXISTS pickups(
@@ -348,15 +349,15 @@ function seedMem(){
 
 // ---- bookings ----
 async function listBookings(store,date){
-  if(ready){const r=await pool.query('SELECT store,date,time,name,phone FROM bookings WHERE ($1::text IS NULL OR store=$1) AND ($2::text IS NULL OR date=$2) ORDER BY date,time',[store||null,date||null]);return r.rows;}
+  if(ready){const r=await pool.query("SELECT store,date,time,name,phone FROM bookings WHERE status<>'예약 취소' AND ($1::text IS NULL OR store=$1) AND ($2::text IS NULL OR date=$2) ORDER BY date,time",[store||null,date||null]);return r.rows;}
   return mem.bookings.filter(b=>(!store||b.store===store)&&(!date||b.date===date));
 }
 async function countSlot(store,date,time){
-  if(ready){const r=await pool.query('SELECT COUNT(*)::int AS c FROM bookings WHERE store=$1 AND date=$2 AND time=$3',[store,date,time]);return r.rows[0].c;}
+  if(ready){const r=await pool.query("SELECT COUNT(*)::int AS c FROM bookings WHERE store=$1 AND date=$2 AND time=$3 AND status<>'예약 취소'",[store,date,time]);return r.rows[0].c;}
   return mem.bookings.filter(b=>b.store===store&&b.date===date&&b.time===time).length;
 }
 async function addBooking(b){
-  if(ready){const r=await pool.query('INSERT INTO bookings(store,date,time,name,phone) VALUES($1,$2,$3,$4,$5) RETURNING store,date,time,name,phone',[b.store,b.date,b.time,b.name,b.phone||'']);return r.rows[0];}
+  if(ready)return require('./mobile-reservations').insertLegacy(pool,b);
   const row={store:b.store,date:b.date,time:b.time,name:b.name,phone:b.phone||''};mem.bookings.push(row);return row;
 }
 
@@ -1547,3 +1548,4 @@ module.exports={ identityApi,posConnector,frameMaster,opticalVisits,init, CONSEN
   getInventory, getStock, restock,
   recordSale, salesSummary, salesDaily, listPricePolicy, setPricePolicy, analytics, forecastAll, activityFeed,
   get ready(){return ready;} };
+

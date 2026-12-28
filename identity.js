@@ -105,7 +105,7 @@ async function staffAction(pool,staff,v){
  })
 }
 async function customerConsent(q,id,store){
- const [c]=await q('SELECT id,name,store FROM customers WHERE id=$1 FOR UPDATE',[id]);check(c&&(!store||c.store===store),'해당 고객의 권한을 확인하세요.',403);
+ const [c]=await q('SELECT id,name,phone,store FROM customers WHERE id=$1 FOR UPDATE',[id]);check(c&&(!store||c.store===store),'해당 고객의 권한을 확인하세요.',403);
  const [consent]=await q('SELECT id,required FROM consents WHERE customer_id=$1 ORDER BY id DESC LIMIT 1',[id]);check(consent?.required,'고객 동의를 다시 확인하세요.',409);return {...c,consentId:consent.id}
 }
 async function inviteCustomer(pool,staff,v){
@@ -137,7 +137,8 @@ async function customerRead(pool,p){
   const feedback=await q('SELECT id,pair_id,issue,created_at,seen_at FROM bv_customer_feedback WHERE customer_id=$1 ORDER BY id DESC LIMIT 50',[c.id]);
   const previsit=await require('./previsit').latest(q,c,c.consentId);
   const selfEvidence=await require('./self-evidence').latest(q,c,c.consentId);
-  await audit(q,p.username,'view_self',c.id,c.store);return {ok:true,customer:{name:c.name,store:c.store},pairs,feedback,previsit,selfEvidence}
+  const reservations=require('./mobile-reservations'),bookings=await reservations.listCustomer(q,c),orders=await reservations.listOrders(q,c);
+  await audit(q,p.username,'view_self',c.id,c.store);return {ok:true,customer:{name:c.name,store:c.store},pairs,feedback,previsit,selfEvidence,bookings,orders}
  })
 }
 const issues=['편함','흘러내림','코 눌림','귀 눌림','관자놀이 압박','먼 곳 불편','가까운 곳 불편','기타 불편'];
@@ -194,6 +195,10 @@ async function api(req,res,url,staff,pool,auth,stores,customerToken,secure){
      await audit(q,p.username,'submit_self_evidence',id,c.store);return {ok:true,id}
     }))
    }
+   if(req.method==='POST'&&['/customer/reservations','/customer/reservations/cancel'].includes(path)){
+    const v=await parse(req),reservations=require('./mobile-reservations'),cancel=path.endsWith('/cancel');
+    return send(cancel?200:201,await transaction(pool,async q=>{const c=await customerConsent(q,p.customerId),r=await (cancel?reservations.cancel:reservations.create)(q,c,v);await audit(q,p.username,cancel?'reservation_cancel':'reservation_create',r.booking.id,c.store);return r}));
+   }
    if(req.method==='POST'&&path==='/customer/feedback')return send(201,await feedback(pool,p,await parse(req)));
    fail(404,'지원하지 않는 경로입니다.')
   }
@@ -208,9 +213,14 @@ async function api(req,res,url,staff,pool,auth,stores,customerToken,secure){
   }
   check(staff.role==='store'&&staff.permission!=='operations','검안·피팅 업무 담당 매장 계정이 필요합니다.',403);
   if(req.method==='POST'&&path==='/invite-customer')return send(201,await inviteCustomer(pool,staff,await parse(req)));
+  if(req.method==='GET'&&path==='/reservations')return send(200,{ok:true,bookings:await require('./mobile-reservations').listStaff(qfn(pool),staff.store,url.searchParams.get('date'))});
+  if(req.method==='POST'&&path==='/reservations/check-in'){
+   const v=await parse(req),reservations=require('./mobile-reservations');return send(200,await transaction(pool,async q=>{const cid=await reservations.ownedCustomer(q,staff.store,v),c=await customerConsent(q,cid,staff.store),r=await reservations.checkIn(q,c,v);await audit(q,staff.username,'reservation_check_in',r.booking.id,c.store);return r}));
+  }
   if(req.method==='GET'&&path==='/feedback')return send(200,await inbox(pool,staff));
   if(req.method==='POST'&&path==='/feedback/seen')return send(200,await acknowledge(pool,staff,await parse(req)));
   fail(404,'지원하지 않는 경로입니다.')
  }catch(e){send(e.status||(e.code==='23505'?409:503),{ok:false,error:e.status?e.message:e.code==='23505'?'이미 등록된 계정 또는 요청입니다.':'처리 결과를 확인하세요.'})}
 }
 module.exports={api,ensure,bootstrap,signIn,byToken,logout,staffExists,throttle};
+

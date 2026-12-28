@@ -2,7 +2,7 @@ name: Mobile MVP
 on:
   push:
     branches: ['bv/mobile-mvp-20261229']
-    paths: ['mobile/**','public/mobile.html','public/assets/mobile-*.js','test/mobile-*','.github/workflows/mobile-mvp.yml']
+    paths: ['mobile/**','public/mobile.html','public/assets/mobile-*.js','test/mobile-*','mobile-reservations.js','server.js','db.js','identity.js','.github/workflows/mobile-mvp.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,6 +23,27 @@ jobs:
       - run: node --check public/assets/mobile-core.js && node --check public/assets/mobile-ui.js && node --test test/mobile-app.test.js
       - run: python -m pip install playwright && python -m playwright install --with-deps chromium
       - run: python test/mobile-browser.py
+  live-pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm install --ignore-scripts --no-fund --no-audit
+      - name: Prepare disposable PostgreSQL and browser
+        run: |
+          command -v pg_virtualenv || (sudo apt-get update && sudo apt-get install -y postgresql postgresql-contrib)
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Existing OS authenticated HTTP regression (fresh database)
+        run: pg_virtualenv bash -c 'export BV_PILOT_TEST_DATABASE="postgresql://$PGUSER@localhost:$PGPORT/postgres"; node --test test/pilot-http.test.js'
+      - name: Mobile live browser (strict pilot, distinct disposable database)
+        run: pg_virtualenv bash -c 'createdb bv_mobile_pilot; export BV_MOBILE_TEST_DATABASE="postgresql://$PGUSER@localhost:$PGPORT/bv_mobile_pilot"; python test/mobile-live-browser.py'
   android-preview:
     if: github.event_name == 'workflow_dispatch'
     needs: contracts
