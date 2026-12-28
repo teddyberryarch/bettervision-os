@@ -55,3 +55,5 @@ FOUNDER_VISION.md 별도 비전 로그를 신설하며 창업자 논의 시 지�
 
 ## 12/28 — DEMO-01 시연 준비
 showcase-server.js와 /showcase.html 및 public/assets/showcase.css, exam-demo.js, guided-exam.* 수정. 가상 기록 3종으로 일반 검안/선택검사/불일치 검토, 시표/제품/착용 화면을 연결. /showcase 네임스페이스 별도 허용목록과 POST 차단, DB에 연결하지 않는 시연 서버. 테스트 test/showcase.test.js, test/showcase-browser.py. 로컬 50 통과/DB 3 미실행, CI 예정. Railway 대시보드 로그인 필요; 운영 DB·권한은 수정하지 않는다. 별도 서비스 최우선, 기존 Railway 자동배포 수단만 이용할 수 있으면 main의 기존 업무 코드·DB는 그대로 두고 검증된 /showcase 경로만 배포할 방안 검토.
+- DEMO-01 완료: 검증 브랜치 edd8ef0, CI 52283196449 (53/53 자동, PC·모바일 기존 + 시연 전용 회귀). 실제 Railway 성공 main 141a420c2fd30afa94f7a58f4a251f3bc2b534d1, https://bettervision-os-production.up.railway.app/showcase/ . 실제 접속 및 일반 가상 검안 20/20 표시, 홈 링크 검증. 운영 DB/업무 모듈 변경 없음.
+- 중요: 이제 개발 브랜치와 main이 분기되었음(기준 b91fdc3). main에는 읽기 전용 시연 스냅샷만 있음. 다음 동기화 시 main의 /showcase 마운트 및 홈 링크와 showcase-public/를 보존하고 실제 운영 모듈 배포를 시연 배포와 구분. 전체 PR #2 병합·파일럿은 아직 안 함. 다음 개발은 EX-05D2B, EX-12B2, EX-06D, EX-05B, EX-07. 시연 수정은 검증된 브랜치 SHA에서 필요한 허용목록 자산만 동일 스냅샷으로 반영하고 실제 Railway 배포 확인. SHOWCASE_RUNBOOK.md 참조.

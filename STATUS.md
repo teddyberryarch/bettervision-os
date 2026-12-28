@@ -110,3 +110,6 @@ C 단계 6개 작업축 모두 1차 코드 구현. 실제 공급사별 연동·�
 - /guided-exam.html?demo=1: 실제 고객 조회 없이 일반 기록·근거리 문진·응답 불일치의 가상 기록을 로드. 실고객 저장 불가.
 - showcase-server.js: DB 모듈 미가져오기, 명시적 화면/자산 허용목록, 가상 프레임 마스터, 고객/검사 API 차단 및 쓰기 요청 405. 별도 Railway 서비스 또는 기존 서비스 /showcase 네임스페이스에 마운트 가능한 구조.
 - 로컬 자동 50 통과, 격리 DB 3개 생략(환경 미확보). CI 브라우저 및 DB 통합 확인 예정. 실제 배포와 실시간 링크 검증은 별개. 운영 main과 기존 DB 미변경.
+- DEMO-01 최종 검증: edd8ef0 / Actions 52283196449 전체 성공. 자동 테스트 53/53(기존 51+신규 2), 실제 격리 DB/인증/백업, 기존 모바일·PC 및 /showcase 모바일·PC 전용 회귀 전부 성공. 3개 가상 검안 사례, 시표/비교/사례실/측정·착용/제품 마스터, 요청 범위/쓰기 차단.
+- 2026-12-28 Railway 실제 배포 성공: 운영 main 141a420c2fd30afa94f7a58f4a251f3bc2b534d1. 기존 main b91fdc3의 DB·인증·업무 모듈은 수정하지 않고 server.js 2줄 마운트, 기존 홈에 링크 1줄, showcase-server 및 검증 커밋에서 가져온 42개 화면/자산을 별도 showcase-public/에 추가. GitHub Railway 배포 status success. 실제 HTTPS /showcase/ 접속, 시연 홈→검안실→일반 가상 기록 20/20 단계 표시, 기존 / 홈 링크 확인. 실제 의료적 정확도/AI 모델/장비/신규 DB 파일럿은 미완료. 신규 업무 API의 전체 운영 배포가 아님.
+- 공개 시연 URL: https://bettervision-os-production.up.railway.app/showcase/ . 실제 고객정보나 도수 처방, 장비 제어 및 판매 입력 금지(시연은 API 차단·가상 자료 한정).
