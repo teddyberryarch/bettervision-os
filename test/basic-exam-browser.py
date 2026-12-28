@@ -105,7 +105,7 @@ with sync_playwright() as p:
   for k in ['sphere','jcc','color']:page.select_option('#check_'+k,'performed' if k=='sphere' else 'not-indicated')
   page.click('#nextBtn');page.select_option('#check_balance','performed')
   page.locator('#basicFunctional summary').click()
-  page.select_option('#basicFunctionCorrection','trial');page.fill('#basicFunctionDistance','40')
+  page.select_option('#basicFunctionMethod','target');page.select_option('#basicFunctionCorrection','trial');page.fill('#basicFunctionDistance','40')
   page.fill('#basicFunction_breakCm','12');page.fill('#basicFunction_recoveryCm','14');page.click('#basicFunctionAdd')
   assert '폭주근점' in page.inner_text('#basicFunctionHistory')
   page.once('dialog',lambda d:d.accept());page.get_by_role('button',name='이번 검사는 해당 없음 · 다음').click()
