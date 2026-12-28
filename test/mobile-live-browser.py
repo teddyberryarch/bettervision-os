@@ -87,7 +87,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             assert call(consumer,'/api/bookings?store='+urllib.parse.quote('성수점')+'&date='+date)['slots'][date+' 15:00']==1
             pro.get_by_role('button',name='고객 선택',exact=True).click();pro.get_by_role('button',name=name,exact=False).click();pro.get_by_text('고객 자기보고·자가측정 참고 기록',exact=False).wait_for();pro.get_by_text('PD 63.5 mm',exact=False).wait_for()
             visit='/api/optical-visits/'+str(cid);current=call(staff,visit);assert current['previsit']['id']==pre and current['selfEvidence'][0]['id']==evidence and current['visits']==[]
-            pro.locator('button[data-action^="open:/exam.html?customer="]').click();pro.get_by_text('손님 앱에서 입력한 문진 · 다시 질문하지 않음').wait_for();assert pro.locator('#i_age').input_value()=='28';assert pro.locator('#i_use').input_value()=='far'
+            pro.locator('button[data-action^="open:/exam.html?customer="]').click();pro.locator('#basicCustomer').wait_for();assert pro.locator('#basicCustomer').input_value()==str(cid);pro.once('dialog',lambda d:d.accept());pro.get_by_role('button',name='손님 확인',exact=True).click();pro.get_by_text('손님 앱에서 입력한 문진 · 다시 질문하지 않음').wait_for();assert pro.locator('#i_age').input_value()=='28';assert pro.locator('#i_use').input_value()=='far'
             # Use the OS's existing synthetic professional fixture, not a fabricated clinical algorithm.
             sess=post(staff,'/api/measure/sessions',{'customer_id':cid,'device':'ipad'},201)['session']['id']
             post(staff,'/api/measure/sessions/'+str(sess)+'/result',{'pd':64,'face_width':140,'ear_depth':110,'method':'manual','confidence':1},201)
