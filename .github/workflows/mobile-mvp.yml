@@ -2,7 +2,7 @@ name: Mobile MVP
 on:
   push:
     branches: ['bv/mobile-mvp-20261229']
-    paths: ['mobile/**','public/mobile.html','public/assets/mobile-*.js','test/mobile-*','mobile-reservations.js','server.js','db.js','identity.js','.github/workflows/mobile-mvp.yml']
+    paths: ['mobile/**','public/mobile.html','public/assets/mobile-*.js','test/mobile-*','mobile-reservations.js','mobile-care.js','server.js','db.js','identity.js','.github/workflows/mobile-mvp.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: node --check public/assets/mobile-core.js && node --check public/assets/mobile-ui.js && node --test test/mobile-app.test.js
+      - run: node --check mobile-care.js && node --check public/assets/mobile-core.js && node --check public/assets/mobile-ui.js && node --test test/mobile-app.test.js
       - run: python -m pip install playwright && python -m playwright install --with-deps chromium
       - run: python test/mobile-browser.py
   live-pilot:

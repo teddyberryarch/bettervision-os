@@ -336,6 +336,7 @@ async function api(req, res, url){
     }
     if(req.method==='POST' && url.pathname==='/api/as'){
       const b=await body(req); if(!b.store) return send(res,400,{ok:false,error:'store 필요'});
+      if(!scopeOK(b.store))return send(res,403,{ok:false,error:'다른 지점 건이에요'});
       if(AUTH_ON&&b.customer_id&&!await ownLegacy(b.customer_id))return send(res,403,{ok:false,error:'해당 매장 고객을 확인하세요.'});
       if(AUTH_ON&&b.aftercare_id){const x=await db.getAftercare(b.aftercare_id);if(!x||!scopeOK(x.store)||+x.customer_id!==+b.customer_id)return send(res,403,{ok:false,error:'사후관리 대상을 확인하세요.'});}
       const r=await db.openAS(b); return send(res, r.ok?201:400, r);

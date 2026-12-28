@@ -104,3 +104,16 @@ test('account-bound reservation schema rejects identity spoofing and invalid slo
  const R=require('../mobile-reservations'),v={requestId:M.uuid(),date:'2027-01-02',time:'14:00',purpose:'신규 안경'};
  assert.deepEqual(R.validate(v),v);assert.throws(()=>R.validate({...v,customerId:101}));assert.throws(()=>R.validate({...v,store:'다른 지점'}));assert.throws(()=>R.validate({...v,date:'2027-02-30'}));assert.throws(()=>R.validate({...v,time:'14:15'}));
 });
+// Validate mobile-specific boundary checks without a database.
+test('mobile care rejects unknown products, spoofed A/S and invalid follow-up responses',async()=>{
+ const Care=require('../mobile-care'),c={id:1,store:'test'},never=async()=>{throw Error('unexpected SQL')};
+ await assert.rejects(Care.favorite(never,c,{sku:'missing',saved:true},[{sku:'known'}]),e=>e.status===400);
+ await assert.rejects(Care.openCase(never,c,{requestId:'invalid',pair:4,reason:'피팅 조정'}),e=>e.status===400);
+ await assert.rejects(Care.openCase(async()=>[],c,{requestId:'85a0e0a0-a000-4000-8000-a00000000000',pair:4,reason:'피팅 조정'}),e=>e.status===403);
+ await assert.rejects(Care.respond(never,c,{id:1,comfort:'편함',issues:['흘러내림']},['흘러내림']),e=>e.status===400);
+});
+test('mobile A/S cannot skip required visit guidance or close without a cause and action',async()=>{
+ const Care=require('../mobile-care'),c={id:1,store:'test'},q=async()=>[{id:2,status:'열림',mobile_stage:'접수'}];
+ await assert.rejects(Care.progress(q,c,{id:2,stage:'완료',cause:'피팅',action:'조정'},['피팅']),e=>e.status===409);
+ await assert.rejects(Care.progress(q,c,{id:2,stage:'완료',cause:'',action:''},['피팅']),e=>e.status===400);
+});

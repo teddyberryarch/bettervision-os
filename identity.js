@@ -26,7 +26,8 @@ async function ensure(pool){
  CREATE INDEX IF NOT EXISTS bv_session_principal ON bv_sessions(principal_id);
  CREATE TABLE IF NOT EXISTS bv_identity_audit(id BIGSERIAL PRIMARY KEY,actor TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL,store TEXT,created_at TIMESTAMPTZ NOT NULL DEFAULT now());
  CREATE TABLE IF NOT EXISTS bv_customer_feedback(id SERIAL PRIMARY KEY,request_id UUID NOT NULL UNIQUE,customer_id INT NOT NULL REFERENCES customers(id),store TEXT NOT NULL,pair_id INT NOT NULL,issue TEXT NOT NULL,created_at TIMESTAMPTZ DEFAULT now(),seen_by TEXT,seen_at TIMESTAMPTZ);
- CREATE INDEX IF NOT EXISTS bv_feedback_store ON bv_customer_feedback(store,id DESC);`).catch(e=>{init=null;throw e});
+ CREATE INDEX IF NOT EXISTS bv_feedback_store ON bv_customer_feedback(store,id DESC);
+ CREATE TABLE IF NOT EXISTS bv_customer_favorites(customer_id INT NOT NULL REFERENCES customers(id),sku TEXT NOT NULL,created_at TIMESTAMPTZ DEFAULT now(),PRIMARY KEY(customer_id,sku));`).catch(e=>{init=null;throw e});
  await init
 }
 async function transaction(pool,fn){const c=await pool.connect();try{await c.query('BEGIN');const r=await fn(async(s,p)=>(await c.query(s,p)).rows);await c.query('COMMIT');return r}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}}
@@ -138,7 +139,8 @@ async function customerRead(pool,p){
   const previsit=await require('./previsit').latest(q,c,c.consentId);
   const selfEvidence=await require('./self-evidence').latest(q,c,c.consentId);
   const reservations=require('./mobile-reservations'),bookings=await reservations.listCustomer(q,c),orders=await reservations.listOrders(q,c);
-  await audit(q,p.username,'view_self',c.id,c.store);return {ok:true,customer:{name:c.name,store:c.store},pairs,feedback,previsit,selfEvidence,bookings,orders}
+  const care=await require('./mobile-care').customerView(q,c);
+  await audit(q,p.username,'view_self',c.id,c.store);return {ok:true,customer:{name:c.name,store:c.store},pairs,feedback,previsit,selfEvidence,bookings,orders,...care}
  })
 }
 const issues=['편함','흘러내림','코 눌림','귀 눌림','관자놀이 압박','먼 곳 불편','가까운 곳 불편','기타 불편'];
@@ -200,6 +202,14 @@ async function api(req,res,url,staff,pool,auth,stores,customerToken,secure){
     return send(cancel?200:201,await transaction(pool,async q=>{const c=await customerConsent(q,p.customerId),r=await (cancel?reservations.cancel:reservations.create)(q,c,v);await audit(q,p.username,cancel?'reservation_cancel':'reservation_create',r.booking.id,c.store);return r}));
    }
    if(req.method==='POST'&&path==='/customer/feedback')return send(201,await feedback(pool,p,await parse(req)));
+   if(req.method==='POST'&&['/customer/favorite','/customer/as','/customer/aftercare/respond'].includes(path)){
+    const v=await parse(req),care=require('./mobile-care'),db=require('./db');
+    return send(path==='/customer/as'?201:200,await transaction(pool,async q=>{
+     const c=await customerConsent(q,p.customerId);
+     const r=path==='/customer/favorite'?await care.favorite(q,c,v,db.CATALOG):path==='/customer/as'?await care.openCase(q,c,v):await care.respond(q,c,v,db.CARE_ISSUES);
+     await audit(q,p.username,path.slice(10),r.id||r.sku,c.store);return r
+    }));
+   }
    fail(404,'지원하지 않는 경로입니다.')
   }
   check(staff&&['store','hq'].includes(staff.role),'직원 로그인이 필요합니다.',401);
@@ -219,6 +229,24 @@ async function api(req,res,url,staff,pool,auth,stores,customerToken,secure){
   }
   if(req.method==='GET'&&path==='/feedback')return send(200,await inbox(pool,staff));
   if(req.method==='POST'&&path==='/feedback/seen')return send(200,await acknowledge(pool,staff,await parse(req)));
+  if(req.method==='GET'&&path==='/care')return send(200,await require('./mobile-care').staffView(qfn(pool),staff.store));
+  if(req.method==='GET'&&path==='/crm'){
+   const r=await require('./mobile-care').crmView(qfn(pool),staff.store),visible=new Set(r.customers.map(x=>x.id));
+   const due=await require('./db').recallList(staff.store);
+   return send(200,{...r,recall:due.items.filter(x=>visible.has(x.id)).map(x=>({id:x.id,name:x.name,due:x.due,reasons:x.reasons,marketing:x.marketing}))});
+  }
+  if(req.method==='POST'&&['/care/as/progress','/care/aftercare/judge','/crm/segment','/crm/contact'].includes(path)){
+   const v=await parse(req),care=require('./mobile-care');
+   return send(200,await transaction(pool,async q=>{
+    const cid=path.startsWith('/care/')?await care.owned(q,staff.store,v,path==='/care/as/progress'?'as_cases':'aftercare'):v.customerId;
+    check(Number.isInteger(cid)&&cid>0);
+    const c=await customerConsent(q,cid,staff.store);
+    let r;
+    if(path==='/care/aftercare/judge'){keys(v,['id','judge']);r=await require('./db').judgeAftercare(v.id,v.judge,q);check(r.ok,r.error,409);r.id=v.id;}
+    else r=path==='/care/as/progress'?await care.progress(q,c,v,require('./db').AS_CAUSES):path==='/crm/segment'?await care.updateSegment(q,c,v):await care.contact(q,c,v,staff);
+    await audit(q,staff.username,path.slice(1),r.id,c.store);return r
+   }));
+  }
   fail(404,'지원하지 않는 경로입니다.')
  }catch(e){send(e.status||(e.code==='23505'?409:503),{ok:false,error:e.status?e.message:e.code==='23505'?'이미 등록된 계정 또는 요청입니다.':'처리 결과를 확인하세요.'})}
 }

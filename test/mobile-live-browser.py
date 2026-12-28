@@ -105,10 +105,53 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             pro.get_by_role('button',name='매장',exact=True).click();pro.get_by_role('button',name='가공 주문',exact=False).click();pro.get_by_text(order['frame']+' · '+name,exact=False).wait_for()
             # Operations-only role can read inventory, but not customer/clinical data.
             op=ops.new_page();op.goto(base+'/mobile.html?role=store');op.get_by_role('button',name='등록 상품·재고').click();op.get_by_text('재고 0개',exact=False).first.wait_for();call(ops,'/api/optical-visits',expected=403)
+            # Customer bookmarks and A/S are real records, not demo state.
+            c.get_by_role('button',name='제품',exact=True).click()
+            products=call(consumer,'/api/catalog')['catalog'];product=products[0] if isinstance(products,list) else next(iter(products.values()))
+            product_card=c.locator('section.card').filter(has=c.get_by_role('heading',name=product['name'],exact=True)).first
+            product_card.get_by_role('button',name='관심 상품 저장').click();product_card.get_by_role('button',name='관심 상품 해제').wait_for()
+            sku=product['sku'];assert sku in call(consumer,'/api/identity/customer/me')['favorites'];assert call(other_customer,'/api/identity/customer/me')['favorites']==[]
+            post(consumer,'/api/identity/customer/favorite',{'sku':sku,'saved':True});assert call(consumer,'/api/identity/customer/me')['favorites'].count(sku)==1
+            post(consumer,'/api/identity/customer/favorite',{'sku':'NON-EXISTENT-SKU','saved':True},400)
+            c.get_by_role('button',name='내 안경',exact=True).click();c.get_by_role('button',name='A/S 및 상담').click()
+            pairid=call(consumer,'/api/identity/customer/me')['pairs'][0]['id']
+            c.locator('select[name=pair]').select_option(str(pairid));c.locator('select[name=reason]').select_option('피팅 조정');c.get_by_role('button',name='A/S 접수',exact=True).click();c.get_by_text('A/S 접수 완료 #',exact=False).wait_for()
+            cs=call(consumer,'/api/identity/customer/me')['cases'][0];assert cs['status']=='접수' and cs['pair_id']==pairid
+            assert any(x['id']==cs['id'] and x['status']=='열림' for x in call(staff,'/api/as')['items'])
+            assert call(other_customer,'/api/identity/customer/me')['cases']==[];assert call(other,'/api/identity/care')['cases']==[]
+            post(other_customer,'/api/identity/customer/as',{'requestId':uid(),'pair':pairid,'reason':'피팅 조정'},403)
+            edit={'id':cs['id'],'stage':'확인','cause':'','action':''}
+            post(other,'/api/identity/care/as/progress',edit,403);call(ops,'/api/identity/care',expected=403)
+            post(staff,'/api/identity/care/as/progress',{**edit,'stage':'완료','cause':'피팅','action':'조정'},409)
+            pro.get_by_role('button',name='사후관리',exact=True).click();pro.get_by_role('button',name='상담 확인').click();pro.get_by_role('button',name='방문 안내').click()
+            c.reload();c.get_by_role('button',name='내 안경',exact=True).click();c.get_by_role('button',name='A/S 및 상담').click();c.get_by_text('피팅 조정 · 방문 안내',exact=True).wait_for()
+            close=pro.locator('form[data-form=case-close]');close.locator('select[name=cause]').select_option('피팅');close.locator('input[name=action]').fill('Synthetic adjustment');close.get_by_role('button',name='처리 완료').click();pro.get_by_text('A/S 종결 완료').wait_for()
+            finalcase=call(consumer,'/api/identity/customer/me')['cases'][0];assert finalcase['status']=='완료' and 'cause' not in finalcase and 'action' not in finalcase
+            assert any(x['id']==cs['id'] and x['status']=='종결' and x['action']=='Synthetic adjustment' for x in call(staff,'/api/as')['items'])
+            # An existing OS sale creates seven-day care; mobile response uses that same row.
+            sale_date=(datetime.date.today()-datetime.timedelta(days=7)).isoformat()
+            post(staff,'/api/sales',{'store':'성수점','date':sale_date,'method':'기타','customerId':cid,'lines':[{'sku':'CL-M','name':'Synthetic frame','cat':'테','qty':1,'amount':1000,'medical':False}]},201)
+            careid=call(consumer,'/api/identity/customer/me')['aftercare'][0]['id']
+            post(other_customer,'/api/identity/customer/aftercare/respond',{'id':careid,'comfort':'불편','issues':['흘러내림']},403)
+            c.reload();c.get_by_role('button',name='내 안경',exact=True).click();c.get_by_role('button',name='A/S 및 상담').click();resp=c.locator('form[data-form=care-response]');resp.locator('select[name=comfort]').select_option('불편');resp.locator('input[value=흘러내림]').check();resp.get_by_role('button',name='착용 확인 보내기').click();c.get_by_text('착용 확인을 매장에 보냈습니다.').wait_for()
+            assert any(x['id']==careid and x['source']=='손님 앱' and x['comfort']=='불편' for x in call(staff,'/api/aftercare')['items'])
+            pro.reload();pro.get_by_role('button',name='사후관리',exact=True).click();judge=pro.locator('form[data-form=care-judge]');judge.locator('select[name=judge]').select_option('다시 맞춤');judge.get_by_role('button',name='판별 저장').click();pro.get_by_text('착용 확인 판별 저장 완료').wait_for()
+            assert any(x.get('aftercare_id')==careid for x in call(staff,'/api/as')['items'])
+            assert any(x['reason']=='매장 A/S 상담' for x in call(consumer,'/api/identity/customer/me')['cases'])
+            # Existing customer segmentation and recall log shared with the web OS.
+            pro.get_by_role('button',name='매장',exact=True).click();pro.get_by_role('button',name='고객 CRM',exact=False).click()
+            crm=pro.locator('section.card').filter(has=pro.get_by_role('heading',name=name,exact=True));crm.get_by_text(sku,exact=False).wait_for()
+            crm.locator('select[name=segment]').select_option('재방문');crm.get_by_role('button',name='분류 저장').click();pro.get_by_text('고객 분류 저장 완료').wait_for()
+            assert call(staff,'/api/customer?id='+str(cid))['customer']['seg']=='재방문'
+            contact=crm.locator('form[data-form=crm-contact]');contact.locator('select[name=reason]').select_option('착용 상태 확인');contact.locator('select[name=how]').select_option('통화');contact.locator('input[name=result]').fill('Synthetic call completed');contact.get_by_role('button',name='연락 기록 저장').click();pro.get_by_text('실제 연락 기록 저장 완료').wait_for()
+            assert any(x['id']==cid and x['last_contact'] for x in call(staff,'/api/identity/crm')['customers'])
+            assert not any(x['id']==cid for x in call(other,'/api/identity/crm')['customers']);call(ops,'/api/identity/crm',expected=403)
+            post(other,'/api/identity/crm/segment',{'customerId':cid,'segment':'단골'},403)
             post(staff,'/api/consent',{'customer_id':cid,'required':False,'marketing':False},201);call(consumer,'/api/identity/customer/me',expected=409);call(staff,visit,expected=409)
+            assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/care')['cases']);assert not any(x['id']==cid for x in call(staff,'/api/identity/crm')['customers'])
             assert not errors, errors
             browser.close()
-        print('mobile LIVE: real independent browser sessions, strict isolated PostgreSQL, account reservations, OS intake/self evidence, exam link, workorder/fitting/delivery/feedback, scoped staff views passed')
+        print('mobile LIVE: strict isolated PostgreSQL: reservations, intake/self evidence, exam, production, fitting/delivery/feedback, favorites, OS A/S and aftercare, CRM and consent-scoped browser journeys passed')
     except Exception:
         logs.seek(0); print(logs.read().decode('utf-8','replace')[-2500:]); raise
     finally:

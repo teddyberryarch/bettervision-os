@@ -214,6 +214,11 @@ async function init(){
     id SERIAL PRIMARY KEY, customer_id INT, store TEXT, aftercare_id INT, symptom TEXT,
     cause TEXT,                     -- 검안 / 가공 / 피팅 / 추천 (종결 때 필수)
     action TEXT, status TEXT DEFAULT '열림', opened_at TIMESTAMPTZ DEFAULT now(), closed_at TIMESTAMPTZ)`);
+  await pool.query(`ALTER TABLE as_cases ADD COLUMN IF NOT EXISTS pair_id INT;
+    ALTER TABLE as_cases ADD COLUMN IF NOT EXISTS mobile_request_id UUID;
+    ALTER TABLE as_cases ADD COLUMN IF NOT EXISTS mobile_stage TEXT;
+    CREATE UNIQUE INDEX IF NOT EXISTS bv_as_mobile_request ON as_cases(mobile_request_id) WHERE mobile_request_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS bv_as_customer_store ON as_cases(customer_id,store,id DESC)`);
   await pool.query(`CREATE TABLE IF NOT EXISTS measure_sessions(
     id SERIAL PRIMARY KEY, customer_id INT, device TEXT, store TEXT, operator TEXT,
     status TEXT DEFAULT '대기', created_at TIMESTAMPTZ DEFAULT now())`);
@@ -956,21 +961,25 @@ async function recordAftercare(id, b){
   var r=judge? await _applyJudge(Object.assign({},cur,{issues:issues,note:note}), judge) : {};
   return Object.assign({ok:true, status:status, comfort:comfort, judge:judge, needJudge:comfort==='불편'&&!judge}, r);
 }
-async function judgeAftercare(id, judge){
+async function judgeAftercare(id, judge, q){
   // 매장이 판별한다. 적응 중 → 7일 뒤 한 번 더 확인 / 다시 맞춤 → A/S 건을 연다
   if(CARE_JUDGE.indexOf(judge)<0) return {ok:false,error:'적응 중 또는 다시 맞춤을 골라 주세요'};
-  var cur=await getAftercare(id); if(!cur) return {ok:false,error:'확인 건이 없어요'};
+  var cur=q?(await q('SELECT * FROM aftercare WHERE id=$1 FOR UPDATE',[id]))[0]:await getAftercare(id); if(!cur) return {ok:false,error:'확인 건이 없어요'};
   if(cur.comfort!=='불편') return {ok:false,error:'불편 응답이 있는 건만 판별해요'};
   if(cur.judge) return {ok:false,error:'이미 판별한 건이에요'};
-  if(ready) await pool.query('UPDATE aftercare SET judge=$2 WHERE id=$1',[id,judge]); else cur.judge=judge;
-  return Object.assign({ok:true, judge:judge}, await _applyJudge(cur, judge));
+  if(q) await q('UPDATE aftercare SET judge=$2 WHERE id=$1',[id,judge]);
+  else if(ready){const r=await pool.query('UPDATE aftercare SET judge=$2 WHERE id=$1 AND judge IS NULL',[id,judge]);if(!r.rowCount)return {ok:false,error:'이미 판별한 건이에요'};}
+  else cur.judge=judge;
+  return Object.assign({ok:true, judge:judge}, await _applyJudge(cur, judge,q));
 }
-async function _applyJudge(cur, judge){
+async function _applyJudge(cur, judge,q){
   if(judge==='다시 맞춤'){
+    if(q){const [r]=await q("INSERT INTO as_cases(customer_id,store,aftercare_id,symptom,status) VALUES($1,$2,$3,$4,'열림') RETURNING id",[cur.customer_id,cur.store,cur.id,((cur.issues||'불편')+' (7일째 확인)'+(cur.note?' · '+cur.note:'')).slice(0,300)]);return {as_id:r.id};}
     var r=await openAS({customer_id:cur.customer_id,store:cur.store,aftercare_id:+cur.id,symptom:(cur.issues||'불편')+' (7일째 확인)'+(cur.note?' · '+cur.note:'')});
     return {as_id:r.id};
   }
   var due=_addDays(_iso(new Date()),7);
+  if(q){const [r]=await q("INSERT INTO aftercare(customer_id,store,sale_date,due_date,status,note,fit) VALUES($1,$2,$3,$4,'예정','적응 확인',$5) RETURNING id",[cur.customer_id,cur.store,cur.sale_date,due,cur.fit]);return {recheck_id:r.id,recheck_due:due};}
   if(ready){ const q=await pool.query("INSERT INTO aftercare(customer_id,store,sale_date,due_date,status,note,fit) VALUES($1,$2,$3,$4,'예정','적응 확인',$5) RETURNING id",[cur.customer_id,cur.store,cur.sale_date,due,cur.fit]); return {recheck_id:q.rows[0].id, recheck_due:due}; }
   var nid=mem.aftercare.length+1; mem.aftercare.push({id:nid,customer_id:cur.customer_id,store:cur.store,sale_date:cur.sale_date,due_date:due,status:'예정',comfort:null,issues:null,note:'적응 확인',source:null,done_at:null,judge:null,fit:cur.fit});
   return {recheck_id:nid, recheck_due:due};
