@@ -31,6 +31,8 @@
  const fixedSelect=(name,a,value='')=>select(name,Object.fromEntries(a.map(x=>[x,x])),value);
  const status=(m)=>{$('message').textContent=m||''};
  const signed=()=>customer?!!state.profile:state.staff?.role==='store';
+ const retry=M.submissionManager(request);
+ const submit=(kind,payload,path)=>retry.send(kind,payload,path);
  const shop=BVConsumerUI({state,esc,lead,card,button,tile,line,notice,field,input,select,form,fmt,badge,signPrompt,favoritesOf,demo,request,paths,submit,pull,render,goto,status});
  const pro=BVProUI({state,esc,lead,card,button,tile,line,notice,field,input,form,fmt,badge,demo,request,paths,bookingRows,render,goto,status,isStore:()=>!customer&&signed()});
  function goto(page){if(!tabSet().some(x=>x[0]===page)&&!['booking','bookings','invite','measurement','chart','stage','guide','favorites','settings','updates','cases','ops','inventory','orders','crm','recommend','tryon','quotes','pickup','careinfo','desk','supply','finance','notices'].includes(page))return;state.page=page;status('');render();window.scrollTo(0,0);loadPage()}
@@ -148,8 +150,6 @@
  async function loadPage(){
   try{if((['catalog','favorites','recommend','quotes','pickup'].includes(state.page)||demo&&state.page==='booking')&&!state.catalog){state.catalog=await request(paths.catalog);if(customer){try{state.trend=await request('/api/trend')}catch{state.trend=null}}render()}else if(!customer&&signed()&&!demo&&state.page==='inventory'){state.liveStock=(await request(paths.inventory+'?store='+encodeURIComponent(state.staff.store))).items;render()}else if(!customer&&signed()&&state.page==='orders'&&state.staff.permission==='optical'){state.livePickups=(await request(paths.staffPickups)).pickups;if(!demo)state.liveOrders=(await request(paths.workorders+'?store='+encodeURIComponent(state.staff.store))).items;render()}else if(!customer&&signed()&&!demo&&state.staff.permission==='optical'&&state.page==='crm'){state.liveCRM=await request(paths.crm);render()}else if(!customer&&signed()&&['home','customers','care','bookings'].includes(state.page)){await pull();if(!demo&&state.page==='care')state.liveCare=await request(paths.care);render()}if(!customer&&signed()&&['home','desk','supply','finance','notices','ops'].includes(state.page))await pro.load()}catch(e){status(e.message)}
  }
- const retry=M.submissionManager(request);
- const submit=(kind,payload,path)=>retry.send(kind,payload,path);
  function readNull(v){return v===''?null:Number(v)}
  async function handleForm(f){
   const d=new FormData(f),v=k=>String(d.get(k)??''),kind=f.dataset.form;
