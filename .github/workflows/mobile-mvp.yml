@@ -97,7 +97,8 @@ jobs:
   ios-native:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios]') || contains(github.event.head_commit.message, '[ios-customer]') || contains(github.event.head_commit.message, '[ios-store]') || contains(github.event.head_commit.message, '[ios-device]') || contains(github.event.head_commit.message, '[ios-device-customer]') || contains(github.event.head_commit.message, '[ios-device-store]')
     needs: [contracts, live-pilot]
-    # Explicit alternate standard runner for device-build retry; primary remains unchanged.
+    # Intel runner verified for unsigned ARM64 device builds; marking [ios-intel] keeps primary unchanged.
+    # Use [ios-device] to build both pilot roles from the same tested revision.
     runs-on: ${{ contains(github.event.head_commit.message, '[ios-intel]') && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 45
     strategy:
