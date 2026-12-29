@@ -83,7 +83,7 @@
    if(!p)return signPrompt();
    const recent=p.selfEvidence||[];
    return lead('자가측정','참고용 수치이며 처방·실측값이 아닙니다.')+card('측정 기록 보내기',form('face',field('측정 방법',select('method',S.methods))+field('PD (mm, 선택)',input('pdMm','number','','step="0.1" min="30" max="100"'))+field('얼굴 폭 (mm, 선택)',input('faceWidthMm','number','','step="0.1" min="70" max="250"')),'참고 원본 보내기'))+
-    card('기존 BVDepth 결과 확인','<p class="muted">BV-FIT-1/2 결과를 붙여 넣어 원본을 참고합니다. PD나 얼굴 폭으로 자동 환산하지 않습니다.</p>'+form('depth',field('측정 JSON','<textarea name="raw" required placeholder="BVDepth JSON"></textarea>'),'원본 확인')+(state.depth?'<div class="line">'+text(state.depth.format)+'<pre>'+esc(JSON.stringify({values:state.depth.values,landmarks:state.depth.landmarks},null,2))+'</pre></div>':''))+
+    card('기존 BVDepth 결과 확인','<p class="muted">기존 BV-FIT-1/2 JSON 파일을 선택하거나 내용을 붙여 넣으세요. 현재 화면에서만 참고하며 서버 전송·저장이나 PD/얼굴 폭 자동 환산은 하지 않습니다.</p>'+form('depth',field('원본 JSON 파일','<input type="file" name="depthFile" accept=".json,application/json">')+field('또는 JSON 붙여 넣기','<textarea name="raw" placeholder="BVDepth JSON"></textarea>'),'원본 확인')+(state.depth?'<div class="line"><strong>'+text('최근 확인 결과 · '+state.depth.source)+'</strong><div>'+text(state.depth.format)+'</div><pre>'+esc(JSON.stringify({values:state.depth.values,landmarks:state.depth.landmarks},null,2))+'</pre>'+button('참고 결과 지우기','depth-clear','secondary full')+'</div>':''))+
     card('최근 참고 기록',recent.length?recent.map(x=>line(S.describe(x.evidence),fmt(x.created_at)+' · 원본 #'+x.id)).join(''):'전송한 기록이 없습니다.');
   }
   if(state.page==='chart'){
@@ -163,7 +163,7 @@
   if(!customer&&await pro.handle(kind,d))return;
   if(kind==='intake'){const b=P.normalize({format:P.format,age:readNull(v('age')),use:v('use'),glasses:v('glasses')==='yes',symptoms:d.getAll('symptoms'),risk:d.getAll('risk'),riskStatus:v('riskStatus')});await submit('intake',{form:b},paths.intake);await pull();render();status('문진 전송 완료 · 매장 검안에서 불러올 수 있습니다.')}
   if(kind==='face'){const e=S.normalize({format:S.format,kind:'face',method:v('method'),pdMm:readNull(v('pdMm')),faceWidthMm:readNull(v('faceWidthMm'))});await submit('face',{evidence:e},paths.evidence);await pull();render();status('자가 참고 원본 전송 완료.')}
-  if(kind==='depth'){state.depth=M.depthReview(JSON.parse(v('raw')));render();status('BVDepth 참고 원본 확인 완료. 실제 측정값으로 자동 반영하지 않습니다.')}
+  if(kind==='depth'){if(!customer)throw Error('소비자 계정에서 확인하세요.');const file=d.get('depthFile'),hasFile=!!file&&typeof file.text==='function'&&file.size>0,pasted=v('raw');if(hasFile&&pasted.trim())throw Error('파일 또는 붙여 넣기 중 하나만 선택하세요.');if(hasFile&&file.size>M.depthInputMax)throw Error('BVDepth JSON 크기는 256KB 이하로 제한합니다.');const result=M.depthReviewText(hasFile?await file.text():pasted);state.depth={...result,source:hasFile?'원본 파일':'붙여넣기'};render();status('BVDepth 참고 원본 확인 완료. 서버에 전송하지 않았습니다.')}
   if(kind==='feedback'){await submit('feedback:'+v('pair'),{pair:M.id(v('pair')),issue:v('issue')},paths.feedback);await pull();render();status('매장에 착용 상태를 보냈습니다.')}
   if(kind==='case'&&demo&&customer){const x=mock.createCase(v('pair'),v('reason'));await pull();render();status('가상 A/S 접수 완료 #'+x.id);return}
    if(kind==='case'&&!demo&&customer){const r=await submit('case',{pair:M.id(v('pair')),reason:v('reason')},paths.customerAS);await pull();render();status('A/S 접수 완료 #'+r.id);return}
@@ -184,13 +184,14 @@
  $('chartDialog').addEventListener('cancel',closeChart);
  window.addEventListener('message',e=>{const c=state.pending;if(!c||e.source!==$('chartFrame').contentWindow||e.origin!==location.origin||e.data?.type!=='BV_CHART_RUN'||e.data.token!==c.token)return;try{const x=S.normalize({format:S.format,kind:'chart',run:e.data.run});if(x.run.step!==c.step)throw Error('시표 항목이 다릅니다.');state.chart=x;closeChart();render()}catch(err){closeChart();status(err.message)}});
  async function action(a){
-  if(a.startsWith('switch:')&&combined){role=M.role(a.slice(7));customer=role==='customer';state.page='home';state.shop=null;state.proOverview=null;state.livePickups=null;state.detail=null;state.selected=null;state.search='';await request(customer?paths.login:paths.staffLogin,{});await pull();render();window.scrollTo(0,0);status('앱 전환 완료 · 같은 가상 고객 데이터를 공유합니다.');if(!customer)await pro.load();return}
+  if(a.startsWith('switch:')&&combined){role=M.role(a.slice(7));customer=role==='customer';state.page='home';state.shop=null;state.proOverview=null;state.livePickups=null;state.detail=null;state.selected=null;state.depth=null;state.search='';await request(customer?paths.login:paths.staffLogin,{});await pull();render();window.scrollTo(0,0);status('앱 전환 완료 · 같은 가상 고객 데이터를 공유합니다.');if(!customer)await pro.load();return}
   if(a.startsWith('tab:')){goto(a.slice(4));return}
   if(customer&&await shop.action(a))return;
   if(!customer&&await pro.action(a))return;
   if(a.startsWith('open:')){if(demo){status('가상 모드: 실제 OS 업무·고객 기록에는 접근하지 않습니다.');return}if(!signed()||customer)throw Error('매장 로그인 필요');const target=new URL(a.slice(5),location.origin);if(target.origin!==location.origin)throw Error('다른 서버로 이동할 수 없습니다.');location.href=target.href;return}
   if(a==='demo-login'&&demo){await request(customer?paths.login:paths.staffLogin,{});await pull();goto('home');return}
   if(a==='refresh'){await pull();await loadPage();render();return}
+  if(a==='depth-clear'&&customer&&signed()){state.depth=null;render();status('참고 결과를 지웠습니다.');return}
   if(a==='logout'){await request(customer?paths.logout:paths.staffLogout,{});retry.clear();closeChartIfOpen();Object.assign(state,{shop:null,proOverview:null,proDate:null,livePickups:null,profile:null,staff:null,selected:null,detail:null,list:[],inbox:[],bookings:[],invite:null,chart:null,depth:null,journey:null,liveStock:null,liveOrders:null,liveCare:null,liveCRM:null});goto('account');return}
   if(a.startsWith('choose:')){if(customer||!signed()||state.staff.permission!=='optical')throw Error('매장 로그인 필요');const id=M.id(a.slice(7));state.detail=null;state.invite=null;state.journey=null;state.orderChoice='new';const d=await request(M.visitPath(id));state.selected=id;state.detail=d;if(!demo){try{const j=await request(M.visitPath(id)+'/eyewear');if(j.customer.id===id){state.journey=j;state.orderChoice=BVCustomerJourney.derive(j).order?.id||'new'}}catch{/* existing OS customer history is safe fallback */}}goto('workflow');return}
   if(a.startsWith('advance:')&&demo&&state.detail&&!customer){const n=Number(a.slice(8));if(n!==state.detail.demoStage){status('가상 단계는 순서대로 확인하세요.');return}goto('stage');return}

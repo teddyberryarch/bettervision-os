@@ -25,6 +25,14 @@ const BVMobile=(()=>{
   for(const [key,[lo,hi]] of Object.entries(ranges))check(typeof v[key]==='number'&&Number.isFinite(v[key])&&v[key]>=lo&&v[key]<=hi,'BVDepth 수치 확인: '+key);
   return {format:v.format,values:Object.fromEntries(Object.keys(ranges).map(k=>[k,v[k]])),landmarks:v.format==='BV-FIT-2'?Object.entries(v.landmarks||{}).filter(([k,n])=>['nose','temples','leftEar','rightEar'].includes(k)&&typeof n==='number'&&Number.isFinite(n)):[]};
  }
+ // File/text import is a local reference only. No optical conversion or API write.
+ const depthInputMax=262144;
+ function depthReviewText(raw){
+  check(typeof raw==='string'&&raw.length<=depthInputMax&&new TextEncoder().encode(raw).length<=depthInputMax,'BVDepth JSON 크기는 256KB 이하로 제한합니다.');
+  const input=raw.replace(/^\uFEFF/,'').trim();check(input,'BVDepth JSON 파일 또는 내용을 입력하세요.');
+  let value;try{value=JSON.parse(input)}catch{throw Error('BVDepth JSON 형식을 확인하세요.')}
+  return depthReview(value);
+ }
  function staffLinks(customer,final,order){
   const c=id(customer),v=final?id(final):null,o=order?id(order):null;
   return [
@@ -113,6 +121,6 @@ const BVMobile=(()=>{
    if(!r.ok||!j.ok)throw Object.assign(Error(j.error||'서버 처리 결과를 확인하세요.'),{status:r.status});return j;
   }
  }
- return {role,paths,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,staffLinks,demo,transport};
+ return {role,paths,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,depthReviewText,depthInputMax,staffLinks,demo,transport};
 })();
 if(typeof module!=='undefined')module.exports=BVMobile;

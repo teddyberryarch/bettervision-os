@@ -1,5 +1,6 @@
 """Synthetic UI flow on a loopback-only static host; never calls Railway."""
 import http.server
+import json
 import pathlib
 import threading
 import subprocess
@@ -32,6 +33,20 @@ try:
             page.get_by_role("button", name="문진 보내기").click()
             page.get_by_text("문진 전송 완료", exact=False).wait_for()
             page.get_by_role("button", name="자가측정 기록").click()
+            depth = {"format":"BV-FIT-2","samples":12,"gapMM":64,"distanceMM":400,"rangeMM":1,"width8MM":138,"width14MM":142,"relief8MM":12,"relief14MM":10,"landmarks":{"temples":140}}
+            page.locator("input[name=depthFile]").set_input_files({"name":"synthetic-depth.json","mimeType":"application/json","buffer":json.dumps(depth).encode("utf-8")})
+            page.get_by_role("button", name="원본 확인").click()
+            page.get_by_text("최근 확인 결과 · 원본 파일", exact=True).wait_for()
+            page.get_by_text("BVDepth 참고 원본 확인 완료", exact=False).wait_for()
+            page.get_by_role("button", name="참고 결과 지우기").click()
+            assert page.get_by_text("최근 확인 결과 · 원본 파일", exact=True).count()==0
+            page.locator("textarea[name=raw]").fill("{bad")
+            page.get_by_role("button", name="원본 확인").click()
+            page.get_by_text("BVDepth JSON 형식을 확인하세요.", exact=True).wait_for()
+            page.locator("textarea[name=raw]").fill(json.dumps(depth))
+            page.get_by_role("button", name="원본 확인").click()
+            page.get_by_text("최근 확인 결과 · 붙여넣기", exact=True).wait_for()
+            page.get_by_role("button", name="참고 결과 지우기").click()
             page.locator("select[name=method]").select_option("device")
             page.locator("input[name=pdMm]").fill("64")
             page.get_by_role("button", name="참고 원본 보내기").click()

@@ -45,6 +45,14 @@ test('existing BVDepth data stays reference: no implicit PD or optical result',(
  const r=M.depthReview(v);assert.equal(r.values.gapMM,64);assert.equal(r.pdMm,undefined);
  assert.throws(()=>M.depthReview({...v,samples:1}));
 });
+test('legacy BVDepth JSON import validates original format without converting or sending it',()=>{
+ const v={format:'BV-FIT-1',samples:12,gapMM:64,distanceMM:400,rangeMM:1,width8MM:138,width14MM:142,relief8MM:12,relief14MM:10};
+ const result=M.depthReviewText('\uFEFF'+JSON.stringify(v));assert.equal(result.values.gapMM,64);assert.equal(result.pdMm,undefined);
+ assert.throws(()=>M.depthReviewText('{bad'),/JSON 형식/);
+ assert.throws(()=>M.depthReviewText(' '.repeat(M.depthInputMax+1)),/256KB/);
+ assert.throws(()=>M.depthReviewText(JSON.stringify({...v,samples:1})),/12회/);
+ assert.throws(()=>M.depthReviewText(' '),/입력/);
+});
 test('experimental chart run uses existing schema, not acuity or prescription',()=>{
  const calibration={widthMm:60,heightMm:60,distanceCm:40,dpr:3,luminance:null};
  const run={format:C.format,strategy:C.strategy,id:M.uuid(),step:'unaided-R',type:'E',calibration,trials:[{n:1,level:10,direction:'up',response:'up',elapsedMs:1000}],ended:'completed'};
