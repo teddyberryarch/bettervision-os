@@ -25,3 +25,13 @@ test('handover and followup attach only to selected pair; POS is reference only'
  const j=J.derive(d);assert.equal(j.pos.id,29);assert.equal(j.sale,null);assert.equal(j.stages[7].href,'eyewear.html?customer=31&pair=20');
  assert.equal(J.derive(d,null,'2027-01-15').stages[7].state,'due');
 });
+
+ test('follow-up uses exact pair and unique care linkage; never silently chooses a newer pair or unrelated order',()=>{
+ const d={...base(),orders:[{id:10,frame:'M'},{id:11,frame:'L'}],pairs:[{id:20,day:'2026-12-15',record:{order:10,care:50}},{id:21,day:'2026-12-16',record:{order:10,care:51}},{id:22,day:'2026-12-17',record:{order:11,care:null}}]};
+ assert.deepEqual(J.followupSelection(d,'pair',20),{order:10,pair:20});
+ assert.equal(J.derive(d,10,'2026-12-29',20).stages[5].href,'eyewear.html?customer=31&pair=20');
+ assert.deepEqual(J.followupSelection(d,'care',51),{order:10,pair:21});
+ assert.deepEqual(J.followupSelection(d,'care',99),{order:'new',pair:null});
+ assert.deepEqual(J.followupSelection(d,'pair',999),{order:'new',pair:null});
+ d.pairs[2].record.care=51;assert.deepEqual(J.followupSelection(d,'care',51),{order:'new',pair:null});
+ });

@@ -135,7 +135,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             edit={'id':cs['id'],'stage':'확인','cause':'','action':''}
             post(other,'/api/identity/care/as/progress',edit,403);call(ops,'/api/identity/care',expected=403)
             post(staff,'/api/identity/care/as/progress',{**edit,'stage':'완료','cause':'피팅','action':'조정'},409)
-            pro.get_by_role('button',name='사후관리',exact=True).click();pro.get_by_role('button',name='상담 확인').click();pro.get_by_role('button',name='방문 안내').click()
+            pro.get_by_role('button',name='사후관리',exact=True).click();pro.get_by_role('button',name='A/S 고객 이력').click();pro.get_by_text('연결된 안경 #'+str(pairid)+' · 주문 #'+str(order['id']),exact=True).wait_for();assert pro.locator('#journeyOrder').input_value()==str(order['id']);pro.get_by_role('button',name='사후관리로 돌아가기').click();pro.get_by_role('button',name='상담 확인').click();pro.get_by_role('button',name='방문 안내').click()
             c.reload();c.get_by_role('button',name='내 안경',exact=True).click();c.get_by_role('button',name='A/S 및 상담').click();c.get_by_text('피팅 조정 · 방문 안내',exact=True).wait_for()
             close=pro.locator('form[data-form=case-close]');close.locator('select[name=cause]').select_option('피팅');close.locator('input[name=action]').fill('Synthetic adjustment');close.get_by_role('button',name='처리 완료').click();pro.get_by_text('A/S 종결 완료').wait_for()
             finalcase=call(consumer,'/api/identity/customer/me')['cases'][0];assert finalcase['status']=='완료' and 'cause' not in finalcase and 'action' not in finalcase
@@ -147,7 +147,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             post(other_customer,'/api/identity/customer/aftercare/respond',{'id':careid,'comfort':'불편','issues':['흘러내림']},403)
             c.reload();c.get_by_role('button',name='내 안경',exact=True).click();c.get_by_role('button',name='A/S 및 상담').click();resp=c.locator('form[data-form=care-response]');resp.locator('select[name=comfort]').select_option('불편');resp.locator('input[value=흘러내림]').check();resp.get_by_role('button',name='착용 확인 보내기').click();c.get_by_text('착용 확인을 매장에 보냈습니다.').wait_for()
             assert any(x['id']==careid and x['source']=='손님 앱' and x['comfort']=='불편' for x in call(staff,'/api/aftercare')['items'])
-            pro.reload();pro.get_by_role('button',name='사후관리',exact=True).click();judge=pro.locator('form[data-form=care-judge]');judge.locator('select[name=judge]').select_option('다시 맞춤');judge.get_by_role('button',name='판별 저장').click();pro.get_by_text('착용 확인 판별 저장 완료').wait_for()
+            pro.reload();pro.get_by_role('button',name='사후관리',exact=True).click();pro.get_by_role('button',name='착용 확인 고객 이력').click();pro.get_by_text('연결된 주문 원본 없음 · 다른 주문을 자동 선택하지 않습니다.',exact=True).wait_for();assert pro.locator('#journeyOrder').input_value()=='new';pro.get_by_role('button',name='사후관리로 돌아가기').click();judge=pro.locator('form[data-form=care-judge]');judge.locator('select[name=judge]').select_option('다시 맞춤');judge.get_by_role('button',name='판별 저장').click();pro.get_by_text('착용 확인 판별 저장 완료').wait_for()
             assert any(x.get('aftercare_id')==careid for x in call(staff,'/api/as')['items'])
             assert any(x['reason']=='매장 A/S 상담' for x in call(consumer,'/api/identity/customer/me')['cases'])
             # Existing customer segmentation and recall log shared with the web OS.

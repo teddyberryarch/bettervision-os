@@ -8,10 +8,18 @@ const BVCustomerJourney=(()=>{
  const day=t=>t?new Date(t).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}):'';
  const plus=(d,n)=>{const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)};
  const link=(page,params)=>page+'?'+new URLSearchParams(params);
- function derive(d,selection,today=day(new Date())){
+ // Follow-up may only select an exact persisted pair or a uniquely linked care record.
+ function followupSelection(d,kind,id){
+  const pairs=rows(d,'pairs'),orders=rows(d,'orders');
+  const matches=kind==='pair'?pairs.filter(p=>p.id===Number(id)):kind==='care'?pairs.filter(p=>p.record?.care===Number(id)):[];
+  const pair=matches.length===1?matches[0]:null,order=pair?by(orders,pair.record?.order):null;
+  return order?{order:order.id,pair:pair.id}:{order:'new',pair:null};
+ }
+ function derive(d,selection,today=day(new Date()),pairId=null){
   const orders=rows(d,'orders'),visits=rows(d,'visits'),pairs=rows(d,'pairs'),cid=d.customer.id;
   const order=selection==='new'?null:selection!=null?by(orders,selection):latest(orders);
-  const pair=order?latest(pairs.filter(p=>p.record.order===order.id)):null;
+  const orderPairs=order?pairs.filter(p=>p.record.order===order.id):[];
+  const pair=pairId!=null?by(orderPairs,pairId):latest(orderPairs);
   const visitId=pair?.record.visit??order?.calc?.master?.visit;
   const newest=latest(visits),visit=order?by(visits,visitId):newest;
   const final=!!(visit?.exam_id&&visit.record?.final);
@@ -72,6 +80,6 @@ const BVCustomerJourney=(()=>{
   }
   select.onchange=render;render();
  }
- return {derive,mount};
+ return {derive,mount,followupSelection};
 })();
 if(typeof module!=='undefined')module.exports=BVCustomerJourney;
