@@ -1,0 +1,99 @@
+name: Mobile Android runtime smoke
+on:
+  push:
+    branches: ['bv/mobile-mvp-20261229']
+    paths: ['.github/workflows/mobile-android-runtime.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: bv-android-runtime-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  android-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Download verified customer demo APK (pinned prior build)
+        uses: actions/download-artifact@v4
+        with:
+          name: bettervision-customer-demo-apk
+          run-id: '52470869762'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: customer-apk
+      - name: Download verified store demo APK (pinned prior build)
+        uses: actions/download-artifact@v4
+        with:
+          name: bettervision-store-demo-apk
+          run-id: '52470869762'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: store-apk
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Start isolated Android emulator
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bv-runtime-out"
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
+          printf 'no\n' | avdmanager create avd --force -n bv_runtime -k 'system-images;android-35;google_apis;x86_64'
+          "$ANDROID_HOME/emulator/emulator" -avd bv_runtime -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on >"$RUNNER_TEMP/bv-runtime-out/emulator.log" 2>&1 &
+          timeout 300 adb wait-for-device
+          for attempt in $(seq 1 100); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+      - name: Install and launch both offline demo apps
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/bv-runtime-out"
+          for role in customer store; do
+            pkg=com.bettervision.customer
+            if [ "$role" = store ]; then pkg=com.bettervision.pro; fi
+            apk="$role-apk/app-release.apk"
+            test -f "$apk"
+            sha256sum "$apk" | tee "$out/$role-apk.sha256"
+            adb install -r "$apk" | tee "$out/$role-install.log"
+            grep -Eq '^Success' "$out/$role-install.log"
+            adb shell am force-stop "$pkg"
+            component="$(adb shell cmd package resolve-activity --brief "$pkg" | tr -d '\r' | tail -n 1)"
+            case "$component" in "$pkg/"*) ;; *) echo "Unexpected launcher $component"; exit 1;; esac
+            adb shell am start -W -n "$component" | tee "$out/$role-start.log"
+            grep -Eq '^Status: ok' "$out/$role-start.log"
+            sleep 12
+            adb shell pidof "$pkg" | tee "$out/$role-pid.txt"
+            grep -Eq '[0-9]+' "$out/$role-pid.txt"
+            adb shell dumpsys activity activities >"$out/$role-activities.txt"
+            grep -Ei "(topResumedActivity|mResumedActivity|ResumedActivity).*${pkg}" "$out/$role-activities.txt"
+            adb exec-out screencap -p >"$out/$role.png"
+            test "$(wc -c <"$out/$role.png")" -gt 10000
+            for attempt in 1 2 3; do
+              adb shell uiautomator dump /sdcard/bv_ui.xml && adb pull /sdcard/bv_ui.xml "$out/$role-ui.xml" && break
+              sleep 2
+            done
+            test -s "$out/$role-ui.xml"
+            python3 -c 'import sys,xml.etree.ElementTree as ET; root=ET.parse(sys.argv[1]); labels=[n.get("text","")+" "+n.get("content-desc","") for n in root.iter("node")]; assert any("오프라인 시연" in x for x in labels), "native demo toolbar not visible"' "$out/$role-ui.xml"
+            adb shell am force-stop "$pkg"
+          done
+      - name: Collect emulator diagnostics
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/bv-runtime-out"
+          adb logcat -d -s AndroidRuntime >"$RUNNER_TEMP/bv-runtime-out/android-runtime.log" 2>&1 || true
+          adb emu kill || true
+      - name: Upload screenshots and smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bettervision-android-emulator-smoke
+          path: ${{ runner.temp }}/bv-runtime-out
+          if-no-files-found: warn
