@@ -85,3 +85,10 @@ iOS 내부 배포는 등록된 기기와 Apple 서명 자격이 필요. 대표 �
 - iOS: 커밋 메시지 `[ios]` 또는 수동 실행 시 Apple 서명 없이 macOS Xcode에서 두 역할별 Release 시뮬레이터 .app 컴파일을 검사한다. 번들 ID·실행 파일·JS 번들을 검증한다. 이 산출물은 실제 iPhone에 설치할 수 있는 IPA가 아니며 TrueDepth 검증을 할 수 없다.
 - iPhone 기본 화면은 SDK 호환 Expo Go(LAN 개발 서버, `npx expo start --go`)로 별도 확인할 수 있다. 기존 Swift 소스/네이티브 모듈은 Expo Go에서 동작하지 않으며 Mac/Xcode 실기기 빌드 절차가 필요하다. 기존 TrueDepth 0.7 ZIP 원본 확보 후 네이티브 연결; 측정 코드 임의 재작성 금지.
 - 전체 3/5(60%) 유지: Android APK 산출 2/2, 실기기 설치 0/4, iOS 네이티브 검증 시작. M03 완료는 Android/iOS 두 앱 모두 실제 단말 실행 확인이 기준. M05는 원본 측정 코드 연결·정확도 및 현장 검증.
+
+### 0.9 Windows + iPhone 홈 화면용 웹 데모
+- iOS 시뮬레이터 CI run 52487281303: Mac 러너에서 두 역할의 job이 실제 단계 실행 전 취소됨. 실패 작업 재시도에서도 두 job 취소; 원인 로그 없음. iOS 네이티브 컴파일 성공/IPA 산출로 기록하지 않는다.
+- Windows PC와 같은 사설 LAN에서 `node mobile/scripts/export-phone-demo.cjs mobile/scripts/phone-demo`로 두 앱의 합성 데이터 데모를 생성. `mobile/scripts/START_BETTERVISION_DEMO.cmd` 실행 후 출력 주소를 Safari에서 열어 각 홈 화면에 추가. 서버는 지정한 사설 IPv4의 8765 포트에만 연결하고, 생성된 명시적 데모 경로만 제공한다. 운영 DB/API 연결 없음, 방화벽 설정 변경 없음. Python 3 필요.
+- 로컬 정적 파일 및 HTTP 루트/소비자/매장/manifest/icon 테스트, 경로 제한 404 검증 완료. 실제 iPhone 네트워크 접속 및 홈 화면 등록 미확인. 홈 화면 웹앱은 네이티브 IPA, TrueDepth 측정, OS 실연동과 구분한다.
+- SDK54 프로젝트에 맞는 Expo Go iOS 배포 여부는 현재 SDK 정책에 따르며, Expo Go를 무료 설치 경로로 보장하지 않는다. Apple 유료 계정 없이 네이티브 개인 실기기 테스트 시 Mac/Xcode Personal Team 서명 필요. 창업자 현재 Windows만 사용. 다음: iOS 컴파일 러너 확보, 기존 BVDepth Swift 원본을 연동한 후 적합한 개인기기 서명 경로 확인, 파일럿.
+- 3/5(60%) 유지, Android APK 2/2·실기기 설치 0/4. 
