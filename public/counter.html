@@ -84,7 +84,7 @@ function loadAll(){
   J('/api/bookings?store='+st()+'&date='+t).then(function(j){ var b=(j.bookings||[]).filter(function(x){return !x.date||x.date===t;}).sort(function(a,b){return String(a.time).localeCompare(b.time);});
     document.getElementById('kBook').textContent=b.length;
     list('lBook',b,function(x){return '<div class="li"><span>'+esc(x.time)+' · '+esc(x.name)+'</span><span class="s">'+esc(x.phone||'')+'</span></div>';},'오늘 예약 없음'); }).catch(function(){});
-  J('/api/pickups?store='+st()).then(function(j){ PICK=(j.pickups||[]).filter(function(x){return x.status!=='완료'&&x.status!=='취소'&&(!x.date||x.date<=plus(1));});
+  J('/api/pickups?store='+st()).then(function(j){ PICK=(j.pickups||[]).filter(function(x){return x.status!=='완료'&&x.status!=='상담 완료'&&x.status!=='취소'&&(!x.date||x.date<=plus(1));});
     document.getElementById('kPick').textContent=PICK.length;
     list('lPick',PICK,function(x){return '<div class="li"><span>'+esc(x.date||'')+' '+esc(x.time||'')+' · '+esc(x.name)+'<div class="s">'+esc(x.items||'')+'</div></span><span class="s">'+esc(x.status)+'</span></div>';},'픽업 예정 없음'); }).catch(function(){});
   J('/api/aftercare?store='+st()).then(function(j){ CARE=(j.items||[]).filter(function(x){return x.status==='예정'&&x.due_date<=t;});
@@ -129,3 +129,4 @@ loadAll();
 <script src="/assets/bv-nav.js"></script>
 </body>
 </html>
+

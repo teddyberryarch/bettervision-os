@@ -238,6 +238,11 @@ async function api(req,res,url,staff,pool,auth,stores,customerToken,secure){
   if(req.method==='POST'&&path==='/feedback/seen')return send(200,await acknowledge(pool,staff,await parse(req)));
   if(req.method==='GET'&&path==='/care')return send(200,await require('./mobile-care').staffView(qfn(pool),staff.store));
   if(req.method==='GET'&&path==='/pickups')return send(200,{ok:true,pickups:await require('./mobile-shop').staffView(qfn(pool),staff.store)});
+  if(req.method==='GET'&&path==='/pro/overview')return send(200,await require('./mobile-pro').overview(qfn(pool),staff.store,url.searchParams.get('date'),require('./db')));
+  if(req.method==='POST'&&path==='/pickups/progress'){
+   const v=await parse(req),shop=require('./mobile-shop');
+   return send(200,await transaction(pool,async q=>{const cid=await shop.owned(q,staff.store,v),c=await customerConsent(q,cid,staff.store),r=await shop.progress(q,c,v);await audit(q,staff.username,'pickup_consultation_progress',r.pickup.id,c.store);return r}));
+  }
   if(req.method==='GET'&&path==='/crm'){
    const r=await require('./mobile-care').crmView(qfn(pool),staff.store),visible=new Set(r.customers.map(x=>x.id));
    const due=await require('./db').recallList(staff.store);

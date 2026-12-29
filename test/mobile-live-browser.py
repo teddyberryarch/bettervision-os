@@ -154,12 +154,29 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             pickup_path='/api/identity/customer/pickups'
             req={'requestId':uid(),'date':(datetime.date.today()+datetime.timedelta(days=3)).isoformat(),'items':[{'sku':'CL-M','qty':1}],'pair':pairid}
             pickup=post(consumer,pickup_path,req,201)['pickup'];assert post(consumer,pickup_path,req,201)['pickup']['id']==pickup['id']
+            assert pickup['status']=='상담 접수'
             assert any(x['id']==pickup['id'] for x in call(consumer,'/api/identity/customer/me')['pickups'])
             assert any(x['id']==pickup['id'] for x in call(staff,'/api/identity/pickups')['pickups'])
             assert call(other,'/api/identity/pickups')['pickups']==[] and call(other_customer,'/api/identity/customer/me')['pickups']==[]
             post(other_customer,pickup_path,{**req,'requestId':uid()},403)
             post(other_customer,pickup_path+'/cancel',{'id':pickup['id']},403);call(ops,'/api/identity/pickups',expected=403)
-            post(consumer,pickup_path+'/cancel',{'id':pickup['id']});assert call(consumer,'/api/identity/customer/me')['pickups'][0]['status']=='취소'
+            progress='/api/identity/pickups/progress'
+            post(staff,'/api/pickups/status',{'id':pickup['id'],'status':'가공 중'},403)
+            post(other,progress,{'id':pickup['id'],'status':'상담 확인'},403)
+            post(staff,progress,{'id':pickup['id'],'status':'상담 완료'},409)
+            ov=call(staff,'/api/identity/pro/overview?date='+sale_date);assert ov['store']=='성수점' and ov['sales']['total']>=1000
+            assert any(x['id']==pickup['id'] for x in ov['pickups'])
+            assert not any(x['id']==pickup['id'] for x in call(other,'/api/identity/pro/overview?date='+sale_date)['pickups'])
+            call(ops,'/api/identity/pro/overview',expected=403);call(staff,'/api/identity/pro/overview?date=2027-02-30',expected=400)
+            pro.get_by_role('button',name='매장',exact=True).click()
+            pro.locator('[data-action="tab:desk"]').first.click()
+            pro.get_by_role('heading',name='접객 데스크').wait_for()
+            pro.get_by_role('button',name='상담 확인',exact=True).click();pro.get_by_text('상품 상담 확인 처리 완료').wait_for()
+            assert call(consumer,'/api/identity/customer/me')['pickups'][0]['status']=='상담 확인'
+            pro.get_by_role('button',name='상담 완료',exact=True).click();pro.get_by_text('상품 상담 완료 처리 완료').wait_for()
+            assert call(consumer,'/api/identity/customer/me')['pickups'][0]['status']=='상담 완료'
+            post(consumer,pickup_path+'/cancel',{'id':pickup['id']},409)
+            assert len(call(consumer,'/api/identity/customer/me')['orders'])==1
             post(staff,'/api/consent',{'customer_id':cid,'required':False,'marketing':False},201);call(consumer,'/api/identity/customer/me',expected=409);call(staff,visit,expected=409)
             assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/care')['cases']);assert not any(x['id']==cid for x in call(staff,'/api/identity/crm')['customers'])
             assert not errors, errors

@@ -719,12 +719,12 @@ async function createPickup(o){
   const id=mem.pickups.length+1; mem.pickups.push(Object.assign({id:id,status:(o.kind==='R'?'주문 접수':'예약'),pay_type:o.payType},o)); return id;
 }
 async function listPickups(store, status){
-  if(ready){const r=await pool.query('SELECT id,store,name,phone,kind,items,rx,date,time,pay_type,amount,deposit,status FROM pickups WHERE ($1::text IS NULL OR store=$1) AND ($2::text IS NULL OR status=$2) ORDER BY id DESC',[store||null,status||null]);return r.rows;}
+  if(ready){const r=await pool.query('SELECT id,store,name,phone,kind,items,rx,date,time,pay_type,amount,deposit,status,mobile_request_id IS NOT NULL AS mobile_consultation,mobile_pair_id FROM pickups WHERE ($1::text IS NULL OR store=$1) AND ($2::text IS NULL OR status=$2) ORDER BY id DESC',[store||null,status||null]);return r.rows;}
   return mem.pickups.filter(x=>(!store||x.store===store)&&(!status||x.status===status)).slice().reverse();
 }
 async function updatePickup(id, status, scope){
   if(scope){const rows=await listPickups(scope,null);if(!rows.some(x=>+x.id===+id))return {ok:false,error:'해당 매장 예약이 없어요'};}
-  if(ready){await pool.query('UPDATE pickups SET status=$2 WHERE id=$1',[id,status]);return {ok:true};}
+  if(ready){const r=await pool.query('UPDATE pickups SET status=$2 WHERE id=$1 AND mobile_request_id IS NULL RETURNING id',[id,status]);if(!r.rows[0])return {ok:false,error:'모바일 상담은 PRO 상담 화면에서 처리하세요'};return {ok:true};}
   var x=mem.pickups.find(p=>p.id==id); if(x)x.status=status; return {ok:true};
 }
 

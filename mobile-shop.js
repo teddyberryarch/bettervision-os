@@ -7,6 +7,13 @@ const keys=(v,a)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).leng
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const int=v=>Number.isInteger(v)&&v>0&&v<=2147483647;
 const fields='id,store,kind,items,date,time,status,created_at,mobile_items,mobile_pair_id';
+const pending=['상담 접수','예약','주문 접수'];
+const cancellable=[...pending,'상담 확인'];
+function nextConsultation(from,to){
+ if(from===to&&['상담 확인','상담 완료','취소'].includes(to))return to;
+ check((pending.includes(from)&&['상담 확인','취소'].includes(to))||(from==='상담 확인'&&['상담 완료','취소'].includes(to)),'상담 상태를 순서대로 처리하세요.',409);
+ return to;
+}
 async function ensure(pool){
  await pool.query(`ALTER TABLE pickups ADD COLUMN IF NOT EXISTS mobile_request_id UUID;
  ALTER TABLE pickups ADD COLUMN IF NOT EXISTS mobile_items JSONB;
@@ -40,17 +47,29 @@ async function create(q,c,v,catalog){
  await q('SELECT pg_advisory_xact_lock(hashtext($1))',['bv_pickup_request|'+a.requestId.toLowerCase()]);
  const [old]=await q('SELECT '+fields+',customer_id FROM pickups WHERE mobile_request_id=$1',[a.requestId]);
  if(old){check(old.customer_id===c.id&&old.store===c.store&&old.date===a.date&&old.mobile_pair_id===a.pair&&JSON.stringify(old.mobile_items?.map(x=>({sku:x.sku,qty:x.qty})))===JSON.stringify(payload),'이미 사용한 요청입니다.',409);const {customer_id,...pickup}=old;return {ok:true,pickup}}
- const [pickup]=await q(`INSERT INTO pickups(store,customer_id,name,phone,kind,items,rx,date,time,pay_type,amount,deposit,status,mobile_request_id,mobile_items,mobile_pair_id) VALUES($1,$2,$3,$4,$5,$6,'',$7,'','매장 결제',0,0,$8,$9,$10,$11) RETURNING ${fields}`,[c.store,c.id,c.name,c.phone||'',kind,names,a.date,kind==='R'?'주문 접수':'예약',a.requestId,JSON.stringify(payload),a.pair]);
+ const [pickup]=await q(`INSERT INTO pickups(store,customer_id,name,phone,kind,items,rx,date,time,pay_type,amount,deposit,status,mobile_request_id,mobile_items,mobile_pair_id) VALUES($1,$2,$3,$4,$5,$6,'',$7,'','매장 결제',0,0,$8,$9,$10,$11) RETURNING ${fields}`,[c.store,c.id,c.name,c.phone||'',kind,names,a.date,'상담 접수',a.requestId,JSON.stringify(payload),a.pair]);
  return {ok:true,pickup};
 }
 async function cancel(q,c,v){
  check(keys(v,['id'])&&int(v.id));const [old]=await q('SELECT '+fields+' FROM pickups WHERE id=$1 AND customer_id=$2 AND store=$3 AND mobile_request_id IS NOT NULL FOR UPDATE',[v.id,c.id,c.store]);check(old,'본인의 상품 요청만 선택하세요.',403);
  if(old.status==='취소')return {ok:true,pickup:old};
- check(['예약','주문 접수'].includes(old.status),'접수 상태만 취소할 수 있습니다.',409);
+ check(cancellable.includes(old.status),'상담 완료 전만 취소할 수 있습니다.',409);
  const [pickup]=await q("UPDATE pickups SET status='취소' WHERE id=$1 RETURNING "+fields,[v.id]);return {ok:true,pickup};
 }
 async function staffView(q,store){
  return q("SELECT "+fields.split(',').map(k=>'p.'+k).join(',')+",c.name,c.id AS customer_id FROM pickups p JOIN customers c ON c.id=p.customer_id AND c.store=p.store JOIN LATERAL(SELECT required FROM consents WHERE customer_id=c.id ORDER BY id DESC LIMIT 1) v ON v.required WHERE p.store=$1 AND p.mobile_request_id IS NOT NULL ORDER BY p.id DESC LIMIT 100",[store]);
+}
+async function owned(q,store,v){
+ check(keys(v,['id','status'])&&int(v.id)&&['상담 확인','상담 완료','취소'].includes(v.status));
+ const [p]=await q('SELECT customer_id FROM pickups WHERE id=$1 AND store=$2 AND mobile_request_id IS NOT NULL',[v.id,store]);
+ check(p?.customer_id,'해당 매장 상담 요청을 확인하세요.',403);return p.customer_id;
+}
+async function progress(q,c,v){
+ const [old]=await q('SELECT '+fields+' FROM pickups WHERE id=$1 AND customer_id=$2 AND store=$3 AND mobile_request_id IS NOT NULL FOR UPDATE',[v.id,c.id,c.store]);
+ check(old,'해당 매장 상담 요청을 확인하세요.',403);
+ const next=nextConsultation(old.status,v.status);
+ if(next===old.status)return {ok:true,pickup:old};
+ const [pickup]=await q('UPDATE pickups SET status=$2 WHERE id=$1 RETURNING '+fields,[v.id,next]);return {ok:true,pickup};
 }
 function matchValues(v){
  check(keys(v,['face','temple','pd'])&&typeof v.face==='number'&&v.face>=120&&v.face<=155&&typeof v.temple==='number'&&v.temple>=130&&v.temple<=155&&typeof v.pd==='number'&&v.pd>=30&&v.pd<=100,'참고 안면 폭·템플·PD 값을 확인하세요.');return v;
@@ -60,4 +79,4 @@ async function match(c,v,db){
  const catalog=await db.catalogWithPolicy();
  return {ok:true,store:c.store,reference:true,hidden:r.hidden,items:r.items.map(x=>({sku:x.sku,name:x.name,price:catalog.find(p=>p.sku===x.sku)?.price??x.price,level:x.level,lv:x.lv,score:x.score,spec:{a:x.spec.a,dbl:x.spec.dbl,temple:x.spec.temple},why:x.why.filter(w=>!w.includes('블랭크'))}))};
 }
-module.exports={ensure,view,normalize,create,cancel,staffView,matchValues,match};
+module.exports={ensure,view,normalize,create,cancel,staffView,owned,progress,nextConsultation,matchValues,match};
