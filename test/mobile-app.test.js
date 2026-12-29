@@ -21,6 +21,14 @@ test('one-time staff return hint has only navigation IDs, expires, and is scoped
  assert.equal(M.makeResume({scope,page:'care',customer:31,order:9},now).customer,null);
  assert.equal(M.readResume('bad JSON',scope,now),null);
 });
+test('partial consumer drafts stay in memory, allowlist only fields and clear on account changes',()=>{
+ const d=M.formDrafts();assert.equal(d.capture('intake',[['age','28']]),false);d.setScope('cust-A');
+ assert.equal(d.capture('intake',[['age','28'],['symptoms','fit'],['symptoms','eye-fatigue'],['password','private'],['risk','r_dm']]),true);
+ assert.deepEqual(d.get('intake'),{age:['28'],use:[],glasses:[],symptoms:['fit','eye-fatigue'],risk:['r_dm'],riskStatus:[]});
+ d.get('intake').age[0]='99';assert.deepEqual(d.get('intake').age,['28']);d.setScope('cust-A');assert.ok(d.get('intake'));d.setScope('cust-B');assert.equal(d.get('intake'),null);
+ assert.equal(d.capture('login',[['password','secret']]),false);d.capture('face',[['pdMm','63.5']]);d.clear('face');assert.equal(d.get('face'),null);
+ d.capture('booking',[['date','2027-01-03']]);d.setScope(null);assert.equal(d.get('booking'),null);
+});
 const form={format:P.format,age:39,use:'vdt',glasses:true,symptoms:['screen-fatigue','fit'],risk:[],riskStatus:'answered'};
 const face={format:S.format,kind:'face',method:'device',pdMm:64.1,faceWidthMm:140};
 test('consumer and staff share exact BV-INTAKE-1 and BV-SELF-1 contracts',async()=>{

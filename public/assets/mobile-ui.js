@@ -32,8 +32,26 @@
  const fixedSelect=(name,a,value='')=>select(name,Object.fromEntries(a.map(x=>[x,x])),value);
  const status=(m)=>{$('message').textContent=m||''};
  const signed=()=>customer?!!state.profile:state.staff?.role==='store';
- const retry=M.submissionManager(request);
- const submit=(kind,payload,path)=>retry.send(kind,payload,path);
+ const retry=M.submissionManager(request),drafts=M.formDrafts();
+ const draftWrites={intake:['intake',paths.intake],face:['face',paths.evidence],booking:['reservation',paths.reservations],'shop-pickup':['pickup',paths.pickups],case:['case',paths.customerAS]};
+ const pendingDraft=kind=>draftWrites[kind]?retry.pending(...draftWrites[kind]):false;
+ const submit=async(kind,payload,path)=>{const r=await retry.send(kind,payload,path);const name=Object.keys(draftWrites).find(k=>draftWrites[k][0]===kind&&draftWrites[k][1]===path);if(name)drafts.clear(name);return r};
+ const customerScope=p=>p?.customer?(demo?'synthetic-customer':Number.isInteger(p.customer.id)?JSON.stringify([p.customer.id,p.customer.store]):null):null;
+ function updateDraftHint(f){
+  const kind=f.dataset.form,exists=drafts.get(kind);let hint=f.querySelector('[data-draft-hint]');
+  if(!exists){hint?.remove();return}
+  if(!hint){hint=document.createElement('div');hint.className='hint';hint.dataset.draftHint='1';f.append(hint)}
+  hint.replaceChildren(document.createTextNode(pendingDraft(kind)?'전송 결과 미확인 · 같은 내용으로 다시 전송해 확인하세요.':'임시 입력 · 현재 앱 세션에서만 유지되며 아직 매장에 전송되지 않았습니다.'));
+  const btn=document.createElement('button');btn.type='button';btn.className='secondary full';btn.dataset.action=(pendingDraft(kind)?'draft-restore:':'draft-clear:')+kind;btn.textContent=pendingDraft(kind)?'미확인 요청의 입력 복원':'임시 입력 지우기';hint.append(btn);
+ }
+ function captureDraft(f){if(!customer||!signed()||!f||!drafts.accepts(f.dataset.form))return;if(!pendingDraft(f.dataset.form))drafts.capture(f.dataset.form,new FormData(f).entries());updateDraftHint(f)}
+ function restoreDraftFields(f){const data=drafts.get(f.dataset.form);if(data)for(const el of f.elements){
+   if(!Object.hasOwn(data,el.name))continue;const vals=data[el.name];if(el.type==='checkbox'||el.type==='radio')el.checked=vals.includes(el.value);
+   else if(el.tagName==='SELECT'&&el.multiple){for(const o of el.options)o.selected=vals.includes(o.value)}
+   else el.value=vals[0]??'';
+  }updateDraftHint(f)
+ }
+ function restoreDrafts(){if(customer&&signed())for(const f of $('screen').querySelectorAll('form[data-form]'))if(drafts.accepts(f.dataset.form))restoreDraftFields(f)}
  const shop=BVConsumerUI({state,esc,lead,card,button,tile,line,notice,field,input,select,form,fmt,badge,signPrompt,favoritesOf,demo,request,paths,submit,pull,render,goto,status});
  const pro=BVProUI({state,esc,lead,card,button,tile,line,notice,field,input,form,fmt,badge,demo,request,paths,bookingRows,render,goto,status,isStore:()=>!customer&&signed()});
  function goto(page){if(!tabSet().some(x=>x[0]===page)&&!['booking','bookings','invite','measurement','chart','stage','guide','favorites','settings','updates','cases','ops','inventory','orders','crm','recommend','tryon','quotes','pickup','careinfo','desk','supply','finance','notices'].includes(page))return;state.page=page;if(!demo&&!customer){if(['workflow','invite'].includes(page)){state.detail=null;state.journey=null;state.invite=null}if(page==='care'){state.liveCare=null;state.inbox=[]}if(page==='crm')state.liveCRM=null;if(page==='orders'){state.liveOrders=null;state.livePickups=null}}status('');render();window.scrollTo(0,0);return loadPage()}
@@ -42,7 +60,7 @@
   $('mode').textContent=demo?'가상 데이터 · 오프라인 시연':signed()?(customer?state.profile.customer.store:state.staff.store)+' · 파일럿':'파일럿 · 로그인 전';
   $('tabs').innerHTML=tabSet().map(([key,label])=>'<button class="'+(state.page===key?'active':'')+'" data-action="tab:'+key+'" type="button">'+text(label)+'</button>').join('');
   $('roleSwitch').hidden=!combined;$('roleSwitch').innerHTML=combined?'<span>통합 시연 · 실제 서버 미사용</span><div class="row">'+button('소비자 앱','switch:customer',customer?'':'secondary')+button('매장 앱 PRO','switch:store',customer?'secondary':'')+'</div>'+button('테스트 방법','tab:guide','secondary full'):'';
-  $('screen').innerHTML=(demo?notice('합성 데이터만 사용합니다. 실제 고객·검안·예약·판매를 입력하지 마세요.'):notice('격리 파일럿 전용 · 자동 처방 및 실측 정확도 검증 전입니다.'))+(!demo&&state.syncProblem?notice(customer?'서버 연결이 끊겼습니다. 최근 확인한 기록만 표시하며, 변경 여부는 연결 복구 후 새로고침해 확인하세요.':'매장 권한 확인에 실패했습니다. 고객 업무 정보를 숨겼습니다. 계정에서 다시 확인하세요.'):'' )+(demo&&state.page==='guide'?guide():customer?consumer():store());
+  $('screen').innerHTML=(demo?notice('합성 데이터만 사용합니다. 실제 고객·검안·예약·판매를 입력하지 마세요.'):notice('격리 파일럿 전용 · 자동 처방 및 실측 정확도 검증 전입니다.'))+(!demo&&state.syncProblem?notice(customer?'서버 연결이 끊겼습니다. 최근 확인한 기록만 표시하며, 변경 여부는 연결 복구 후 새로고침해 확인하세요.':'매장 권한 확인에 실패했습니다. 고객 업무 정보를 숨겼습니다. 계정에서 다시 확인하세요.'):'' )+(demo&&state.page==='guide'?guide():customer?consumer():store());restoreDrafts();
  }
  function guide(){return lead('데모 테스트 방법','개발자 계정 없이 하나의 화면에서 전체 고객 여정을 시험합니다.')+card('1. 소비자 앱',line('방문 준비','용도·기존 안경·불편 사항 선택 → 문진 보내기')+line('자가측정','방법 선택, 가상 PD 63mm·얼굴 폭 140mm 입력 → 참고 원본 보내기')+line('제품·예약','관심 상품 저장 → 매장 방문 예약 → 예약 신청')+button('소비자 앱 시작','switch:customer','full'))+card('2. 매장 앱 PRO',line('예약 및 고객','예약 확인 → 방문 확인 → 고객 선택')+line('업무','사전 문진 확인 → 현재 단계 열기 → 7단계 완료')+line('운영','매장 홈 → 운영 관리 → 주문/재고/CRM 확인')+button('매장 앱 시작','switch:store','full'))+card('3. 인도 후 확인',line('소비자 앱','내 안경 → 새 안경 표시 → 착용 후기 및 A/S 접수')+line('매장 앱','사후관리 → 상담 확인/방문 안내/처리 완료')+line('소비자 앱','A/S 상태 및 알림 내역 확인'))+notice('화면 위 두 앱 버튼으로 전환하면 입력한 가상 데이터가 유지됩니다. 새로고침하면 모두 초기화됩니다. 실제 안경 처방이나 거래를 입력하지 마세요.');}
  function signPrompt(){return card('계정 연결', '<p class="muted">매장에서 발급한 계정으로 로그인하세요.</p>'+button('로그인','tab:account','full'))}
@@ -179,7 +197,7 @@
   }catch(e){if(current()){state.selected=null;state.detail=null;state.journey=null;state.invite=null;state.orderChoice='new';state.followup=null;state.focusPair=null;render();status(e.message)}}
  }
  async function pull(){
-  if(customer){try{const next=await request(paths.me);if(state.profile&&state.profile.customer.id!==next.customer.id){retry.clear();closeChartIfOpen();Object.assign(state,{shop:null,chart:null,depth:null})}state.profile=next;state.syncProblem=false}catch(e){if(!demo&&e.status===0){state.syncProblem=true;status(e.message)}else{state.profile=null;state.syncProblem=false;retry.clear();closeChartIfOpen();Object.assign(state,{shop:null,chart:null,depth:null});if(e.status!==401&&!demo)status(e.message)}}}
+  if(customer){try{const next=await request(paths.me);if(customerScope(state.profile)!==customerScope(next)){retry.clear();closeChartIfOpen();Object.assign(state,{shop:null,chart:null,depth:null})}drafts.setScope(customerScope(next));state.profile=next;state.syncProblem=false}catch(e){if(!demo&&e.status===0){state.syncProblem=true;status(e.message)}else{state.profile=null;state.syncProblem=false;retry.clear();drafts.setScope(null);closeChartIfOpen();Object.assign(state,{shop:null,chart:null,depth:null});if(e.status!==401&&!demo)status(e.message)}}}
   else {
    let r;try{r=await request(paths.staffMe)}catch(e){clearStaffView();state.staff=null;state.syncProblem=true;status('매장 권한을 확인할 수 없습니다. 연결 후 다시 확인하세요.');return}
    const next=r.authOn&&r.user?.role==='store'?r.user:null;
@@ -210,13 +228,13 @@
   if(kind==='login'){await request(customer?paths.login:paths.staffLogin,customer?{username:v('username').trim(),password:v('password')}:{username:v('username').trim(),pass:v('password')});await pull();state.page='home';render();status(signed()?'로그인 완료':'매장 계정인지 확인하세요.');if(!customer&&signed())await pro.load();return}
   if(kind==='activate'){await request(paths.activate,{username:v('username').trim(),code:v('code').trim(),password:v('password')});f.reset();status('활성화 완료 · 로그인하세요.');return}
   if(!signed())throw Error('로그인이 필요합니다.');
-  if(customer&&await shop.handle(kind,d))return;
+  if(customer&&await shop.handle(kind,d)){if(['shop-match','shop-quote'].includes(kind)){drafts.clear(kind);render()}return;}
   if(!customer&&await pro.handle(kind,d))return;
   if(kind==='intake'){const b=P.normalize({format:P.format,age:readNull(v('age')),use:v('use'),glasses:v('glasses')==='yes',symptoms:d.getAll('symptoms'),risk:d.getAll('risk'),riskStatus:v('riskStatus')});await submit('intake',{form:b},paths.intake);await pull();render();status('문진 전송 완료 · 매장 검안에서 불러올 수 있습니다.')}
   if(kind==='face'){const e=S.normalize({format:S.format,kind:'face',method:v('method'),pdMm:readNull(v('pdMm')),faceWidthMm:readNull(v('faceWidthMm'))});await submit('face',{evidence:e},paths.evidence);await pull();render();status('자가 참고 원본 전송 완료.')}
   if(kind==='depth'){if(!customer)throw Error('소비자 계정에서 확인하세요.');const file=d.get('depthFile'),hasFile=!!file&&typeof file.text==='function'&&file.size>0,pasted=v('raw');if(hasFile&&pasted.trim())throw Error('파일 또는 붙여 넣기 중 하나만 선택하세요.');if(hasFile&&file.size>M.depthInputMax)throw Error('BVDepth JSON 크기는 256KB 이하로 제한합니다.');const result=M.depthReviewText(hasFile?await file.text():pasted);state.depth={...result,source:hasFile?'원본 파일':'붙여넣기'};render();status('BVDepth 참고 원본 확인 완료. 서버에 전송하지 않았습니다.')}
   if(kind==='feedback'){await submit('feedback:'+v('pair'),{pair:M.id(v('pair')),issue:v('issue')},paths.feedback);await pull();render();status('매장에 착용 상태를 보냈습니다.')}
-  if(kind==='case'&&demo&&customer){const x=mock.createCase(v('pair'),v('reason'));await pull();render();status('가상 A/S 접수 완료 #'+x.id);return}
+  if(kind==='case'&&demo&&customer){const x=mock.createCase(v('pair'),v('reason'));drafts.clear('case');await pull();render();status('가상 A/S 접수 완료 #'+x.id);return}
    if(kind==='case'&&!demo&&customer){const r=await submit('case',{pair:M.id(v('pair')),reason:v('reason')},paths.customerAS);await pull();render();status('A/S 접수 완료 #'+r.id);return}
    if(kind==='care-response'&&!demo&&customer){await request(paths.aftercareResponse,{id:M.id(v('id')),comfort:v('comfort'),issues:d.getAll('issue')});await pull();render();status('착용 확인을 매장에 보냈습니다.');return}
    if(kind==='case-close'&&!demo&&!customer){await request(paths.asProgress,{id:M.id(v('id')),stage:'완료',cause:v('cause'),action:v('action')});await loadPage();status('A/S 종결 완료');return}
@@ -226,7 +244,7 @@
   if(kind==='settings'&&demo&&customer){const p=d.getAll('pref');mock.settings({reminder:p.includes('reminder'),productNews:p.includes('productNews')});await pull();render();status('가상 알림 설정 저장 완료');return}
   if(kind==='stock'&&demo&&!customer){const [sku,size]=v('item').split('|'),delta=Number(v('delta'));mock.adjustStock(sku,size,delta,delta===1?'가상 입고':'가상 재고 조정');render();status('가상 재고 반영 완료');return}
   if(kind==='crm'&&demo&&!customer){mock.crmUpdate(v('segment'),v('next'));if(state.selected)state.detail=await request(M.visitPath(state.selected));render();status('가상 CRM 저장 완료');return}
-  if(kind==='booking'){state.bookingDate=v('date');const r=demo?await request(paths.booking,{store:v('store'),date:v('date'),time:v('time'),name:state.profile.customer.name,phone:v('phone'),purpose:v('purpose')}):await submit('reservation',{date:v('date'),time:v('time'),purpose:v('purpose')},paths.reservations);await pull();render();status('예약 접수 #'+(r.booking?.id||'확인')+' · '+v('date')+' '+v('time'))}
+  if(kind==='booking'){state.bookingDate=v('date');const r=demo?await request(paths.booking,{store:v('store'),date:v('date'),time:v('time'),name:state.profile.customer.name,phone:v('phone'),purpose:v('purpose')}):await submit('reservation',{date:v('date'),time:v('time'),purpose:v('purpose')},paths.reservations);drafts.clear('booking');await pull();render();status('예약 접수 #'+(r.booking?.id||'확인')+' · '+v('date')+' '+v('time'))}
   if(kind==='stage'&&demo&&!customer&&state.detail){const n=state.detail.demoStage,result=mock.advance(n,{confirmed:d.has('confirmed'),pd:v('pd'),width:v('width'),sku:v('sku'),size:v('size'),lens:v('lens'),fit:v('fit')});state.detail=await request(M.visitPath(state.selected));goto('workflow');status(result.stage===n?'가상 피팅 조정 필요 · 다시 진행하세요.':'가상 단계 확인 완료 · 실제 기록 저장 안 됨');return}
   if(kind==='chart'){const step=v('step');if(!S.steps.includes(step))throw Error('시표 항목을 확인하세요.');if(demo){state.chart=S.normalize({format:S.format,kind:'chart',run:{format:BVChart.format,strategy:BVChart.strategy,id:M.uuid(),step,type:'E',calibration:{widthMm:60,heightMm:60,distanceCm:40,dpr:3,luminance:null},trials:[{n:1,level:10,direction:'up',response:'up',elapsedMs:1000},{n:2,level:10,direction:'left',response:'unsure',elapsedMs:2000}],ended:'completed'}});render();return}state.pending={step,token:M.uuid()};$('chartFrame').src='/customer-chart.html?step='+encodeURIComponent(step)+'&token='+state.pending.token;$('chartDialog').showModal()}
  }
@@ -235,15 +253,16 @@
  $('chartDialog').addEventListener('cancel',closeChart);
  window.addEventListener('message',e=>{const c=state.pending;if(!c||e.source!==$('chartFrame').contentWindow||e.origin!==location.origin||e.data?.type!=='BV_CHART_RUN'||e.data.token!==c.token)return;try{const x=S.normalize({format:S.format,kind:'chart',run:e.data.run});if(x.run.step!==c.step)throw Error('시표 항목이 다릅니다.');state.chart=x;closeChart();render()}catch(err){closeChart();status(err.message)}});
  async function action(a){
-  if(a.startsWith('switch:')&&combined){retry.clear();role=M.role(a.slice(7));customer=role==='customer';state.page='home';state.shop=null;state.proOverview=null;state.livePickups=null;state.detail=null;state.selected=null;state.depth=null;state.search='';await request(customer?paths.login:paths.staffLogin,{});await pull();render();window.scrollTo(0,0);status('앱 전환 완료 · 같은 가상 고객 데이터를 공유합니다.');if(!customer)await pro.load();return}
+  if(a.startsWith('switch:')&&combined){retry.clear();drafts.setScope(null);role=M.role(a.slice(7));customer=role==='customer';state.page='home';state.shop=null;state.proOverview=null;state.livePickups=null;state.detail=null;state.selected=null;state.depth=null;state.search='';await request(customer?paths.login:paths.staffLogin,{});await pull();render();window.scrollTo(0,0);status('앱 전환 완료 · 같은 가상 고객 데이터를 공유합니다.');if(!customer)await pro.load();return}
   if(a.startsWith('tab:'))return goto(a.slice(4));
+  if(a.startsWith('draft-clear:')||a.startsWith('draft-restore:')){if(!customer||!signed())return;const [action,kind]=a.split(':');if(!drafts.accepts(kind))return;if(action==='draft-clear'){if(pendingDraft(kind))throw Error('전송 결과 미확인 요청을 먼저 확인하세요.');drafts.clear(kind);render();status('임시 입력을 지웠습니다. 기존 전송 기록은 유지됩니다.')}else{for(const f of $('screen').querySelectorAll('form[data-form]'))if(f.dataset.form===kind)restoreDraftFields(f);status('미확인 요청의 입력을 복원했습니다. 같은 내용으로 다시 전송하세요.')}return}
   if(customer&&await shop.action(a))return;
   if(!customer&&await pro.action(a))return;
   if(a.startsWith('open:')){if(demo){status('가상 모드: 실제 OS 업무·고객 기록에는 접근하지 않습니다.');return}if(!signed()||customer)throw Error('매장 로그인 필요');const target=new URL(a.slice(5),location.origin);if(target.origin!==location.origin)throw Error('다른 서버로 이동할 수 없습니다.');rememberResume();location.href=target.href;return}
   if(a==='demo-login'&&demo){await request(customer?paths.login:paths.staffLogin,{});await pull();goto('home');return}
   if(a==='refresh'){if(!customer&&!demo&&['care','crm','orders'].includes(state.page)){await loadPage();return}if(!customer&&!demo&&['workflow','invite'].includes(state.page)){state.detail=null;state.journey=null;state.invite=null;render();await loadPage();return}await pull();await loadPage();render();return}
   if(a==='depth-clear'&&customer&&signed()){state.depth=null;render();status('참고 결과를 지웠습니다.');return}
-  if(a==='logout'){await request(customer?paths.logout:paths.staffLogout,{});clearResume();retry.clear();state.syncProblem=false;closeChartIfOpen();Object.assign(state,{shop:null,proOverview:null,proDate:null,livePickups:null,profile:null,staff:null,selected:null,followup:null,focusPair:null,detail:null,list:[],inbox:[],bookings:[],invite:null,chart:null,depth:null,journey:null,liveStock:null,liveOrders:null,liveCare:null,liveCRM:null});goto('account');return}
+  if(a==='logout'){await request(customer?paths.logout:paths.staffLogout,{});clearResume();retry.clear();drafts.setScope(null);state.syncProblem=false;closeChartIfOpen();Object.assign(state,{shop:null,proOverview:null,proDate:null,livePickups:null,profile:null,staff:null,selected:null,followup:null,focusPair:null,detail:null,list:[],inbox:[],bookings:[],invite:null,chart:null,depth:null,journey:null,liveStock:null,liveOrders:null,liveCare:null,liveCRM:null});goto('account');return}
    if(a.startsWith('choose-order:')){if(demo||customer||!signed()||state.staff.permission!=='optical')throw Error('매장 로그인 필요');const [,cid,oid]=a.split(':'),customerId=M.id(cid),orderId=M.id(oid);if(!state.liveOrders?.some(o=>o.customer_id===customerId&&o.id===orderId))throw Error('조회된 주문과 고객을 확인하세요.');state.selected=customerId;state.orderChoice=orderId;state.orderMissing=null;state.followup=null;state.focusPair=null;state.detail=null;state.journey=null;state.invite=null;await goto('workflow');return}
    if(a.startsWith('choose:')){if(customer||!signed()||state.staff.permission!=='optical')throw Error('매장 로그인 필요');const id=M.id(a.slice(7));state.selected=id;state.detail=null;state.invite=null;state.journey=null;state.orderChoice=null;state.followup=null;state.focusPair=null;if(demo){await refreshSelected();if(state.detail)await goto('workflow')}else await goto('workflow');return}
   if(a.startsWith('followup:')){if(demo||customer||!signed()||state.staff.permission!=='optical')throw Error('매장 로그인 필요');const [,cid,kind,rid]=a.split(':');if(!['pair','care'].includes(kind))throw Error('후속 관리 원본 확인');state.selected=M.id(cid);state.followup={kind,id:M.id(rid)};state.focusPair=null;state.orderChoice='new';state.detail=null;state.journey=null;state.invite=null;await goto('workflow');return}
@@ -259,9 +278,9 @@
  }
  function closeChartIfOpen(){if($('chartDialog').open)closeChart()}
  document.addEventListener('click',async e=>{const b=e.target.closest('[data-action]');if(!b||state.busy)return;state.busy=true;try{await action(b.dataset.action)}catch(err){status(err.message)}finally{state.busy=false}});
- document.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();if(state.busy)return;state.busy=true;const b=f.querySelector('button[type=submit]');if(b)b.disabled=true;try{await handleForm(f)}catch(err){status(err.message)}finally{state.busy=false;if(b)b.disabled=false}});
- document.addEventListener('change',e=>{const t=e.target;if(t.id==='journeyOrder'){state.orderChoice=t.value;state.orderMissing=null;state.followup=null;state.focusPair=null;render()}if(t.name==='symptoms'&&t.checked){for(const x of document.querySelectorAll('input[name=symptoms]'))if(x!==t&&(['none','unsure'].includes(x.value)||['none','unsure'].includes(t.value)))x.checked=false}});
- document.addEventListener('input',e=>{if(e.target.id==='customerSearch'){state.search=e.target.value;$('customerList').innerHTML=customerRows()}});
+ document.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();if(state.busy)return;state.busy=true;const b=f.querySelector('button[type=submit]');if(b)b.disabled=true;try{captureDraft(f);await handleForm(f)}catch(err){if(f.isConnected&&pendingDraft(f.dataset.form))restoreDraftFields(f);status(err.message)}finally{state.busy=false;if(b)b.disabled=false}});
+ document.addEventListener('change',e=>{const t=e.target;if(t.id==='journeyOrder'){state.orderChoice=t.value;state.orderMissing=null;state.followup=null;state.focusPair=null;render()}if(t.name==='symptoms'&&t.checked){for(const x of document.querySelectorAll('input[name=symptoms]'))if(x!==t&&(['none','unsure'].includes(x.value)||['none','unsure'].includes(t.value)))x.checked=false}captureDraft(t.closest('form[data-form]'))});
+ document.addEventListener('input',e=>{if(e.target.id==='customerSearch'){state.search=e.target.value;$('customerList').innerHTML=customerRows()}captureDraft(e.target.closest('form[data-form]'))});
  // Native Home is a tab transition, not a document reload. Do not interrupt a write or chart run.
  window.BVNativeHome=()=>{if(state.busy){status('현재 작업을 처리 중입니다. 완료 후 홈으로 이동하세요.');return false}if(state.pending||$('chartDialog').open){status('시표 확인을 마친 뒤 홈으로 이동하세요.');return false}goto('home');return true};
  window.addEventListener('pagehide',e=>{if(!demo&&!customer&&e.persisted){clearStaffView(true);render()}});

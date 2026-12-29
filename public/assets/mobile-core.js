@@ -129,6 +129,21 @@ const BVMobile=(()=>{
   return {request,advance,favorite,checkin,cancelBooking,createCase,nextCase,settings,stock,adjustStock,crmUpdate,operations};
  }
  // A lost response must be reconciled with the same request ID before starting a changed draft.
+ // Drafts are held only inside the current authenticated UI session; no browser/disk storage.
+ const draftFields={intake:['age','use','glasses','symptoms','risk','riskStatus'],face:['method','pdMm','faceWidthMm'],booking:['date','time','purpose','store'],'shop-pickup':['date','pair'],'shop-match':['face','temple','pd'],'shop-quote':['frame','lens','extra'],case:['pair','reason']};
+ function formDrafts(){
+  let scope=null;const saved=new Map();
+  const accepts=k=>Object.hasOwn(draftFields,k);
+  function setScope(next){if(typeof next!=='string'||!next)next=null;if(scope!==next){saved.clear();scope=next}}
+  function capture(kind,entries){
+   if(!scope||!accepts(kind))return false;
+   const data=Object.fromEntries(draftFields[kind].map(k=>[k,[]]));
+   for(const [key,value] of entries){if(Object.hasOwn(data,key)&&typeof value==='string'&&value.length<=160&&data[key].length<20)data[key].push(value)}
+   saved.set(kind,data);return true;
+  }
+  function get(kind){const data=saved.get(kind);return data?Object.fromEntries(Object.entries(data).map(([k,v])=>[k,[...v]])):null}
+  return {setScope,capture,get,accepts,clear:kind=>saved.delete(kind),clearAll:()=>saved.clear()};
+ }
  function submissionManager(request){
   const waiting=new Map();
   async function send(kind,payload,path){
@@ -139,7 +154,7 @@ const BVMobile=(()=>{
    try{const result=await request(path,{...payload,requestId:pending.id});waiting.delete(key);return result}
    catch(e){if(e&&e.status>=400&&e.status<500&&e.status!==408)waiting.delete(key);throw e}
   }
-  return {send,clear:()=>waiting.clear()};
+  return {send,pending:(kind,path)=>waiting.has(JSON.stringify([kind,path])),clear:()=>waiting.clear()};
  }
  function transport({mock=null,fetcher=globalThis.fetch,timeoutMs=15000}={}){
   check(Number.isFinite(timeoutMs)&&timeoutMs>0,'응답 대기 시간 확인');
@@ -159,6 +174,6 @@ const BVMobile=(()=>{
    }finally{clearTimeout(timer)}
   }
  }
- return {role,paths,resumeKey,makeResume,readResume,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,depthReviewText,depthInputMax,staffLinks,demo,submissionManager,transport};
+ return {role,paths,resumeKey,makeResume,readResume,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,depthReviewText,depthInputMax,staffLinks,demo,formDrafts,submissionManager,transport};
 })();
 if(typeof module!=='undefined')module.exports=BVMobile;
