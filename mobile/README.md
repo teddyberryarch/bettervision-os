@@ -78,3 +78,10 @@ iOS 내부 배포는 등록된 기기와 Apple 서명 자격이 필요. 대표 �
 - 상품 상담은 접수 → 확인 → 완료 또는 취소로 별도 처리한다. 이전 예약/주문 접수 상태의 모바일 상담도 PRO에서 안전하게 전환한다. 기존 웹 OS에서 모바일 상담을 가공 상태로 변경하지 못하도록 구분했다. 기록 동의와 소속 매장 권한 필요.
 - Android 미등록 오프라인 설치 데모 빌드: `Mobile MVP` Actions의 수동 실행 또는 전용 개발 브랜치 커밋 메시지에 `[apk]` 표시 시 소비자·매장 APK 빌드를 시작한다. Android SDK 설정 액션으로 SDK 초기화; 실제 APK 산출물 성공 여부와 설치 여부는 따로 기록한다. 운영 서버 접근 없음. iOS 번들 검사는 실제 Apple 서명 및 실기기 설치를 대체하지 않는다.
 - 상위 단계 M01/M02/M04의 1차 구현 3/5(60%). M03은 APK 산출와 설치, iOS 실기기 설치까지 확인해야 완료; M05는 측정 정확도·파일럿·교정이 필요하다.
+
+### 0.8 Android 설치 산출 및 iOS 코드 검증
+- 2026.12.29 GitHub Actions run 52470869762: contracts(16개 계약 및 화면 검사), live-pilot(분리 PostgreSQL), customer/store Android assembleRelease 및 APK 서명 검증 전부 성공.
+- [소비자용 Android APK ZIP](https://github.com/teddyberryarch/bettervision-os/actions/runs/52470869762/artifacts/18123338346) / [매장용 Android APK ZIP](https://github.com/teddyberryarch/bettervision-os/actions/runs/52470869762/artifacts/18123597303). GitHub 로그인 후 ZIP 압축을 풀어 app-release.apk 설치. Google Play 개발자 등록 불필요. 데모는 합성 데이터 기반의 독립 저장소이며 앱 간 실제 무선 동기화 또는 운영 DB 접속을 하지 않는다. 휴대폰 실기기 설치 여부는 아직 미확인.
+- iOS: 커밋 메시지 `[ios]` 또는 수동 실행 시 Apple 서명 없이 macOS Xcode에서 두 역할별 Release 시뮬레이터 .app 컴파일을 검사한다. 번들 ID·실행 파일·JS 번들을 검증한다. 이 산출물은 실제 iPhone에 설치할 수 있는 IPA가 아니며 TrueDepth 검증을 할 수 없다.
+- iPhone 기본 화면은 SDK 호환 Expo Go(LAN 개발 서버, `npx expo start --go`)로 별도 확인할 수 있다. 기존 Swift 소스/네이티브 모듈은 Expo Go에서 동작하지 않으며 Mac/Xcode 실기기 빌드 절차가 필요하다. 기존 TrueDepth 0.7 ZIP 원본 확보 후 네이티브 연결; 측정 코드 임의 재작성 금지.
+- 전체 3/5(60%) 유지: Android APK 산출 2/2, 실기기 설치 0/4, iOS 네이티브 검증 시작. M03 완료는 Android/iOS 두 앱 모두 실제 단말 실행 확인이 기준. M05는 원본 측정 코드 연결·정확도 및 현장 검증.

@@ -93,3 +93,56 @@ jobs:
           name: bettervision-${{ matrix.role }}-demo-apk
           path: mobile/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+  ios-simulator:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios]')
+    needs: [contracts, live-pilot]
+    runs-on: macos-15
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [customer, store]
+    env:
+      BV_ROLE: ${{ matrix.role }}
+      BV_PILOT_URL: ''
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check Xcode and CocoaPods
+        run: |
+          xcodebuild -version
+          pod --version
+          xcrun --sdk iphonesimulator --show-sdk-version
+      - run: npm install --no-audit --no-fund
+      - run: npm run export:ios
+      - run: npx expo prebuild --platform ios --no-install
+      - run: pod install
+        working-directory: mobile/ios
+      - name: Native Release simulator build (unsigned)
+        run: |
+          workspace="$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit)"
+          test -n "$workspace"
+          scheme="$(basename "$workspace" .xcworkspace)"
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/bv-ios" CODE_SIGNING_ALLOWED=NO build >"$RUNNER_TEMP/bv-xcodebuild.log" 2>&1 || { tail -n 160 "$RUNNER_TEMP/bv-xcodebuild.log"; exit 1; }
+          tail -n 8 "$RUNNER_TEMP/bv-xcodebuild.log"
+          app="$(find "$RUNNER_TEMP/bv-ios/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)"
+          test -d "$app"
+          expected=com.bettervision.customer
+          if [ "$BV_ROLE" = store ]; then expected=com.bettervision.pro; fi
+          actual=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
+          test "$actual" = "$expected"
+          exe=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
+          test -f "$app/$exe"
+          file "$app/$exe"
+          test -f "$app/main.jsbundle"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/bettervision-ios-simulator.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bettervision-${{ matrix.role }}-ios-simulator-only
+          path: ${{ runner.temp }}/bettervision-ios-simulator.zip
+          if-no-files-found: error
