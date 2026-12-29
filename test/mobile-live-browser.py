@@ -96,7 +96,8 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             post(consumer,'/api/identity/customer/reservations',{**data,'requestId':uid()},409)
             post(consumer,'/api/identity/customer/reservations/cancel',{'id':b2['id']});post(consumer,'/api/identity/customer/reservations/cancel',{'id':b['id']},409)
             assert call(consumer,'/api/bookings?store='+urllib.parse.quote('성수점')+'&date='+date)['slots'][date+' 15:00']==1
-            pro.get_by_role('button',name='고객 선택',exact=True).click();pro.get_by_role('button',name=name,exact=False).click();pro.get_by_text('고객 자기보고·자가측정 참고 기록',exact=False).wait_for();pro.get_by_text('PD 63.5 mm',exact=False).wait_for()
+            pro.get_by_role('button',name='예약 고객 업무',exact=True).click();pro.get_by_text('고객 자기보고·자가측정 참고 기록',exact=False).wait_for();pro.get_by_text('PD 63.5 mm',exact=False).wait_for()
+            pro.get_by_role('button',name='업무 정보 새로고침',exact=True).click();pro.get_by_text('PD 63.5 mm',exact=False).wait_for()
             visit='/api/optical-visits/'+str(cid);current=call(staff,visit);assert current['previsit']['id']==pre and current['selfEvidence'][0]['id']==evidence and current['visits']==[]
             pro.locator('button[data-action^="open:/exam.html?customer="]').click();pro.locator('#basicCustomer').wait_for();assert pro.locator('#basicCustomer').input_value()==str(cid);pro.once('dialog',lambda d:d.accept());pro.get_by_role('button',name='손님 확인',exact=True).click();pro.get_by_text('손님 앱에서 입력한 문진 · 다시 질문하지 않음').wait_for();assert pro.locator('#i_age').input_value()=='28';assert pro.locator('#i_use').input_value()=='far'
             # Use the OS's existing synthetic professional fixture, not a fabricated clinical algorithm.
@@ -188,7 +189,10 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             assert call(consumer,'/api/identity/customer/me')['pickups'][0]['status']=='상담 완료'
             post(consumer,pickup_path+'/cancel',{'id':pickup['id']},409)
             assert len(call(consumer,'/api/identity/customer/me')['orders'])==1
+            pro.get_by_role('button',name='고객',exact=True).click();pro.get_by_role('button',name=name,exact=False).click();pro.get_by_role('heading',name=name+'님').wait_for()
             post(staff,'/api/consent',{'customer_id':cid,'required':False,'marketing':False},201);call(consumer,'/api/identity/customer/me',expected=409);call(staff,visit,expected=409)
+            pro.get_by_role('button',name='업무 정보 새로고침',exact=True).click();pro.get_by_role('heading',name='고객 업무',exact=True).wait_for();assert pro.get_by_role('heading',name=name+'님').count()==0;assert pro.get_by_text('PD 63.5 mm',exact=False).count()==0;pro.get_by_role('button',name='고객 선택',exact=True).wait_for()
+            pro.route('**/api/me',lambda route:route.abort());pro.get_by_role('button',name='계정',exact=True).click();pro.get_by_role('button',name='새로고침',exact=True).click();pro.get_by_text('매장 권한 확인에 실패했습니다.',exact=False).wait_for();pro.get_by_role('heading',name='로그인',exact=True).wait_for();pro.unroute('**/api/me')
             assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/care')['cases']);assert not any(x['id']==cid for x in call(staff,'/api/identity/crm')['customers'])
             assert not errors, errors
             browser.close()

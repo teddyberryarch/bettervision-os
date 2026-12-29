@@ -54,14 +54,14 @@ const BVMobile=(()=>{
   let seq=300,pre=null,self=[],responses=[],bookings=[],staff=false,customer=false,stage=0,order=null,professional=[],history=[],favorites=[],cases=[],prefs={reminder:true,productNews:false},crm={segment:'신규',next:'방문 안내',updated_at:null},stockLog=[];
   const inventory=baseProducts.flatMap(p=>p.sizes.map((size,i)=>({sku:p.sku,size,count:size==='맞춤'?1:3-i})));
   const caseStates=['접수','확인','방문 안내','완료'];
-  if(seed){pre={id:301,form:{format:P.format,age:38,use:'vdt',glasses:true,symptoms:['screen-fatigue','fit'],risk:[],riskStatus:'answered'},created_at:stamp(),fresh:true,consumed:false};self=[{id:302,evidence:{format:S.format,kind:'face',method:'known',pdMm:63,faceWidthMm:140},created_at:stamp()}];responses=[{id:303,pair_id:201,issue:'코 눌림',created_at:stamp(),seen_at:null}];bookings=[{id:304,store:c.store,date:'2027-01-02',time:'14:00',name:c.name,status:'예약 접수'}];seq=304}
+  if(seed){pre={id:301,form:{format:P.format,age:38,use:'vdt',glasses:true,symptoms:['screen-fatigue','fit'],risk:[],riskStatus:'answered'},created_at:stamp(),fresh:true,consumed:false};self=[{id:302,evidence:{format:S.format,kind:'face',method:'known',pdMm:63,faceWidthMm:140},created_at:stamp()}];responses=[{id:303,pair_id:201,issue:'코 눌림',created_at:stamp(),seen_at:null}];bookings=[{id:304,store:c.store,date:'2027-01-02',time:'14:00',name:c.name,customer_id:c.id,status:'예약 접수'}];seq=304}
   const requests=new Map();
   function save(kind,b,fn){const key=b.requestId,old=requests.get(key);check(typeof key==='string'&&key.length===36,'요청 ID 확인');if(old){check(old.kind===kind&&old.signature===JSON.stringify(b),'다른 요청입니다.');return old.value}const result=fn();requests.set(key,{kind,signature:JSON.stringify(b),value:result});return result}
   async function request(path,b){
    const url=new URL(path,'https://demo.invalid'),p=url.pathname,out=v=>({ok:true,...v});
    if(p===paths.catalog)return out({stores:[c.store],catalog:products,frameSpecs:Q.specs});
    if(p==='/api/trend')return out({days:30,items:[{rank:1,name:'로마 클래식'},{rank:2,name:'로마 라운드'},{rank:3,name:'로마 와이드'}]});
-   if(p===paths.booking){if(b){check(b.store===c.store&&b.date&&b.time&&b.name,'예약 정보를 확인하세요.');const booking={id:++seq,...b,status:'예약 접수'};bookings.push(booking);return out({booking})}return out(staff?{bookings:[...bookings],cap:2}:{slots:{},cap:2})}
+   if(p===paths.booking){if(b){check(b.store===c.store&&b.date&&b.time&&b.name,'예약 정보를 확인하세요.');const booking={id:++seq,...b,customer_id:c.id,status:'예약 접수'};bookings.push(booking);return out({booking})}return out(staff?{bookings:[...bookings],cap:2}:{slots:{},cap:2})}
    if(p===paths.activate)return out({kind:'customer'});
    if(p===paths.login){customer=true;return out({})}
    if(p===paths.logout){customer=false;return out({})}
