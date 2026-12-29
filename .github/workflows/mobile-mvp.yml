@@ -45,6 +45,7 @@ jobs:
         run: pg_virtualenv bash -c 'export BV_PILOT_TEST_DATABASE="postgresql://$PGUSER@localhost:$PGPORT/postgres"; node --test test/pilot-http.test.js'
       - name: Mobile live browser (strict pilot, distinct disposable database)
         run: pg_virtualenv bash -c 'createdb bv_mobile_pilot; export BV_MOBILE_TEST_DATABASE="postgresql://$PGUSER@localhost:$PGPORT/bv_mobile_pilot"; python test/mobile-live-browser.py'
+  # Rebuild both Android roles after shared UI/contract changes; keep pilot data offline.
   android-preview:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[apk]')
     needs: [contracts, live-pilot]
