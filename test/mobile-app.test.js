@@ -9,6 +9,17 @@ test('native Home preserves current app document; only legacy pilot routes fall 
  assert.equal(homes,2);assert.deepEqual(urls,[]);
  delete ctx.window.BVNativeHome;vm.runInNewContext(nativeHomeScript({demo:true,entry}),ctx);assert.deepEqual(urls,[]);
  vm.runInNewContext(nativeHomeScript({demo:false,entry}),ctx);assert.deepEqual(urls,[entry]);
+ vm.runInNewContext(nativeHomeScript({demo:false,entry,resume:true}),ctx);assert.deepEqual(urls,[entry,entry+'&resume=1']);
+});
+test('one-time staff return hint has only navigation IDs, expires, and is scoped to the verified staff',()=>{
+ const scope='staff-A',now=100000000,raw=JSON.stringify(M.makeResume({scope,page:'workflow',customer:31,order:9,followup:{kind:'pair',id:20},privateData:'not saved'},now));
+ assert.deepEqual(M.readResume(raw,scope,now+1000),{v:1,scope,page:'workflow',customer:31,order:9,followup:{kind:'pair',id:20},at:now});
+ assert.ok(!raw.includes('privateData'));assert.equal(M.readResume(raw,'staff-B',now+1000),null);
+ assert.equal(M.readResume(raw,scope,now+7200001),null);assert.equal(M.readResume(raw,scope,now-1),null);
+ assert.equal(M.makeResume({scope,page:'workflow',customer:'31'},now),null);
+ assert.equal(M.makeResume({scope,page:'https://somewhere.example'},now),null);
+ assert.equal(M.makeResume({scope,page:'care',customer:31,order:9},now).customer,null);
+ assert.equal(M.readResume('bad JSON',scope,now),null);
 });
 const form={format:P.format,age:39,use:'vdt',glasses:true,symptoms:['screen-fatigue','fit'],risk:[],riskStatus:'answered'};
 const face={format:S.format,kind:'face',method:'device',pdMm:64.1,faceWidthMm:140};

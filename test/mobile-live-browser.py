@@ -106,6 +106,8 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             raw=subprocess.check_output(['node','-e',"const B=require('./public/assets/basic-exam-core'),F=require('./test/fixtures/basic-exam'); const b=B.normalize({...F.fixture(),intakeRef:Number(process.argv[1]),selfRefs:[Number(process.argv[2])]});process.stdout.write(JSON.stringify(F.record(b)))",str(pre),str(evidence)],cwd=ROOT,text=True)
             rx=post(staff,visit,{'requestId':uid(),'consentId':consent,'reviewed':True,'record':json.loads(raw)},201);assert rx['previsit']['consumed'] and rx['visits'][0]['record']['basic']['selfRefs']==[evidence]
             assert call(consumer,'/api/identity/customer/me')['selfEvidence'][0]['evidence']['pdMm']==63.5
+            # A native return can reload the app, not merely use browser history. Recheck the saved exam from the same customer.
+            pro.goto(base+'/mobile.html?role=store&resume=1');pro.get_by_role('heading',name=name+'님').wait_for();pro.get_by_text('확정 기록 #'+str(rx['receipt']['id']),exact=False).first.wait_for();assert pro.evaluate("sessionStorage.getItem('bv-mobile-return-v1')") is None;assert 'resume=' not in pro.url
             order=post(staff,'/api/workorders',{'customer_id':cid,'sku':'CL-M','lens':'단초점'},201)['workorder']
             c.reload();c.get_by_text('가공 지시서 발행',exact=False).wait_for();assert 'rx' not in call(consumer,'/api/identity/customer/me')['orders'][0]
             fitting=post(staff,'/api/fit/result',{'customer_id':cid,'workorder_id':order['id'],'frame':order['frame'],'actual':{'gap':140,'vd':12},'target':{'gap':140,'vd':12}},201)['id']

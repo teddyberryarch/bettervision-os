@@ -9,6 +9,22 @@ const BVMobile=(()=>{
  const paths={me:customerPath+'me',login:customerPath+'login',logout:customerPath+'logout',intake:customerPath+'previsit',evidence:customerPath+'self-evidence',feedback:customerPath+'feedback',reservations:customerPath+'reservations',cancelReservation:customerPath+'reservations/cancel',favorite:customerPath+'favorite',customerAS:customerPath+'as',aftercareResponse:customerPath+'aftercare/respond',care:'/api/identity/care',asProgress:'/api/identity/care/as/progress',careJudge:'/api/identity/care/aftercare/judge',crm:'/api/identity/crm',crmSegment:'/api/identity/crm/segment',crmContact:'/api/identity/crm/contact',activate:'/api/identity/activate',staffLogin:'/api/login',staffLogout:'/api/logout',staffMe:'/api/me',staffCustomers:'/api/optical-visits',staffReservations:'/api/identity/reservations',checkInReservation:'/api/identity/reservations/check-in',inbox:'/api/identity/feedback',seen:'/api/identity/feedback/seen',invite:'/api/identity/invite-customer',catalog:'/api/catalog',booking:'/api/bookings',inventory:'/api/inventory',workorders:'/api/workorders',frameMatch:customerPath+'frame-match',pickups:customerPath+'pickups',cancelPickup:customerPath+'pickups/cancel',staffPickups:'/api/identity/pickups',progressPickup:'/api/identity/pickups/progress',proOverview:'/api/identity/pro/overview'};
  const check=(v,m)=>{if(!v)throw Error(m)};
  const id=v=>{const n=Number(v);check(Number.isInteger(n)&&n>0&&n<=2147483647,'고객 또는 기록을 선택하세요.');return n};
+ // A single-use, short-lived navigation hint; never persist records or credentials.
+ const resumeKey='bv-mobile-return-v1',resumeMaxAge=2*60*60*1000;
+ const resumePages=new Set(['home','customers','workflow','care','crm','bookings','orders','inventory','desk','supply','finance','notices','ops']);
+ function makeResume({scope,page,customer,order,followup},now=Date.now()){
+  if(typeof scope!=='string'||!scope||scope.length>400||!resumePages.has(page))return null;
+  const numeric=v=>Number.isInteger(v)&&v>0&&v<=2147483647;
+  const selected=page==='workflow'&&numeric(customer)?customer:null;
+  if(page==='workflow'&&!selected)return null;
+  const choice=selected?(order==='new'?'new':numeric(Number(order))?Number(order):null):null;
+  const focus=selected&&followup&&['pair','care'].includes(followup.kind)&&numeric(followup.id)?{kind:followup.kind,id:followup.id}:null;
+  return {v:1,scope,page,customer:selected,order:choice,followup:focus,at:now};
+ }
+ function readResume(raw,scope,now=Date.now()){
+  if(typeof raw!=='string'||raw.length>1200||!scope)return null;
+  try{const v=JSON.parse(raw);if(!v||v.v!==1||v.scope!==scope||!Number.isFinite(v.at)||now-v.at<0||now-v.at>resumeMaxAge)return null;return makeResume(v,v.at)}catch{return null}
+ }
  const uuid=()=>{const c=globalThis.crypto;if(c.randomUUID)return c.randomUUID();const a=c.getRandomValues(new Uint8Array(16));a[6]=(a[6]&15)|64;a[8]=(a[8]&63)|128;const s=[...a].map(x=>x.toString(16).padStart(2,'0')).join('');return [s.slice(0,8),s.slice(8,12),s.slice(12,16),s.slice(16,20),s.slice(20)].join('-')};
  const visitPath=v=>paths.staffCustomers+'/'+id(v);
  const intake=(form,requestId)=>({requestId,form:P.normalize(form)});
@@ -143,6 +159,6 @@ const BVMobile=(()=>{
    }finally{clearTimeout(timer)}
   }
  }
- return {role,paths,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,depthReviewText,depthInputMax,staffLinks,demo,submissionManager,transport};
+ return {role,paths,resumeKey,makeResume,readResume,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,depthReviewText,depthInputMax,staffLinks,demo,submissionManager,transport};
 })();
 if(typeof module!=='undefined')module.exports=BVMobile;

@@ -145,6 +145,17 @@
  }
  function customerRows(){const a=(state.list||[]).filter(x=>!state.search||String(x.name).includes(state.search)||String(x.tail).includes(state.search));return a.map(x=>tile(x.name,'전화 끝 '+(x.tail||'미기록')+' · #'+x.id,'choose:'+x.id)).join('')||'<p class="muted">조회된 고객이 없습니다.</p>'}
  const staffKey=u=>u?JSON.stringify([u.username,u.store,u.permission,u.role]):'';
+ function clearResume(){try{sessionStorage.removeItem(M.resumeKey)}catch{}}
+ function rememberResume(){if(demo||customer||!signed())return;const r=M.makeResume({scope:staffKey(state.staff),page:state.page,customer:state.selected,order:state.orderChoice,followup:state.followup});try{if(r)sessionStorage.setItem(M.resumeKey,JSON.stringify(r));else clearResume()}catch{}}
+ async function resumeOnEntry(){
+  if(demo||customer)return false;
+  const requested=q.get('resume')==='1'||performance.getEntriesByType('navigation')[0]?.type==='back_forward';
+  if(q.has('resume')){const url=new URL(location.href);url.searchParams.delete('resume');history.replaceState(null,'',url.href)}
+  let raw=null;try{if(requested)raw=sessionStorage.getItem(M.resumeKey)}catch{}clearResume();
+  const hint=M.readResume(raw,staffKey(state.staff));if(!hint||!signed())return false;
+  if(hint.page==='workflow'){if(state.staff.permission!=='optical')return false;state.selected=hint.customer;state.orderChoice=hint.order;state.followup=hint.followup;state.focusPair=null}
+  await goto(hint.page);return true;
+ }
  function clearStaffView(keepSelection=false){
   Object.assign(state,{list:[],inbox:[],bookings:[],detail:null,journey:null,invite:null,liveStock:null,liveOrders:null,liveCare:null,liveCRM:null,livePickups:null,proOverview:null});
   if(!keepSelection)Object.assign(state,{selected:null,orderChoice:'new',followup:null,focusPair:null,proDate:null,search:''});
@@ -225,11 +236,11 @@
   if(a.startsWith('tab:'))return goto(a.slice(4));
   if(customer&&await shop.action(a))return;
   if(!customer&&await pro.action(a))return;
-  if(a.startsWith('open:')){if(demo){status('가상 모드: 실제 OS 업무·고객 기록에는 접근하지 않습니다.');return}if(!signed()||customer)throw Error('매장 로그인 필요');const target=new URL(a.slice(5),location.origin);if(target.origin!==location.origin)throw Error('다른 서버로 이동할 수 없습니다.');location.href=target.href;return}
+  if(a.startsWith('open:')){if(demo){status('가상 모드: 실제 OS 업무·고객 기록에는 접근하지 않습니다.');return}if(!signed()||customer)throw Error('매장 로그인 필요');const target=new URL(a.slice(5),location.origin);if(target.origin!==location.origin)throw Error('다른 서버로 이동할 수 없습니다.');rememberResume();location.href=target.href;return}
   if(a==='demo-login'&&demo){await request(customer?paths.login:paths.staffLogin,{});await pull();goto('home');return}
   if(a==='refresh'){if(!customer&&!demo&&['care','crm'].includes(state.page)){await loadPage();return}if(!customer&&!demo&&['workflow','invite'].includes(state.page)){state.detail=null;state.journey=null;state.invite=null;render();await loadPage();return}await pull();await loadPage();render();return}
   if(a==='depth-clear'&&customer&&signed()){state.depth=null;render();status('참고 결과를 지웠습니다.');return}
-  if(a==='logout'){await request(customer?paths.logout:paths.staffLogout,{});retry.clear();state.syncProblem=false;closeChartIfOpen();Object.assign(state,{shop:null,proOverview:null,proDate:null,livePickups:null,profile:null,staff:null,selected:null,followup:null,focusPair:null,detail:null,list:[],inbox:[],bookings:[],invite:null,chart:null,depth:null,journey:null,liveStock:null,liveOrders:null,liveCare:null,liveCRM:null});goto('account');return}
+  if(a==='logout'){await request(customer?paths.logout:paths.staffLogout,{});clearResume();retry.clear();state.syncProblem=false;closeChartIfOpen();Object.assign(state,{shop:null,proOverview:null,proDate:null,livePickups:null,profile:null,staff:null,selected:null,followup:null,focusPair:null,detail:null,list:[],inbox:[],bookings:[],invite:null,chart:null,depth:null,journey:null,liveStock:null,liveOrders:null,liveCare:null,liveCRM:null});goto('account');return}
    if(a.startsWith('choose:')){if(customer||!signed()||state.staff.permission!=='optical')throw Error('매장 로그인 필요');const id=M.id(a.slice(7));state.selected=id;state.detail=null;state.invite=null;state.journey=null;state.orderChoice=null;state.followup=null;state.focusPair=null;if(demo){await refreshSelected();if(state.detail)await goto('workflow')}else await goto('workflow');return}
   if(a.startsWith('followup:')){if(demo||customer||!signed()||state.staff.permission!=='optical')throw Error('매장 로그인 필요');const [,cid,kind,rid]=a.split(':');if(!['pair','care'].includes(kind))throw Error('후속 관리 원본 확인');state.selected=M.id(cid);state.followup={kind,id:M.id(rid)};state.focusPair=null;state.orderChoice='new';state.detail=null;state.journey=null;state.invite=null;await goto('workflow');return}
   if(a.startsWith('advance:')&&demo&&state.detail&&!customer){const n=Number(a.slice(8));if(n!==state.detail.demoStage){status('가상 단계는 순서대로 확인하세요.');return}goto('stage');return}
@@ -250,6 +261,6 @@
  // Native Home is a tab transition, not a document reload. Do not interrupt a write or chart run.
  window.BVNativeHome=()=>{if(state.busy){status('현재 작업을 처리 중입니다. 완료 후 홈으로 이동하세요.');return false}if(state.pending||$('chartDialog').open){status('시표 확인을 마친 뒤 홈으로 이동하세요.');return false}goto('home');return true};
  window.addEventListener('pagehide',e=>{if(!demo&&!customer&&e.persisted){clearStaffView(true);render()}});
- window.addEventListener('pageshow',e=>{if(!demo&&e.persisted){if(!customer&&['workflow','invite'].includes(state.page)){loadPage();return}pull().then(()=>{render();return loadPage()}).catch(e=>status(e.message))}});
- render();pull().then(()=>{render();if(!customer&&signed())return pro.load()}).catch(e=>status(e.message));
+ window.addEventListener('pageshow',e=>{if(!demo&&e.persisted){if(!customer)clearResume();if(!customer&&['workflow','invite'].includes(state.page)){loadPage();return}pull().then(()=>{render();return loadPage()}).catch(e=>status(e.message))}});
+ render();pull().then(async()=>{if(await resumeOnEntry())return;render();if(!customer&&signed())return pro.load()}).catch(e=>status(e.message));
 })();

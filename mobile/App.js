@@ -16,24 +16,24 @@ const customerRoutes=new Set(['/mobile.html','/customer-chart.html','/customer-a
 const staffRoutes=new Set(['/mobile.html','/profile.html','/measure.html','/scan.html','/exam.html','/master-order.html','/workorder.html','/fit.html','/eyewear.html','/customer-enrollment.html','/store.html','/pos-connector.html','/flow.html','/counter.html','/quote.html','/login.html','/activate-account.html','/chart.html','/chart-display.html','/frames.html','/rx.html','/equipment.html','/catalog.html']);
 
 export default function App(){
- const web=useRef(null),[canBack,setCanBack]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0);
+ const web=useRef(null),[canBack,setCanBack]=useState(false),[onLegacy,setOnLegacy]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0);
  const source=useMemo(()=>demo?{html:demoHtml.replace('__BV_ROLE__',role)}:{uri:entry},[reload]);
  useEffect(()=>{const s=BackHandler.addEventListener('hardwareBackPress',()=>{if(canBack){web.current?.goBack();return true}return false});return ()=>s.remove()},[canBack]);
  const allow=({url})=>{
   if(demo)return url==='about:blank'||url.startsWith('data:text/html');
   try{const u=new URL(url);return u.origin===origin&&(role==='store'?staffRoutes:customerRoutes).has(u.pathname)}catch{return false}
  };
- const home=()=>{if(error)return;web.current?.injectJavaScript(nativeHomeScript({demo,entry}))};
+ const home=()=>{if(error)return;web.current?.injectJavaScript(nativeHomeScript({demo,entry,resume:role==='store'}))};
  return <SafeAreaProvider><SafeAreaView style={styles.root} edges={['top','bottom','left','right']}>
   <StatusBar barStyle="dark-content" backgroundColor="#F2F4F6"/>
   <View style={styles.toolbar}>
    <Pressable accessibilityRole="button" onPress={()=>canBack?web.current?.goBack():home()}><Text style={styles.action}>‹ 뒤로</Text></Pressable>
    <Text style={styles.title}>{demo?'오프라인 시연':'격리 파일럿'} · {buildVersion}</Text>
-   <Pressable accessibilityRole="button" onPress={home}><Text style={styles.action}>홈</Text></Pressable>
+   <Pressable accessibilityRole="button" onPress={home}><Text style={styles.action}>{!demo&&role==='store'&&onLegacy?'업무 복귀':'홈'}</Text></Pressable>
   </View>
-  {error?<View style={styles.error}><Text>{error}{demo?' 다시 시작하면 현재 가상 데이터가 초기화됩니다.':''}</Text><Pressable accessibilityRole="button" onPress={()=>{setError('');setCanBack(false);setReload(x=>x+1)}}><Text style={styles.action}>{demo?'시연 다시 시작':'다시 연결'}</Text></Pressable></View>:null}
+  {error?<View style={styles.error}><Text>{error}{demo?' 다시 시작하면 현재 가상 데이터가 초기화됩니다.':''}</Text><Pressable accessibilityRole="button" onPress={()=>{setError('');setCanBack(false);setOnLegacy(false);setReload(x=>x+1)}}><Text style={styles.action}>{demo?'시연 다시 시작':'다시 연결'}</Text></Pressable></View>:null}
   <WebView key={reload} ref={web} source={source} style={styles.web} originWhitelist={['*']} onShouldStartLoadWithRequest={allow}
-   onNavigationStateChange={s=>setCanBack(s.canGoBack)} javaScriptEnabled domStorageEnabled cacheEnabled={false}
+   onNavigationStateChange={s=>{setCanBack(s.canGoBack);try{setOnLegacy(!demo&&new URL(s.url).pathname!=='/mobile.html')}catch{setOnLegacy(false)}}} javaScriptEnabled domStorageEnabled cacheEnabled={false}
    allowFileAccess={false} allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false} mixedContentMode="never"
    sharedCookiesEnabled={false} thirdPartyCookiesEnabled={false} setSupportMultipleWindows={false}
    mediaPlaybackRequiresUserAction onError={()=>setError('앱 화면을 열지 못했습니다. 연결 또는 파일럿 URL을 확인하세요.')}
