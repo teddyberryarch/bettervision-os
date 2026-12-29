@@ -70,7 +70,9 @@ jobs:
           qemu="$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64"
           test -f "$qemu"
           ldd "$qemu" | tee "$out/qemu-libraries.log"
-          if grep -q "not found" "$out/qemu-libraries.log"; then echo "QEMU dependencies missing"; exit 1; fi
+          # The emulator launcher supplies its bundled QEMU/Qt library search paths.
+          # Raw ldd may therefore list bundled libraries as missing; verify the launcher below.
+          if grep -q "libpulse.so.0 => not found" "$out/qemu-libraries.log"; then echo "System audio dependency missing"; exit 1; fi
           "$ANDROID_HOME/emulator/emulator" -version
           "$ANDROID_HOME/emulator/emulator" -accel-check
           printf 'no\n' | avdmanager create avd --force -n bv_runtime -k 'system-images;android-35;google_apis;x86_64'
