@@ -239,7 +239,12 @@ async function api(req,res,url,staff,pool,auth,stores,customerToken,secure){
   if(req.method==='GET'&&path==='/care')return send(200,await require('./mobile-care').staffView(qfn(pool),staff.store));
   if(req.method==='GET'&&path==='/pickups')return send(200,{ok:true,pickups:await require('./mobile-shop').staffView(qfn(pool),staff.store)});
   if(req.method==='GET'&&path==='/pro/workorders')return send(200,await require('./mobile-pro').workorders(qfn(pool),staff.store));
-  if(req.method==='GET'&&path==='/pro/overview')return send(200,await require('./mobile-pro').overview(qfn(pool),staff.store,url.searchParams.get('date'),require('./db')));
+  if(req.method==='GET'&&path==='/pro/entry'){
+    const v=url.searchParams,kind=v.get('kind'),cid=Number(v.get('customerId')),id=Number(v.get('id'));
+    check(Number.isInteger(cid)&&cid>0&&cid<=2147483647&&Number.isInteger(id)&&id>0&&id<=2147483647&&['booking','pickup','quote'].includes(kind));
+    return send(200,await transaction(pool,async q=>{const c=await customerConsent(q,cid,staff.store);return require('./mobile-pro').entry(q,c,kind,id)}));
+   }
+   if(req.method==='GET'&&path==='/pro/overview')return send(200,await require('./mobile-pro').overview(qfn(pool),staff.store,url.searchParams.get('date'),require('./db')));
   if(req.method==='POST'&&path==='/pickups/progress'){
    const v=await parse(req),shop=require('./mobile-shop');
    return send(200,await transaction(pool,async q=>{const cid=await shop.owned(q,staff.store,v),c=await customerConsent(q,cid,staff.store),r=await shop.progress(q,c,v);await audit(q,staff.username,'pickup_consultation_progress',r.pickup.id,c.store);return r}));

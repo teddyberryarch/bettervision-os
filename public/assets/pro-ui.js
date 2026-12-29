@@ -11,7 +11,7 @@ const BVProUI=({state,esc,lead,card,button,tile,line,notice,field,input,form,fmt
  function pickupRows(rows=[]){
   return listing(rows.map(x=>'<div class="line"><strong>'+esc(x.name||'고객')+' · '+esc(x.items||'상품 상담')+'</strong><div class="stamp">'+esc(x.date||'희망일 미기록')+' · '+esc(x.status)+' · #'+esc(x.id)+'</div>'+(x.mobile_pair_id?badge('이전 안경 #'+x.mobile_pair_id):'')+'</div>'+
    (pending(x)?button('상담 확인','pro-pickup:'+x.id+':상담 확인','full'):x.status==='상담 확인'?button('상담 완료','pro-pickup:'+x.id+':상담 완료','full'):'')+
-   (pending(x)||x.status==='상담 확인'?'<div class="row">'+button('고객 업무','choose:'+x.customer_id,'secondary')+button('상담 취소','pro-pickup:'+x.id+':취소','secondary')+'</div>':'')));
+   (pending(x)||x.status==='상담 확인'?'<div class="row">'+button('고객 업무',demo?'choose:'+x.customer_id:'followup:'+x.customer_id+':pickup:'+x.id,'secondary')+button('상담 취소','pro-pickup:'+x.id+':취소','secondary')+'</div>':'')));
  }
  function home(){
   const o=s();return card('매장 업무 현황',line('조회일',date())+'<div class="grid">'+metric('당일 OS 기록 매출',o?money(o.sales.total):'—','tab:finance')+metric('상품 상담 대기',o?o.pickups.filter(pending).length:'—','tab:desk')+metric('보충 제안',o?o.restock.length:'—','tab:supply')+metric('본사 공지',o?o.notices.length:'—','tab:notices')+'</div>'+
@@ -23,7 +23,7 @@ const BVProUI=({state,esc,lead,card,button,tile,line,notice,field,input,form,fmt
   return lead('접객 데스크','고객 앱의 예약과 상품 상담을 함께 확인합니다.')+filters()+
    card('오늘 예약',bookingRows(today,true)+button('전체 예약','tab:bookings','secondary full'))+
    card('상품 상담',notice('상담 확인·완료만 기록합니다. 결제, 처방, 가공 주문을 자동 생성하지 않습니다.')+(o?pickupRows(o.pickups.filter(active)):loading()))+
-   card('저장된 견적',o?listing(o.quotes.map(q=>line(q.no+' · '+q.name,money(Number(q.total))+' · '+q.status+' · 유효 '+(q.valid_until||'미기록'))+button('고객 업무','choose:'+q.customer_id,'secondary full'))):loading())+
+   card('저장된 견적',o?listing(o.quotes.map(q=>line(q.no+' · '+q.name,money(Number(q.total))+' · '+q.status+' · 유효 '+(q.valid_until||'미기록'))+button('견적 고객 업무',demo?'choose:'+q.customer_id:'followup:'+q.customer_id+':quote:'+q.id,'secondary full'))):loading())+
    card('접객 업무',button('고객 조회','tab:customers','full')+open('기존 OS 견적서','/quote.html')+open('접객 전체 화면','/counter.html'));
  }
  function supply(){

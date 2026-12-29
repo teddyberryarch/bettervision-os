@@ -232,3 +232,15 @@ test('PRO consultation transitions are distinct from workorders and overview is 
  const db={salesSummary:async(store)=>{scopes.push(store);return {total:0,byCat:{}}},restockSuggest:async(store)=>{scopes.push(store);return []},listNotices:async(store)=>{scopes.push(store);return []}};
  o=await pro.overview(q,'성수점','2027-01-02',db);assert.ok(scopes.length===7&&scopes.every(x=>x==='성수점'));assert.equal(o.monthNet,0);
 });
+
+test('desk entry resolver rejects mismatched source and never looks up a recent order',async()=>{
+ const pro=require('../mobile-pro'),c={id:17,store:'test'},calls=[];
+ const q=async(sql,params)=>{calls.push({sql,params});return [{id:3,mobile_pair_id:12}]};
+ for(const kind of ['booking','pickup','quote']){
+  const v=await pro.entry(q,c,kind,3);assert.equal(v.kind,kind);assert.equal(v.customerId,17);assert.deepEqual(calls.at(-1).params,[3,17,'test']);assert.match(calls.at(-1).sql,/customer_id=\$2 AND store=\$3/);assert.ok(!calls.at(-1).sql.includes('workorders'));
+  const hint=M.makeResume({scope:'staff',page:'workflow',customer:17,order:'new',followup:{kind,id:3}},1000);assert.deepEqual(M.readResume(JSON.stringify(hint),'staff',2000).followup,{kind,id:3});
+ }
+ await assert.rejects(pro.entry(async()=>[],c,'booking',3),e=>e.status===403);
+ await assert.rejects(pro.entry(q,c,'constructor',3),e=>e.status===400);
+ await assert.rejects(pro.entry(q,c,'booking',0),e=>e.status===400);
+});

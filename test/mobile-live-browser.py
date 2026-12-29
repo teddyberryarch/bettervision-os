@@ -103,6 +103,8 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             post(consumer,'/api/identity/customer/reservations/cancel',{'id':b2['id']});post(consumer,'/api/identity/customer/reservations/cancel',{'id':b['id']},409)
             assert call(consumer,'/api/bookings?store='+urllib.parse.quote('성수점')+'&date='+date)['slots'][date+' 15:00']==1
             pro.get_by_role('button',name='예약 고객 업무',exact=True).click();pro.get_by_text('고객 자기보고·자가측정 참고 기록',exact=False).wait_for();pro.get_by_text('PD 63.5 mm',exact=False).wait_for()
+            pro.get_by_text('방문 예약 #'+str(b['id']),exact=True).wait_for();assert pro.locator('#journeyOrder').input_value()=='new'
+            entry='/api/identity/pro/entry?kind=booking&id='+str(b['id'])+'&customerId='+str(cid);assert call(staff,entry)['record']['id']==b['id'];call(other,entry,expected=403);call(ops,entry,expected=403);call(consumer,entry,expected=401);call(other,entry.replace('customerId='+str(cid),'customerId='+str(cid2)),expected=403)
             pro.get_by_role('button',name='업무 정보 새로고침',exact=True).click();pro.get_by_text('PD 63.5 mm',exact=False).wait_for()
             visit='/api/optical-visits/'+str(cid);current=call(staff,visit);assert current['previsit']['id']==pre and current['selfEvidence'][0]['id']==evidence and current['visits']==[]
             pro.locator('button[data-action^="open:/exam.html?customer="]').click();pro.locator('#basicCustomer').wait_for();assert pro.locator('#basicCustomer').input_value()==str(cid);pro.once('dialog',lambda d:d.accept());pro.get_by_role('button',name='손님 확인',exact=True).click();pro.get_by_text('손님 앱에서 입력한 문진 · 다시 질문하지 않음').wait_for();assert pro.locator('#i_age').input_value()=='28';assert pro.locator('#i_use').input_value()=='far'
@@ -113,7 +115,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             rx=post(staff,visit,{'requestId':uid(),'consentId':consent,'reviewed':True,'record':json.loads(raw)},201);assert rx['previsit']['consumed'] and rx['visits'][0]['record']['basic']['selfRefs']==[evidence]
             assert call(consumer,'/api/identity/customer/me')['selfEvidence'][0]['evidence']['pdMm']==63.5
             # A native return can reload the app, not merely use browser history. Recheck the saved exam from the same customer.
-            pro.goto(base+'/mobile.html?role=store&resume=1');pro.get_by_role('heading',name=name+'님').wait_for();pro.get_by_text('확정 기록 #'+str(rx['receipt']['id']),exact=False).first.wait_for();assert pro.evaluate("sessionStorage.getItem('bv-mobile-return-v1')") is None;assert 'resume=' not in pro.url
+            pro.goto(base+'/mobile.html?role=store&resume=1');pro.get_by_role('heading',name=name+'님').wait_for();pro.get_by_text('확정 기록 #'+str(rx['receipt']['id']),exact=False).first.wait_for();assert pro.evaluate("sessionStorage.getItem('bv-mobile-return-v1')") is None;assert 'resume=' not in pro.url;pro.get_by_text('방문 예약 #'+str(b['id']),exact=True).wait_for();assert pro.locator('#journeyOrder').input_value()=='new'
             order=post(staff,'/api/workorders',{'customer_id':cid,'sku':'CL-M','lens':'단초점'},201)['workorder']
             c.reload();c.get_by_text('가공 지시서 발행',exact=False).wait_for();assert 'rx' not in call(consumer,'/api/identity/customer/me')['orders'][0]
             fitting=post(staff,'/api/fit/result',{'customer_id':cid,'workorder_id':order['id'],'frame':order['frame'],'actual':{'gap':140,'vd':12},'target':{'gap':140,'vd':12}},201)['id']
@@ -123,6 +125,11 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             c.reload();c.get_by_role('button',name='내 안경',exact=True).click();c.get_by_text('인도 완료',exact=False).wait_for();c.locator('select[name=issue]').select_option('코 눌림');c.get_by_role('button',name='매장에 착용 상태 보내기').click();c.get_by_text('매장에 착용 상태를 보냈습니다.').wait_for()
             pro.goto(base+'/mobile.html?role=store');pro.get_by_role('button',name='사후관리',exact=True).click();pro.get_by_role('button',name='확인 처리').click();pro.get_by_text('후기를 확인 처리했습니다.').wait_for();assert call(consumer,'/api/identity/customer/me')['feedback'][0]['seen_at'];assert call(other,'/api/identity/feedback')['items']==[]
             pro.get_by_role('button',name='매장',exact=True).click();pro.get_by_role('button',name='가공 주문',exact=False).click();pro.get_by_text(order['frame']+' · '+name,exact=False).wait_for();assert any(x['id']==order['id'] and x['customer_id']==cid for x in call(staff,'/api/identity/pro/workorders')['items']);assert not any(x['id']==order['id'] for x in call(other,'/api/identity/pro/workorders')['items']);pro.locator('button[data-action="choose-order:'+str(cid)+':'+str(order['id'])+'"]').click();pro.get_by_role('heading',name=name+'님').wait_for();assert pro.locator('#journeyOrder').input_value()==str(order['id'])
+            # Reopening an existing reservation after delivery must not silently select that old order.
+            pro.get_by_role('button',name='매장',exact=True).click();pro.get_by_role('button',name='예약 확인').click();pro.get_by_role('button',name='예약 고객 업무').click();pro.get_by_text('방문 예약 #'+str(b['id']),exact=True).wait_for();assert pro.locator('#journeyOrder').input_value()=='new'
+            quote=post(staff,'/api/quotes',{'customer_id':cid,'items':[{'sku':'CL-M','qty':1,'disc':0}]},201)['quote']
+            qentry='/api/identity/pro/entry?kind=quote&id='+str(quote['id'])+'&customerId='+str(cid);assert call(staff,qentry)['record']['no']==quote['no'];call(other,qentry,expected=403)
+            pro.get_by_role('button',name='매장',exact=True).click();pro.locator('[data-action="tab:desk"]').first.click();pro.locator('[data-action="followup:'+str(cid)+':quote:'+str(quote['id'])+'"]').click();pro.get_by_text('저장된 견적 #'+str(quote['id']),exact=True).wait_for();assert pro.locator('#journeyOrder').input_value()=='new'
             # Operations-only role can read inventory, but not customer/clinical data.
             op=ops.new_page();op.goto(base+'/mobile.html?role=store');op.get_by_role('button',name='등록 상품·재고').click();op.get_by_text('재고 0개',exact=False).first.wait_for();call(ops,'/api/optical-visits',expected=403);call(ops,'/api/identity/pro/workorders',expected=403)
             # Customer bookmarks and A/S are real records, not demo state.
@@ -192,6 +199,8 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             pro.get_by_role('button',name='매장',exact=True).click()
             pro.locator('[data-action="tab:desk"]').first.click()
             pro.get_by_role('heading',name='접객 데스크').wait_for()
+            pentry='/api/identity/pro/entry?kind=pickup&id='+str(pickup['id'])+'&customerId='+str(cid);assert call(staff,pentry)['record']['mobile_pair_id']==pairid;call(other,pentry,expected=403)
+            pro.locator('[data-action="followup:'+str(cid)+':pickup:'+str(pickup['id'])+'"]').click();pro.get_by_text('상품 상담 #'+str(pickup['id']),exact=True).wait_for();assert pro.locator('#journeyOrder').input_value()==str(order['id']);pro.get_by_text('원본 안경 #'+str(pairid)+' · 주문 #'+str(order['id'])+'만 연결했습니다.',exact=True).wait_for();pro.get_by_role('button',name='접객 목록으로 돌아가기').click()
             pro.get_by_role('button',name='상담 확인',exact=True).click();pro.get_by_text('상품 상담 확인 처리 완료').wait_for()
             assert call(consumer,'/api/identity/customer/me')['pickups'][0]['status']=='상담 확인'
             pro.get_by_role('button',name='상담 완료',exact=True).click();pro.get_by_text('상품 상담 완료 처리 완료').wait_for()
@@ -199,7 +208,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             post(consumer,pickup_path+'/cancel',{'id':pickup['id']},409)
             assert len(call(consumer,'/api/identity/customer/me')['orders'])==1
             pro.get_by_role('button',name='고객',exact=True).click();pro.get_by_role('button',name=name,exact=False).click();pro.get_by_role('heading',name=name+'님').wait_for()
-            post(staff,'/api/consent',{'customer_id':cid,'required':False,'marketing':False},201);call(consumer,'/api/identity/customer/me',expected=409);call(staff,visit,expected=409)
+            post(staff,'/api/consent',{'customer_id':cid,'required':False,'marketing':False},201);call(consumer,'/api/identity/customer/me',expected=409);call(staff,visit,expected=409);call(staff,entry,expected=409);call(staff,qentry,expected=409);call(staff,pentry,expected=409);assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/reservations')['bookings'])
             pro.get_by_role('button',name='업무 정보 새로고침',exact=True).click();pro.get_by_role('heading',name='고객 업무',exact=True).wait_for();assert pro.get_by_role('heading',name=name+'님').count()==0;assert pro.get_by_text('PD 63.5 mm',exact=False).count()==0;pro.get_by_role('button',name='고객 선택',exact=True).wait_for()
             pro.route('**/api/me',lambda route:route.abort());pro.get_by_role('button',name='계정',exact=True).click();pro.get_by_role('button',name='새로고침',exact=True).click();pro.get_by_text('매장 권한 확인에 실패했습니다.',exact=False).wait_for();pro.get_by_role('heading',name='로그인',exact=True,level=1).wait_for();pro.unroute('**/api/me')
             assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/pro/workorders')['items']);assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/care')['cases']);assert not any(x['id']==cid for x in call(staff,'/api/identity/crm')['customers'])

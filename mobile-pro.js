@@ -32,4 +32,17 @@ async function workorders(q,store){
  WHERE w.store=$1 ORDER BY w.id DESC LIMIT 100`,[store]);
  return {ok:true,items};
 }
-module.exports={overview,dates,workorders};
+// Resolve one explicit desk entry against the consent-verified customer, never a nearby order.
+async function entry(q,c,kind,id){
+ if(!Number.isInteger(id)||id<1||id>2147483647)bad('업무 원본을 확인하세요.');
+ const queries={
+  booking:'SELECT id,date,time,purpose,status FROM bookings WHERE id=$1 AND customer_id=$2 AND store=$3',
+  pickup:'SELECT id,date,items,status,mobile_pair_id FROM pickups WHERE id=$1 AND customer_id=$2 AND store=$3 AND mobile_request_id IS NOT NULL',
+  quote:'SELECT id,no,total,status,valid_until FROM quotes WHERE id=$1 AND customer_id=$2 AND store=$3'
+ };
+ if(!Object.hasOwn(queries,kind))bad('업무 종류를 확인하세요.');
+ const [record]=await q(queries[kind],[id,c.id,c.store]);
+ if(!record)throw Object.assign(Error('선택한 업무 원본을 확인할 수 없습니다.'),{status:403});
+ return {ok:true,kind,customerId:c.id,record};
+}
+module.exports={overview,dates,workorders,entry};
