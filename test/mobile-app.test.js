@@ -77,6 +77,31 @@ test('same-origin real transport uses exact routes, cookie session and rejects s
  const failing=M.transport({fetcher:async()=>({ok:false,status:409,json:async()=>({ok:false,error:'동의 필요'})})});
  await assert.rejects(failing(M.paths.me),{status:409,message:'동의 필요'});
 });
+test('live transport bounds stalled requests and distinguishes unknown write result',async()=>{
+ const stalled=(_,opts)=>new Promise((resolve,reject)=>opts.signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true}));
+ const api=M.transport({fetcher:stalled,timeoutMs:10});
+ await assert.rejects(api(M.paths.me),{code:'BV_TIMEOUT',outcome:'read-failed',status:0});
+ await assert.rejects(api(M.paths.intake,{form}),{code:'BV_TIMEOUT',outcome:'unknown',status:0});
+ const down=M.transport({fetcher:async()=>{throw Error('network')}});await assert.rejects(down(M.paths.intake,{form}),{code:'BV_NETWORK',outcome:'unknown'});
+ const bodyStalled=M.transport({timeoutMs:10,fetcher:async(_,opts)=>({ok:true,status:200,json:()=>new Promise((_,reject)=>opts.signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true}))})});
+ await assert.rejects(bodyStalled(M.paths.me),{code:'BV_TIMEOUT',outcome:'read-failed'});
+});
+test('retry of uncertain submitted intake reconciles the same ID before changed drafts',async()=>{
+ const mock=M.demo(),api=M.transport({mock}),p=M.paths;await api(p.login,{username:'demo',password:'demo'});
+ const calls=[];let drop=true;const tx=M.submissionManager(async(path,payload)=>{
+  calls.push(payload.requestId);const result=await api(path,payload);if(drop){drop=false;throw Error('lost response')}return result;
+ });
+ await assert.rejects(tx.send('intake',{form},p.intake),/lost response/);
+ await assert.rejects(tx.send('intake',{form:{...form,age:42}},p.intake),/응답 미확인/);
+ assert.equal(calls.length,1);
+ const original=await tx.send('intake',{form},p.intake);
+ assert.equal(calls[0],calls[1]);assert.equal((await api(p.me)).previsit.id,original.id);
+ const fresh=await tx.send('intake',{form:{...form,age:42}},p.intake);assert.notEqual(calls[1],calls[2]);assert.notEqual(fresh.id,original.id);
+ let reject=true;const corrected=M.submissionManager(async()=>{if(reject){reject=false;throw Object.assign(Error('invalid'),{status:400})}return {ok:true}});
+ await assert.rejects(corrected.send('intake',{form},p.intake),{status:400});
+ assert.deepEqual(await corrected.send('intake',{form:{...form,age:40}},p.intake),{ok:true});
+ tx.clear();
+});
 test('staff workflow uses explicit customer and order IDs, not copied prescription',()=>{
  assert.deepEqual(M.staffLinks(101,12,22).map(x=>x[1]).slice(2,6),['/exam.html?customer=101','/master-order.html?customer=101&visit=12&order=22','/fit.html?customer=101&order=22','/eyewear.html?customer=101&order=22']);
  assert.throws(()=>M.staffLinks('101 OR 1=1'));

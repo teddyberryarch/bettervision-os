@@ -112,15 +112,37 @@ const BVMobile=(()=>{
   function operations(){check(staff,'직원 로그인 필요');return {crm:{...crm},order:order?{...order}:null,cases:cases.map(x=>({...x})),stock:stock(),bookingCount:bookings.filter(x=>x.status==='예약 접수').length,caseCount:cases.filter(x=>x.status!=='완료').length}}
   return {request,advance,favorite,checkin,cancelBooking,createCase,nextCase,settings,stock,adjustStock,crmUpdate,operations};
  }
- function transport({mock=null,fetcher=globalThis.fetch}={}){
+ // A lost response must be reconciled with the same request ID before starting a changed draft.
+ function submissionManager(request){
+  const waiting=new Map();
+  async function send(kind,payload,path){
+   check(typeof kind==='string'&&kind&&typeof path==='string'&&payload&&typeof payload==='object'&&!Array.isArray(payload)&&!Object.hasOwn(payload,'requestId'),'전송 원본 확인');
+   const key=JSON.stringify([kind,path]),sig=JSON.stringify(payload);let pending=waiting.get(key);
+   check(!pending||pending.sig===sig,'응답 미확인 요청이 있습니다. 기록을 확인하고 같은 내용으로 다시 시도하세요.');
+   if(!pending){check(waiting.size<64,'응답 미확인 요청이 너무 많습니다. 매장 기록을 확인하세요.');pending={sig,id:uuid()};waiting.set(key,pending)}
+   try{const result=await request(path,{...payload,requestId:pending.id});waiting.delete(key);return result}
+   catch(e){if(e&&e.status>=400&&e.status<500&&e.status!==408)waiting.delete(key);throw e}
+  }
+  return {send,clear:()=>waiting.clear()};
+ }
+ function transport({mock=null,fetcher=globalThis.fetch,timeoutMs=15000}={}){
+  check(Number.isFinite(timeoutMs)&&timeoutMs>0,'응답 대기 시간 확인');
   return async(path,b)=>{
    check(typeof path==='string'&&path.startsWith('/api/'),'API 경로 확인');
    if(mock)return mock.request(path,b);
-   const r=await fetcher(path,{method:b===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json',...(b===undefined?{}:{'Content-Type':'application/json','X-BV-Identity':'1'})},...(b===undefined?{}:{body:JSON.stringify(b)})});
-   let j;try{j=await r.json()}catch{throw Object.assign(Error('파일럿 서버 응답을 확인하세요.'),{status:r.status})}
-   if(!r.ok||!j.ok)throw Object.assign(Error(j.error||'서버 처리 결과를 확인하세요.'),{status:r.status});return j;
+   const controller=new AbortController(),write=b!==undefined;
+   const timer=setTimeout(()=>controller.abort(),timeoutMs);
+   try{
+    const r=await fetcher(path,{method:write?'POST':'GET',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{'Accept':'application/json',...(write?{'Content-Type':'application/json','X-BV-Identity':'1'}:{})},...(write?{body:JSON.stringify(b)}:{})});
+    let j;try{j=await r.json()}catch(e){if(controller.signal.aborted)throw e;throw Object.assign(Error('파일럿 서버 응답을 확인하세요.'),{status:r.status})}
+    if(!r.ok||!j.ok)throw Object.assign(Error(j.error||'서버 처리 결과를 확인하세요.'),{status:r.status});return j;
+   }catch(e){
+    if(controller.signal.aborted)throw Object.assign(Error(write?'응답 시간이 초과되었습니다. 이미 처리됐을 수 있으니 기록을 확인하세요.':'응답 시간이 초과되었습니다. 연결을 확인하고 다시 시도하세요.'),{status:0,code:'BV_TIMEOUT',outcome:write?'unknown':'read-failed'});
+    if(e&&typeof e.status==='number')throw e;
+    throw Object.assign(Error(write?'연결이 끊겼습니다. 처리 여부를 기록에서 확인하세요.':'연결에 실패했습니다. 네트워크를 확인하세요.'),{status:0,code:'BV_NETWORK',outcome:write?'unknown':'read-failed'});
+   }finally{clearTimeout(timer)}
   }
  }
- return {role,paths,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,depthReviewText,depthInputMax,staffLinks,demo,transport};
+ return {role,paths,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,depthReviewText,depthInputMax,staffLinks,demo,submissionManager,transport};
 })();
 if(typeof module!=='undefined')module.exports=BVMobile;

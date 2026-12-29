@@ -66,6 +66,17 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             c=consumer.new_page();c.on('pageerror',lambda e:errors.append(str(e)));r=c.goto(base+'/mobile.html?role=customer');assert r.status==200
             c.get_by_role('button',name='계정',exact=True).click();f=c.locator('form[data-form=activate]');f.locator('input[name=username]').fill(inv['username']);f.locator('input[name=code]').fill(inv['code']);f.locator('input[name=password]').fill(password);f.get_by_role('button',name='계정 활성화').click();c.get_by_text('활성화 완료 · 로그인하세요.').wait_for()
             account_login(c,'customer',inv['username']);c.get_by_role('heading',name=name+'님, 안녕하세요.').wait_for()
+            # A transient connection failure is not an authentication failure. Keep the in-session view marked stale.
+            c.get_by_role('button',name='계정',exact=True).click()
+            c.route('**/api/identity/customer/me',lambda route:route.abort())
+            c.get_by_role('button',name='새로고침',exact=True).click()
+            c.get_by_text('서버 연결이 끊겼습니다. 최근 확인한 기록만 표시하며',exact=False).wait_for()
+            c.get_by_role('heading',name='내 계정').wait_for()
+            c.unroute('**/api/identity/customer/me')
+            c.get_by_role('button',name='새로고침',exact=True).click()
+            c.get_by_text('서버 연결이 끊겼습니다. 최근 확인한 기록만 표시하며',exact=False).wait_for(state='hidden')
+            c.get_by_role('button',name='홈',exact=True).click()
+            c.get_by_role('heading',name=name+'님, 안녕하세요.').wait_for()
             call(consumer,'/api/customers',expected=401);call(other,'/api/optical-visits/'+str(cid),expected=403)
             c.get_by_role('button',name='방문 준비',exact=True).click();c.locator('input[name=age]').fill('28');c.locator('select[name=use]').select_option('far');c.locator('select[name=glasses]').select_option('no');c.locator('input[value=none]').check();c.locator('select[name=riskStatus]').select_option('answered');c.get_by_role('button',name='문진 보내기').click();c.get_by_text('문진 전송 완료',exact=False).wait_for()
             c.get_by_role('button',name='자가측정 기록').click();c.locator('select[name=method]').select_option('device');c.locator('input[name=pdMm]').fill('63.5');c.locator('input[name=faceWidthMm]').fill('140');c.get_by_role('button',name='참고 원본 보내기').click();c.get_by_text('자가 참고 원본 전송 완료',exact=False).wait_for()

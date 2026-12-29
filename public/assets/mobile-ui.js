@@ -4,7 +4,7 @@
  const cfg=window.BV_APP_CONFIG||{},q=new URLSearchParams(location.search),demo=!!cfg.demo||q.get('demo')==='1',combined=demo&&(cfg.switchRoles===true||q.get('lab')==='1');let role=M.role(cfg.role||q.get('role'));
  const mock=demo?M.demo({seed:role==='store'}):null,request=M.transport({mock}),paths=M.paths;
  let customer=role==='customer';const tabSet=()=>customer?[['home','홈'],['catalog','제품'],['prepare','방문 준비'],['records','내 안경'],['account','계정']]:[['home','매장'],['customers','고객'],['workflow','업무'],['care','사후관리'],['account','계정']];
- const state={page:'home',profile:null,staff:null,catalog:null,selected:null,detail:null,inbox:[],bookings:[],liveCare:null,liveCRM:null,chart:null,pending:null,search:'',busy:false,bookingDate:new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})};
+ const state={page:'home',profile:null,staff:null,catalog:null,selected:null,detail:null,inbox:[],bookings:[],liveCare:null,liveCRM:null,chart:null,pending:null,search:'',busy:false,syncProblem:false,bookingDate:new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})};
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const fmt=v=>v?new Date(v).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'미기록';
  const text=(v)=>esc(v),badge=v=>'<span class="pill">'+text(v)+'</span>',card=(title,body)=>'<section class="card"><h2>'+text(title)+'</h2>'+body+'</section>';
@@ -38,8 +38,8 @@
   $('brand').textContent=customer?'BETTERVISION':'BETTERVISION PRO';
   $('mode').textContent=demo?'가상 데이터 · 오프라인 시연':signed()?(customer?state.profile.customer.store:state.staff.store)+' · 파일럿':'파일럿 · 로그인 전';
   $('tabs').innerHTML=tabSet().map(([key,label])=>'<button class="'+(state.page===key?'active':'')+'" data-action="tab:'+key+'" type="button">'+text(label)+'</button>').join('');
-  $('roleSwitch').hidden=!combined;$('roleSwitch').innerHTML=combined?'<span>통합 시연 0.7 · 실제 서버 미사용</span><div class="row">'+button('소비자 앱','switch:customer',customer?'':'secondary')+button('매장 앱 PRO','switch:store',customer?'secondary':'')+'</div>'+button('테스트 방법','tab:guide','secondary full'):'';
-  $('screen').innerHTML=(demo?notice('합성 데이터만 사용합니다. 실제 고객·검안·예약·판매를 입력하지 마세요.'):notice('격리 파일럿 전용 · 자동 처방 및 실측 정확도 검증 전입니다.'))+(demo&&state.page==='guide'?guide():customer?consumer():store());
+  $('roleSwitch').hidden=!combined;$('roleSwitch').innerHTML=combined?'<span>통합 시연 · 실제 서버 미사용</span><div class="row">'+button('소비자 앱','switch:customer',customer?'':'secondary')+button('매장 앱 PRO','switch:store',customer?'secondary':'')+'</div>'+button('테스트 방법','tab:guide','secondary full'):'';
+  $('screen').innerHTML=(demo?notice('합성 데이터만 사용합니다. 실제 고객·검안·예약·판매를 입력하지 마세요.'):notice('격리 파일럿 전용 · 자동 처방 및 실측 정확도 검증 전입니다.'))+(!demo&&state.syncProblem?notice('서버 연결이 끊겼습니다. 최근 확인한 기록만 표시하며, 변경 여부는 연결 복구 후 새로고침해 확인하세요.'):'' )+(demo&&state.page==='guide'?guide():customer?consumer():store());
  }
  function guide(){return lead('데모 테스트 방법','개발자 계정 없이 하나의 화면에서 전체 고객 여정을 시험합니다.')+card('1. 소비자 앱',line('방문 준비','용도·기존 안경·불편 사항 선택 → 문진 보내기')+line('자가측정','방법 선택, 가상 PD 63mm·얼굴 폭 140mm 입력 → 참고 원본 보내기')+line('제품·예약','관심 상품 저장 → 매장 방문 예약 → 예약 신청')+button('소비자 앱 시작','switch:customer','full'))+card('2. 매장 앱 PRO',line('예약 및 고객','예약 확인 → 방문 확인 → 고객 선택')+line('업무','사전 문진 확인 → 현재 단계 열기 → 7단계 완료')+line('운영','매장 홈 → 운영 관리 → 주문/재고/CRM 확인')+button('매장 앱 시작','switch:store','full'))+card('3. 인도 후 확인',line('소비자 앱','내 안경 → 새 안경 표시 → 착용 후기 및 A/S 접수')+line('매장 앱','사후관리 → 상담 확인/방문 안내/처리 완료')+line('소비자 앱','A/S 상태 및 알림 내역 확인'))+notice('화면 위 두 앱 버튼으로 전환하면 입력한 가상 데이터가 유지됩니다. 새로고침하면 모두 초기화됩니다. 실제 안경 처방이나 거래를 입력하지 마세요.');}
  function signPrompt(){return card('계정 연결', '<p class="muted">매장에서 발급한 계정으로 로그인하세요.</p>'+button('로그인','tab:account','full'))}
@@ -142,17 +142,14 @@
  }
  function customerRows(){const a=(state.list||[]).filter(x=>!state.search||String(x.name).includes(state.search)||String(x.tail).includes(state.search));return a.map(x=>tile(x.name,'전화 끝 '+(x.tail||'미기록')+' · #'+x.id,'choose:'+x.id)).join('')||'<p class="muted">조회된 고객이 없습니다.</p>'}
  async function pull(){
-  if(customer){try{state.profile=await request(paths.me)}catch(e){state.profile=null;if(e.status!==401&&!demo)status(e.message)}}
+  if(customer){try{const next=await request(paths.me);if(state.profile&&state.profile.customer.id!==next.customer.id){retry.clear();closeChartIfOpen();Object.assign(state,{shop:null,chart:null,depth:null})}state.profile=next;state.syncProblem=false}catch(e){if(!demo&&e.status===0){state.syncProblem=true;status(e.message)}else{state.profile=null;state.syncProblem=false;retry.clear();closeChartIfOpen();Object.assign(state,{shop:null,chart:null,depth:null});if(e.status!==401&&!demo)status(e.message)}}}
   else {const r=await request(paths.staffMe),next=r.authOn&&r.user?.role==='store'?r.user:null;if(!next||state.staff?.username!==next.username||state.staff?.store!==next.store||state.staff?.permission!==next.permission)Object.assign(state,{list:[],inbox:[],bookings:[],selected:null,detail:null,journey:null,invite:null,liveStock:null,liveOrders:null,liveCare:null,liveCRM:null,livePickups:null,proOverview:null,proDate:null});state.staff=next;if(!r.authOn&&!demo)status('인증이 켜진 격리 OS가 필요합니다.');if(state.staff?.permission==='optical'){try{state.list=(await request(paths.staffCustomers)).customers;state.inbox=(await request(paths.inbox)).items;state.bookings=(await request(demo?paths.booking+'?store='+encodeURIComponent(state.staff.store)+'&date='+state.bookingDate:paths.staffReservations)).bookings||[]}catch(e){Object.assign(state,{list:[],inbox:[],bookings:[]});status(e.message)}}}
  }
  async function loadPage(){
   try{if((['catalog','favorites','recommend','quotes','pickup'].includes(state.page)||demo&&state.page==='booking')&&!state.catalog){state.catalog=await request(paths.catalog);if(customer){try{state.trend=await request('/api/trend')}catch{state.trend=null}}render()}else if(!customer&&signed()&&!demo&&state.page==='inventory'){state.liveStock=(await request(paths.inventory+'?store='+encodeURIComponent(state.staff.store))).items;render()}else if(!customer&&signed()&&state.page==='orders'&&state.staff.permission==='optical'){state.livePickups=(await request(paths.staffPickups)).pickups;if(!demo)state.liveOrders=(await request(paths.workorders+'?store='+encodeURIComponent(state.staff.store))).items;render()}else if(!customer&&signed()&&!demo&&state.staff.permission==='optical'&&state.page==='crm'){state.liveCRM=await request(paths.crm);render()}else if(!customer&&signed()&&['home','customers','care','bookings'].includes(state.page)){await pull();if(!demo&&state.page==='care')state.liveCare=await request(paths.care);render()}if(!customer&&signed()&&['home','desk','supply','finance','notices','ops'].includes(state.page))await pro.load()}catch(e){status(e.message)}
  }
- const retry=new Map();
- async function submit(kind,payload,path){
-  const sig=JSON.stringify(payload);if(retry.get(kind)?.sig!==sig)retry.set(kind,{sig,id:M.uuid()});
-  const result=await request(path,{requestId:retry.get(kind).id,...payload});retry.delete(kind);return result;
- }
+ const retry=M.submissionManager(request);
+ const submit=(kind,payload,path)=>retry.send(kind,payload,path);
  function readNull(v){return v===''?null:Number(v)}
  async function handleForm(f){
   const d=new FormData(f),v=k=>String(d.get(k)??''),kind=f.dataset.form;
@@ -184,7 +181,7 @@
  $('chartDialog').addEventListener('cancel',closeChart);
  window.addEventListener('message',e=>{const c=state.pending;if(!c||e.source!==$('chartFrame').contentWindow||e.origin!==location.origin||e.data?.type!=='BV_CHART_RUN'||e.data.token!==c.token)return;try{const x=S.normalize({format:S.format,kind:'chart',run:e.data.run});if(x.run.step!==c.step)throw Error('시표 항목이 다릅니다.');state.chart=x;closeChart();render()}catch(err){closeChart();status(err.message)}});
  async function action(a){
-  if(a.startsWith('switch:')&&combined){role=M.role(a.slice(7));customer=role==='customer';state.page='home';state.shop=null;state.proOverview=null;state.livePickups=null;state.detail=null;state.selected=null;state.depth=null;state.search='';await request(customer?paths.login:paths.staffLogin,{});await pull();render();window.scrollTo(0,0);status('앱 전환 완료 · 같은 가상 고객 데이터를 공유합니다.');if(!customer)await pro.load();return}
+  if(a.startsWith('switch:')&&combined){retry.clear();role=M.role(a.slice(7));customer=role==='customer';state.page='home';state.shop=null;state.proOverview=null;state.livePickups=null;state.detail=null;state.selected=null;state.depth=null;state.search='';await request(customer?paths.login:paths.staffLogin,{});await pull();render();window.scrollTo(0,0);status('앱 전환 완료 · 같은 가상 고객 데이터를 공유합니다.');if(!customer)await pro.load();return}
   if(a.startsWith('tab:')){goto(a.slice(4));return}
   if(customer&&await shop.action(a))return;
   if(!customer&&await pro.action(a))return;
@@ -192,7 +189,7 @@
   if(a==='demo-login'&&demo){await request(customer?paths.login:paths.staffLogin,{});await pull();goto('home');return}
   if(a==='refresh'){await pull();await loadPage();render();return}
   if(a==='depth-clear'&&customer&&signed()){state.depth=null;render();status('참고 결과를 지웠습니다.');return}
-  if(a==='logout'){await request(customer?paths.logout:paths.staffLogout,{});retry.clear();closeChartIfOpen();Object.assign(state,{shop:null,proOverview:null,proDate:null,livePickups:null,profile:null,staff:null,selected:null,detail:null,list:[],inbox:[],bookings:[],invite:null,chart:null,depth:null,journey:null,liveStock:null,liveOrders:null,liveCare:null,liveCRM:null});goto('account');return}
+  if(a==='logout'){await request(customer?paths.logout:paths.staffLogout,{});retry.clear();state.syncProblem=false;closeChartIfOpen();Object.assign(state,{shop:null,proOverview:null,proDate:null,livePickups:null,profile:null,staff:null,selected:null,detail:null,list:[],inbox:[],bookings:[],invite:null,chart:null,depth:null,journey:null,liveStock:null,liveOrders:null,liveCare:null,liveCRM:null});goto('account');return}
   if(a.startsWith('choose:')){if(customer||!signed()||state.staff.permission!=='optical')throw Error('매장 로그인 필요');const id=M.id(a.slice(7));state.detail=null;state.invite=null;state.journey=null;state.orderChoice='new';const d=await request(M.visitPath(id));state.selected=id;state.detail=d;if(!demo){try{const j=await request(M.visitPath(id)+'/eyewear');if(j.customer.id===id){state.journey=j;state.orderChoice=BVCustomerJourney.derive(j).order?.id||'new'}}catch{/* existing OS customer history is safe fallback */}}goto('workflow');return}
   if(a.startsWith('advance:')&&demo&&state.detail&&!customer){const n=Number(a.slice(8));if(n!==state.detail.demoStage){status('가상 단계는 순서대로 확인하세요.');return}goto('stage');return}
    if(a.startsWith('favorite:')&&customer&&signed()){const sku=a.slice(9);if(demo)mock.favorite(sku);else await request(paths.favorite,{sku,saved:!favoritesOf(state.profile).includes(sku)});await pull();render();status('관심 상품을 변경했습니다.');return}
