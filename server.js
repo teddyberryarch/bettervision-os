@@ -182,7 +182,7 @@ async function api(req, res, url){
     }
     // GET /api/catalog -> SKU 목록(공통)
     if(req.method==='GET' && url.pathname==='/api/catalog'){
-      return send(res,200,{ok:true, stores:db.STORES, catalog:await db.catalogWithPolicy()});
+      return send(res,200,{ok:true, stores:db.STORES, catalog:await db.catalogWithPolicy(),frameSpecs:db.FRAME_SPECS});
     }
     // GET /api/inventory?store= -> 지점 재고
     if(req.method==='GET' && url.pathname==='/api/inventory'){

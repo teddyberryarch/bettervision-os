@@ -211,6 +211,7 @@ function purge(){
  img.width=img.height=1;
 }
 const back=by('backToApp');
+if(new URLSearchParams(location.search).get('from')==='mobile')back.href='/mobile.html?role=customer';
 const shared=location.hash==='#store';
 if(shared)back.hidden=true;
 else back.onclick=()=>!(photos.some(Boolean)||items.size||records.size||by('nativeOut').textContent||by('cloudNotes').textContent)||window.confirm('측정 기록을 지우고 손님 앱으로 돌아갈까요?');
@@ -219,3 +220,4 @@ window.addEventListener('pagehide',purge);
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!ended){idle();if(current===1)refreshWear()}});
 })();
+

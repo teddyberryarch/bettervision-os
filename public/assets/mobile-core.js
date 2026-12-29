@@ -3,9 +3,10 @@
 const BVMobile=(()=>{
  const P=typeof module!=='undefined'?require('./previsit-core'):BVPrevisit;
  const S=typeof module!=='undefined'?require('./self-evidence-core'):BVSelfEvidence;
+ const Q=typeof module!=='undefined'?require('./consumer-catalog'):BVConsumer;
  const role=v=>v==='store'?'store':'customer';
  const customerPath='/api/identity/customer/';
- const paths={me:customerPath+'me',login:customerPath+'login',logout:customerPath+'logout',intake:customerPath+'previsit',evidence:customerPath+'self-evidence',feedback:customerPath+'feedback',reservations:customerPath+'reservations',cancelReservation:customerPath+'reservations/cancel',favorite:customerPath+'favorite',customerAS:customerPath+'as',aftercareResponse:customerPath+'aftercare/respond',care:'/api/identity/care',asProgress:'/api/identity/care/as/progress',careJudge:'/api/identity/care/aftercare/judge',crm:'/api/identity/crm',crmSegment:'/api/identity/crm/segment',crmContact:'/api/identity/crm/contact',activate:'/api/identity/activate',staffLogin:'/api/login',staffLogout:'/api/logout',staffMe:'/api/me',staffCustomers:'/api/optical-visits',staffReservations:'/api/identity/reservations',checkInReservation:'/api/identity/reservations/check-in',inbox:'/api/identity/feedback',seen:'/api/identity/feedback/seen',invite:'/api/identity/invite-customer',catalog:'/api/catalog',booking:'/api/bookings',inventory:'/api/inventory',workorders:'/api/workorders'};
+ const paths={me:customerPath+'me',login:customerPath+'login',logout:customerPath+'logout',intake:customerPath+'previsit',evidence:customerPath+'self-evidence',feedback:customerPath+'feedback',reservations:customerPath+'reservations',cancelReservation:customerPath+'reservations/cancel',favorite:customerPath+'favorite',customerAS:customerPath+'as',aftercareResponse:customerPath+'aftercare/respond',care:'/api/identity/care',asProgress:'/api/identity/care/as/progress',careJudge:'/api/identity/care/aftercare/judge',crm:'/api/identity/crm',crmSegment:'/api/identity/crm/segment',crmContact:'/api/identity/crm/contact',activate:'/api/identity/activate',staffLogin:'/api/login',staffLogout:'/api/logout',staffMe:'/api/me',staffCustomers:'/api/optical-visits',staffReservations:'/api/identity/reservations',checkInReservation:'/api/identity/reservations/check-in',inbox:'/api/identity/feedback',seen:'/api/identity/feedback/seen',invite:'/api/identity/invite-customer',catalog:'/api/catalog',booking:'/api/bookings',inventory:'/api/inventory',workorders:'/api/workorders',frameMatch:customerPath+'frame-match',pickups:customerPath+'pickups',cancelPickup:customerPath+'pickups/cancel',staffPickups:'/api/identity/pickups'};
  const check=(v,m)=>{if(!v)throw Error(m)};
  const id=v=>{const n=Number(v);check(Number.isInteger(n)&&n>0&&n<=2147483647,'고객 또는 기록을 선택하세요.');return n};
  const uuid=()=>{const c=globalThis.crypto;if(c.randomUUID)return c.randomUUID();const a=c.getRandomValues(new Uint8Array(16));a[6]=(a[6]&15)|64;a[8]=(a[8]&63)|128;const s=[...a].map(x=>x.toString(16).padStart(2,'0')).join('');return [s.slice(0,8),s.slice(8,12),s.slice(12,16),s.slice(16,20),s.slice(20)].join('-')};
@@ -40,16 +41,18 @@ const BVMobile=(()=>{
  // customer -> staff contract rehearsal without touching the real OS.
  function demo({seed=false}={}){
   const stamp=()=>new Date().toISOString(),c={id:101,name:'가상 고객',store:'테스트점'},pairs=[{id:201,frame:'BV 데모 프레임',lens:'가상 단초점',created_at:stamp()}];
-  const products=[{sku:'DEMO-01',name:'가상 클래식 프레임',cat:'대중 라인',price:0,material:'아세테이트',fit:'표준',sizes:['S','M','L']},{sku:'DEMO-02',name:'가상 디자인 프레임',cat:'디자인 라인',price:0,material:'아세테이트',fit:'넓은 전면',sizes:['M','L']},{sku:'DEMO-03',name:'가상 아틀리에 프레임',cat:'아틀리에',price:0,material:'맞춤 사양',fit:'개별 상담',sizes:['맞춤']}];
+  const baseProducts=[{sku:'DEMO-01',name:'가상 클래식 프레임',cat:'대중 라인',price:0,material:'아세테이트',fit:'표준',sizes:['S','M','L']},{sku:'DEMO-02',name:'가상 디자인 프레임',cat:'디자인 라인',price:0,material:'아세테이트',fit:'넓은 전면',sizes:['M','L']},{sku:'DEMO-03',name:'가상 아틀리에 프레임',cat:'아틀리에',price:0,material:'맞춤 사양',fit:'개별 상담',sizes:['맞춤']}];
+  const products=[...baseProducts,...Q.sampleCatalog()],demoPickups=[];
   let seq=300,pre=null,self=[],responses=[],bookings=[],staff=false,customer=false,stage=0,order=null,professional=[],history=[],favorites=[],cases=[],prefs={reminder:true,productNews:false},crm={segment:'신규',next:'방문 안내',updated_at:null},stockLog=[];
-  const inventory=products.flatMap(p=>p.sizes.map((size,i)=>({sku:p.sku,size,count:size==='맞춤'?1:3-i})));
+  const inventory=baseProducts.flatMap(p=>p.sizes.map((size,i)=>({sku:p.sku,size,count:size==='맞춤'?1:3-i})));
   const caseStates=['접수','확인','방문 안내','완료'];
   if(seed){pre={id:301,form:{format:P.format,age:38,use:'vdt',glasses:true,symptoms:['screen-fatigue','fit'],risk:[],riskStatus:'answered'},created_at:stamp(),fresh:true,consumed:false};self=[{id:302,evidence:{format:S.format,kind:'face',method:'known',pdMm:63,faceWidthMm:140},created_at:stamp()}];responses=[{id:303,pair_id:201,issue:'코 눌림',created_at:stamp(),seen_at:null}];bookings=[{id:304,store:c.store,date:'2027-01-02',time:'14:00',name:c.name,status:'예약 접수'}];seq=304}
   const requests=new Map();
   function save(kind,b,fn){const key=b.requestId,old=requests.get(key);check(typeof key==='string'&&key.length===36,'요청 ID 확인');if(old){check(old.kind===kind&&old.signature===JSON.stringify(b),'다른 요청입니다.');return old.value}const result=fn();requests.set(key,{kind,signature:JSON.stringify(b),value:result});return result}
   async function request(path,b){
    const url=new URL(path,'https://demo.invalid'),p=url.pathname,out=v=>({ok:true,...v});
-   if(p===paths.catalog)return out({stores:[c.store],catalog:products});
+   if(p===paths.catalog)return out({stores:[c.store],catalog:products,frameSpecs:Q.specs});
+   if(p==='/api/trend')return out({days:30,items:[{rank:1,name:'로마 클래식'},{rank:2,name:'로마 라운드'},{rank:3,name:'로마 와이드'}]});
    if(p===paths.booking){if(b){check(b.store===c.store&&b.date&&b.time&&b.name,'예약 정보를 확인하세요.');const booking={id:++seq,...b,status:'예약 접수'};bookings.push(booking);return out({booking})}return out(staff?{bookings:[...bookings],cap:2}:{slots:{},cap:2})}
    if(p===paths.activate)return out({kind:'customer'});
    if(p===paths.login){customer=true;return out({})}
@@ -59,12 +62,16 @@ const BVMobile=(()=>{
    if(p===paths.staffMe)return out({authOn:true,user:staff?{role:'store',store:c.store,permission:'optical',username:'synthetic'}:null});
    if(p.startsWith(customerPath)){
     if(!customer)throw Object.assign(Error('로그인 필요'),{status:401});
-   if(p===paths.me)return out({customer:{name:c.name,store:c.store},pairs,previsit:pre,selfEvidence:[...self],feedback:[...responses],demoBookings:[...bookings],demoOrder:order?{...order}:null,demoFavorites:[...favorites],demoCases:cases.map(x=>({...x})),demoPrefs:{...prefs}});
+   if(p===paths.me)return out({...Q.profile(),pickups:[...demoPickups],customer:{name:c.name,store:c.store},pairs,previsit:pre,selfEvidence:[...self],feedback:[...responses],demoBookings:[...bookings],demoOrder:order?{...order}:null,demoFavorites:[...favorites],demoCases:cases.map(x=>({...x})),demoPrefs:{...prefs}});
+    if(p===paths.frameMatch)return out({reference:true,items:Q.sampleMatch(b,products)});
+    if(p===paths.pickups)return save('pickup',b,()=>{check(b.date&&b.items?.length&&(!b.pair||pairs.some(x=>x.id===b.pair)),'상품 요청 확인');const items=Q.estimate(products,b.items);const x={id:++seq,store:c.store,customer_id:c.id,name:c.name,items:items.map(y=>y.name+' ×'+y.qty).join(' / '),mobile_items:b.items,mobile_pair_id:b.pair,date:b.date,status:b.pair?'주문 접수':'예약',created_at:stamp()};demoPickups.push(x);return out({pickup:x})});
+    if(p===paths.cancelPickup){const x=demoPickups.find(y=>y.id===b.id);check(x&&['예약','주문 접수','취소'].includes(x.status),'신청 확인');x.status='취소';return out({pickup:x})}
     if(p===paths.intake)return save('intake',intake(b.form,b.requestId),()=>{pre={id:++seq,form:P.normalize(b.form),created_at:stamp(),fresh:true,consumed:false};return out({id:pre.id})});
     if(p===paths.evidence)return save('evidence',evidence(b.evidence,b.requestId),()=>{const e=S.normalize(b.evidence),slot=S.slot(e);self=self.filter(x=>S.slot(x.evidence)!==slot);const item={id:++seq,evidence:e,created_at:stamp()};self.push(item);return out({id:item.id})});
     if(p===paths.feedback)return save('feedback',b,()=>{check(pairs.some(x=>x.id===b.pair),'본인 안경만 선택');const item={id:++seq,pair_id:b.pair,issue:b.issue,created_at:stamp(),seen_at:null};responses.push(item);return out({id:item.id})});
    }
    if(!staff)throw Object.assign(Error('직원 로그인 필요'),{status:401});
+   if(p===paths.staffPickups)return out({pickups:demoPickups.map(x=>({...x}))});
    if(p===paths.staffCustomers)return out({store:c.store,customers:[{id:c.id,name:c.name,tail:'0000'}],basicExamFormat:'BV-BASIC-5'});
    if(p===visitPath(c.id))return out({customer:c,consentId:1,previsit:pre,selfEvidence:[...self],visits:[],previousFinal:null,demoStage:stage,demoProfessional:professional.map(x=>({...x})),demoOrder:order?{...order}:null,demoHistory:[...history],demoFavorites:[...favorites],demoCRM:{...crm},demoCases:cases.map(x=>({...x}))});
    if(p===paths.inbox)return out({items:responses.map(x=>({...x,name:c.name,customer_id:c.id}))});

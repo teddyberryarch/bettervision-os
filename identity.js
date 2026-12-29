@@ -134,13 +134,13 @@ async function customerRead(pool,p){
  return transaction(pool,async q=>{
   const c=await customerConsent(q,p.customerId);
   // Only explicit fields; no staff notes, visit record, POS or other customer identity.
-  const pairs=await q(`SELECT b.id,b.created_at,w.frame,w.lens FROM bv_eyewear b JOIN workorders w ON w.id=b.order_id WHERE b.customer_id=$1 AND b.pair_id IS NULL ORDER BY b.id DESC LIMIT 50`,[c.id]);
+   const pairs=await q(`SELECT b.id,b.created_at,w.frame,w.lens,w.sku,b.record->>'front' AS front,b.record->>'temple' AS temple FROM bv_eyewear b JOIN workorders w ON w.id=b.order_id AND w.customer_id=b.customer_id AND w.store=b.store WHERE b.customer_id=$1 AND b.store=$2 AND b.pair_id IS NULL ORDER BY b.id DESC LIMIT 50`,[c.id,c.store]);
   const feedback=await q('SELECT id,pair_id,issue,created_at,seen_at FROM bv_customer_feedback WHERE customer_id=$1 ORDER BY id DESC LIMIT 50',[c.id]);
   const previsit=await require('./previsit').latest(q,c,c.consentId);
   const selfEvidence=await require('./self-evidence').latest(q,c,c.consentId);
   const reservations=require('./mobile-reservations'),bookings=await reservations.listCustomer(q,c),orders=await reservations.listOrders(q,c);
-  const care=await require('./mobile-care').customerView(q,c);
-  await audit(q,p.username,'view_self',c.id,c.store);return {ok:true,customer:{name:c.name,store:c.store},pairs,feedback,previsit,selfEvidence,bookings,orders,...care}
+  const care=await require('./mobile-care').customerView(q,c),shop=await require('./mobile-shop').view(q,c,require('./db'));
+  await audit(q,p.username,'view_self',c.id,c.store);return {ok:true,customer:{name:c.name,store:c.store},pairs,feedback,previsit,selfEvidence,bookings,orders,...care,...shop}
  })
 }
 const issues=['편함','흘러내림','코 눌림','귀 눌림','관자놀이 압박','먼 곳 불편','가까운 곳 불편','기타 불편'];
@@ -202,6 +202,13 @@ async function api(req,res,url,staff,pool,auth,stores,customerToken,secure){
     return send(cancel?200:201,await transaction(pool,async q=>{const c=await customerConsent(q,p.customerId),r=await (cancel?reservations.cancel:reservations.create)(q,c,v);await audit(q,p.username,cancel?'reservation_cancel':'reservation_create',r.booking.id,c.store);return r}));
    }
    if(req.method==='POST'&&path==='/customer/feedback')return send(201,await feedback(pool,p,await parse(req)));
+   if(req.method==='POST'&&['/customer/pickups','/customer/pickups/cancel'].includes(path)){
+    const v=await parse(req),shop=require('./mobile-shop'),cancel=path.endsWith('/cancel');
+    return send(cancel?200:201,await transaction(pool,async q=>{const c=await customerConsent(q,p.customerId),r=await (cancel?shop.cancel(q,c,v):shop.create(q,c,v,require('./db').CATALOG));await audit(q,p.username,cancel?'pickup_cancel':'pickup_request',r.pickup.id,c.store);return r}));
+   }
+   if(req.method==='POST'&&path==='/customer/frame-match'){
+    const v=await parse(req),c=await transaction(pool,q=>customerConsent(q,p.customerId));return send(200,await require('./mobile-shop').match(c,v,require('./db')));
+   }
    if(req.method==='POST'&&['/customer/favorite','/customer/as','/customer/aftercare/respond'].includes(path)){
     const v=await parse(req),care=require('./mobile-care'),db=require('./db');
     return send(path==='/customer/as'?201:200,await transaction(pool,async q=>{
@@ -230,6 +237,7 @@ async function api(req,res,url,staff,pool,auth,stores,customerToken,secure){
   if(req.method==='GET'&&path==='/feedback')return send(200,await inbox(pool,staff));
   if(req.method==='POST'&&path==='/feedback/seen')return send(200,await acknowledge(pool,staff,await parse(req)));
   if(req.method==='GET'&&path==='/care')return send(200,await require('./mobile-care').staffView(qfn(pool),staff.store));
+  if(req.method==='GET'&&path==='/pickups')return send(200,{ok:true,pickups:await require('./mobile-shop').staffView(qfn(pool),staff.store)});
   if(req.method==='GET'&&path==='/crm'){
    const r=await require('./mobile-care').crmView(qfn(pool),staff.store),visible=new Set(r.customers.map(x=>x.id));
    const due=await require('./db').recallList(staff.store);

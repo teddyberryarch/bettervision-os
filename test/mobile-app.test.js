@@ -117,3 +117,25 @@ test('mobile A/S cannot skip required visit guidance or close without a cause an
  await assert.rejects(Care.progress(q,c,{id:2,stage:'완료',cause:'피팅',action:'조정'},['피팅']),e=>e.status===409);
  await assert.rejects(Care.progress(q,c,{id:2,stage:'완료',cause:'',action:''},['피팅']),e=>e.status===400);
 });
+test('consumer 0.6 catalogue, dimensions, estimates and account-scoped pickup demo',async()=>{
+ const Q=require('../public/assets/consumer-catalog'),M=require('../public/assets/mobile-core'),shop=require('../mobile-shop');
+ assert.equal(Q.size(142,143),'F2 × T2');
+ const catalog=Q.sampleCatalog(),estimate=Q.estimate(catalog,[{sku:'CL-M',qty:1},{sku:'X1',qty:1}]);
+ assert.equal(estimate.reduce((n,x)=>n+x.total,0),309000);
+ const id='a9f482ae-0ba8-44e7-8683-030be992077c',req={requestId:id,date:'2027-01-02',items:[{sku:'CL-M',qty:1}],pair:null};
+ assert.equal(shop.normalize(req,catalog).items[0].sku,'CL-M');
+ assert.throws(()=>shop.normalize({...req,customerId:9},catalog));
+ assert.throws(()=>shop.normalize({...req,items:[{sku:'CL-M',qty:6}]},catalog));
+ assert.throws(()=>shop.normalize({...req,items:[{sku:'CL-M',qty:1},{sku:'CL-M',qty:1}]},catalog));
+ const mock=M.demo();await mock.request(M.paths.login,{});
+ const products=(await mock.request(M.paths.catalog)).catalog;
+ assert.ok(products.length>30);
+ assert.ok((await mock.request(M.paths.frameMatch,{face:142,temple:143,pd:63.5})).items.length);
+ const a=await mock.request(M.paths.pickups,req),b=await mock.request(M.paths.pickups,req);
+ assert.equal(a.pickup.id,b.pickup.id);
+ await assert.rejects(mock.request(M.paths.staffPickups));
+ await mock.request(M.paths.staffLogin,{});
+ assert.equal((await mock.request(M.paths.staffPickups)).pickups[0].id,a.pickup.id);
+ await mock.request(M.paths.cancelPickup,{id:a.pickup.id});
+ assert.equal((await mock.request(M.paths.me)).pickups[0].status,'취소');
+});

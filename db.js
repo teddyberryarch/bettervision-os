@@ -145,6 +145,8 @@ async function init(){
     amount INT DEFAULT 0, deposit INT DEFAULT 0,
     status TEXT DEFAULT '예약',  -- 예약 / 방문완료 / 구매전환 / 취소
     created_at TIMESTAMPTZ DEFAULT now())`);
+  // Mobile merchandise requests reuse the OS pickup table.
+  await require('./mobile-shop').ensure(pool);
   const cc=await pool.query('SELECT COUNT(*)::int AS c FROM customers');
   if(cc.rows[0].c===0 && DEMO_SEED){ for(const c of SEED_CUSTOMERS){
     await pool.query('INSERT INTO customers(name,phone,store,size,face,pd,rx,nose,seg,points) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
@@ -421,10 +423,10 @@ async function listQuotes(store, customerId){
   var names=await _custNames();
   return rows.map(function(x){ var c=names[x.customer_id]||{}; return {id:x.id,no:x.no,customer_id:x.customer_id,name:c.name||'-',store:x.store,total:x.total,list_total:x.list_total,status:x.status||'발행',created_at:x.created_at,valid_until:x.valid_until}; });
 }
-async function quotesForCustomer(customerId){
+async function quotesForCustomer(customerId,q){
   // 손님 앱용: 매장 내부 값(할인 한도·초과 여부·작성자)은 빼고 보낸다
   if(!/^\d+$/.test(String(customerId||''))) return [];
-  var rows = ready ? (await pool.query('SELECT * FROM quotes WHERE customer_id=$1 ORDER BY id DESC LIMIT 10',[customerId])).rows
+  var rows = q ? await q('SELECT * FROM quotes WHERE customer_id=$1 ORDER BY id DESC LIMIT 10',[customerId]) : ready ? (await pool.query('SELECT * FROM quotes WHERE customer_id=$1 ORDER BY id DESC LIMIT 10',[customerId])).rows
     : mem.quotes.filter(function(q){return q.customer_id===+customerId;}).slice().reverse().slice(0,10);
   var today=_iso(new Date());
   return rows.map(function(q){ var st=q.status||'발행'; if(st==='발행' && q.valid_until && q.valid_until<today) st='기간 지남';
@@ -668,16 +670,18 @@ async function listCustomers(store, seg){
   if(ready){const r=await pool.query('SELECT id,name,phone,store,size,face,pd,rx,nose,seg,points FROM customers WHERE ($1::text IS NULL OR store=$1) AND ($2::text IS NULL OR seg=$2) ORDER BY name',[store||null,seg||null]);return r.rows;}
   return mem.customers.filter(c=>(!store||c.store===store)&&(!seg||c.seg===seg));
 }
-async function getCustomer(id){
+async function getCustomer(id,q){
   var c; if(!/^\d+$/.test(String(id))) return null;
-  if(ready){const r=await pool.query('SELECT id,name,phone,store,size,face,pd,rx,nose,seg,points FROM customers WHERE id=$1',[id]);c=r.rows[0]||null;}
+  if(q){c=(await q('SELECT id,name,phone,store,size,face,pd,rx,nose,seg,points FROM customers WHERE id=$1',[id]))[0]||null;}
+  else if(ready){const r=await pool.query('SELECT id,name,phone,store,size,face,pd,rx,nose,seg,points FROM customers WHERE id=$1',[id]);c=r.rows[0]||null;}
   else { c=mem.customers.find(x=>x.id==id)||null; }
   if(!c) return null;
-  var spend=await customerSpend(id);
+  var spend=await customerSpend(id,q);
   var tier=tierOf(spend), nt=nextTier(spend);
   return Object.assign({}, c, {points:c.points||0, spend:spend, tier:tier, earnRate:Math.round(rateOf(tier)*100), nextTier:nt});
 }
-async function customerSpend(id){
+async function customerSpend(id,q){
+  if(q)return (await q('SELECT COALESCE(SUM(amount),0)::int AS s FROM sales WHERE customer_id=$1 AND amount>0',[id]))[0].s;
   if(ready){const r=await pool.query('SELECT COALESCE(SUM(amount),0)::int AS s FROM sales WHERE customer_id=$1 AND amount>0',[id]);return r.rows[0].s;}
   return mem.sales.filter(s=>s.customer_id==id&&s.amount>0).reduce((a,s)=>a+s.amount,0);
 }
@@ -998,12 +1002,13 @@ function _demoExams(){
   ];
 }
 function _se(o){ return o.S+(o.C||0)/2; }
-async function listExams(customerId){
+async function listExams(customerId,q){
+  if(q)return q("SELECT member,grp,date,rx FROM vision_exams WHERE customer_id=$1 AND member='본인' ORDER BY date,id",[customerId]);
   if(ready){ const r=await pool.query('SELECT member,grp,date,rx FROM vision_exams WHERE customer_id=$1 ORDER BY date,id',[customerId]); return r.rows; }
   return (mem.exams||[]).filter(function(x){return +x.customer_id===+customerId;}).sort(function(a,b){return a.date<b.date?-1:1;});
 }
-async function visionFor(customerId){
-  var rows=await listExams(customerId), by={}, today=_iso(new Date());
+async function visionFor(customerId,q){
+  var rows=await listExams(customerId,q), by={}, today=_iso(new Date());
   rows.forEach(function(x){ (by[x.member]=by[x.member]||[]).push(x); });
   var members=Object.keys(by).map(function(m){
     var ex=by[m].map(function(x){var rx=typeof x.rx==='string'?JSON.parse(x.rx):x.rx; return {date:x.date, R:rx.R, L:rx.L, ADD:rx.ADD||0, se:Math.round((_se(rx.R)+_se(rx.L))/2*100)/100};});

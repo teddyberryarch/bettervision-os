@@ -10,7 +10,7 @@ const role=config.role==='store'?'store':'customer';
 const origin=config.pilot||'';
 const demo=!origin;
 const entry=origin+'/mobile.html?role='+role;
-const customerRoutes=new Set(['/mobile.html','/customer-chart.html','/customer-access.html','/activate-account.html']);
+const customerRoutes=new Set(['/mobile.html','/customer-chart.html','/customer-access.html','/activate-account.html','/scan.html']);
 const staffRoutes=new Set(['/mobile.html','/profile.html','/measure.html','/scan.html','/exam.html','/master-order.html','/workorder.html','/fit.html','/eyewear.html','/customer-enrollment.html','/store.html','/pos-connector.html','/flow.html','/counter.html','/quote.html','/login.html','/activate-account.html','/chart.html','/chart-display.html','/frames.html','/rx.html','/equipment.html','/catalog.html']);
 
 export default function App(){

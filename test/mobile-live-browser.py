@@ -147,6 +147,19 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             assert any(x['id']==cid and x['last_contact'] for x in call(staff,'/api/identity/crm')['customers'])
             assert not any(x['id']==cid for x in call(other,'/api/identity/crm')['customers']);call(ops,'/api/identity/crm',expected=403)
             post(other,'/api/identity/crm/segment',{'customerId':cid,'segment':'단골'},403)
+            me=call(consumer,'/api/identity/customer/me');assert me['membership']['points']>=0 and any(x['sku']=='CL-M' for x in me['purchases'])
+            assert me['pairs'][0]['sku']=='CL-M' and me['pairs'][0]['front']=='M'
+            match=post(consumer,'/api/identity/customer/frame-match',{'face':142,'temple':143,'pd':63.5});assert match['reference'] and match['store']=='성수점'
+            post(consumer,'/api/identity/customer/frame-match',{'face':142,'temple':143,'pd':63.5,'store':'other'},400)
+            pickup_path='/api/identity/customer/pickups'
+            req={'requestId':uid(),'date':(datetime.date.today()+datetime.timedelta(days=3)).isoformat(),'items':[{'sku':'CL-M','qty':1}],'pair':pairid}
+            pickup=post(consumer,pickup_path,req,201)['pickup'];assert post(consumer,pickup_path,req,201)['pickup']['id']==pickup['id']
+            assert any(x['id']==pickup['id'] for x in call(consumer,'/api/identity/customer/me')['pickups'])
+            assert any(x['id']==pickup['id'] for x in call(staff,'/api/identity/pickups')['pickups'])
+            assert call(other,'/api/identity/pickups')['pickups']==[] and call(other_customer,'/api/identity/customer/me')['pickups']==[]
+            post(other_customer,pickup_path,{**req,'requestId':uid()},403)
+            post(other_customer,pickup_path+'/cancel',{'id':pickup['id']},403);call(ops,'/api/identity/pickups',expected=403)
+            post(consumer,pickup_path+'/cancel',{'id':pickup['id']});assert call(consumer,'/api/identity/customer/me')['pickups'][0]['status']=='취소'
             post(staff,'/api/consent',{'customer_id':cid,'required':False,'marketing':False},201);call(consumer,'/api/identity/customer/me',expected=409);call(staff,visit,expected=409)
             assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/care')['cases']);assert not any(x['id']==cid for x in call(staff,'/api/identity/crm')['customers'])
             assert not errors, errors
