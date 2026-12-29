@@ -140,7 +140,7 @@ async function customerRead(pool,p){
   const selfEvidence=await require('./self-evidence').latest(q,c,c.consentId);
   const reservations=require('./mobile-reservations'),bookings=await reservations.listCustomer(q,c),orders=await reservations.listOrders(q,c);
   const care=await require('./mobile-care').customerView(q,c),shop=await require('./mobile-shop').view(q,c,require('./db'));
-  await audit(q,p.username,'view_self',c.id,c.store);return {ok:true,customer:{name:c.name,store:c.store},pairs,feedback,previsit,selfEvidence,bookings,orders,...care,...shop}
+  await audit(q,p.username,'view_self',c.id,c.store);return {ok:true,accountScope:hash(JSON.stringify(['bv-ui-account-v1',p.principalId,c.id,c.store])),customer:{name:c.name,store:c.store},pairs,feedback,previsit,selfEvidence,bookings,orders,...care,...shop}
  })
 }
 const issues=['편함','흘러내림','코 눌림','귀 눌림','관자놀이 압박','먼 곳 불편','가까운 곳 불편','기타 불편'];

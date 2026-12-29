@@ -65,7 +65,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             activate(other_customer,inv2);post(other_customer,'/api/identity/customer/login',{'username':inv2['username'],'password':password})
             c=consumer.new_page();c.on('pageerror',lambda e:errors.append(str(e)));r=c.goto(base+'/mobile.html?role=customer');assert r.status==200
             c.get_by_role('button',name='계정',exact=True).click();f=c.locator('form[data-form=activate]');f.locator('input[name=username]').fill(inv['username']);f.locator('input[name=code]').fill(inv['code']);f.locator('input[name=password]').fill(password);f.get_by_role('button',name='계정 활성화').click();c.get_by_text('활성화 완료 · 로그인하세요.').wait_for()
-            account_login(c,'customer',inv['username']);c.get_by_role('heading',name=name+'님, 안녕하세요.').wait_for()
+            account_login(c,'customer',inv['username']);c.get_by_role('heading',name=name+'님, 안녕하세요.').wait_for();my_scope=call(consumer,'/api/identity/customer/me')['accountScope'];assert len(my_scope)==64 and my_scope!=call(other_customer,'/api/identity/customer/me')['accountScope']
             # A transient connection failure is not an authentication failure. Keep the in-session view marked stale.
             c.get_by_role('button',name='계정',exact=True).click()
             c.route('**/api/identity/customer/me',lambda route:route.abort())
@@ -169,6 +169,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             post(other,'/api/identity/crm/segment',{'customerId':cid,'segment':'단골'},403)
             me=call(consumer,'/api/identity/customer/me');assert me['membership']['points']>=0 and any(x['sku']=='CL-M' for x in me['purchases'])
             assert me['pairs'][0]['sku']=='CL-M' and me['pairs'][0]['front']=='M'
+            c.get_by_role('button',name='홈',exact=True).click();c.get_by_role('button',name='내 사이즈 추천',exact=False).click();c.locator('form[data-form=shop-match]').wait_for();assert c.locator('input[name=face]').input_value()=='' and c.locator('input[name=temple]').input_value()=='' and c.locator('input[name=pd]').input_value()=='';c.get_by_role('button',name='최근 자가측정값 가져오기').click();assert c.locator('input[name=pd]').input_value()=='63.5' and c.locator('input[name=face]').input_value()=='140';assert c.locator('input[name=temple]').input_value()=='';c.get_by_role('button',name='매장 실측값 가져오기').click();assert c.locator('input[name=pd]').input_value()=='64';assert c.locator('input[name=temple]').input_value()=='';c.locator('input[name=temple]').fill('143');c.get_by_role('button',name='참고 후보 확인').click();c.get_by_text('얼굴 폭 140 mm (매장 실측) · 다리 143 mm · PD 64 mm (매장 실측)',exact=True).wait_for()
             match=post(consumer,'/api/identity/customer/frame-match',{'face':142,'temple':143,'pd':63.5});assert match['reference'] and match['store']=='성수점'
             post(consumer,'/api/identity/customer/frame-match',{'face':142,'temple':143,'pd':63.5,'store':'other'},400)
             pickup_path='/api/identity/customer/pickups'

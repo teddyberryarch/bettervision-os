@@ -1,8 +1,8 @@
 'use strict';
 // Consumer pages reuse the OS catalogue, account projections and consultation queue.
-const BVConsumerUI=({state,esc,lead,card,button,tile,line,notice,field,input,select,form,fmt,badge,signPrompt,favoritesOf,demo,request,paths,submit,pull,render,goto,status})=>{
+const BVConsumerUI=({state,esc,lead,card,button,tile,line,notice,field,input,select,form,fmt,badge,signPrompt,favoritesOf,demo,request,paths,submit,pull,render,goto,status,getDraft,clearDraft})=>{
  const Q=BVConsumer,items=()=>Q.asArray(state.catalog?.catalog),get=sku=>items().find(x=>x.sku===sku),spec=x=>state.catalog?.frameSpecs?.[x?.sku],p=()=>state.profile;
- const s=()=>state.shop||(state.shop={category:'전체',cart:{},face:142,temple:143,pd:63.5,shape:'panto',color:'#292929',pair:null});
+ const s=()=>state.shop||(state.shop={category:'전체',cart:{},face:demo?142:'',temple:demo?143:'',pd:demo?63.5:'',sources:{},shape:'panto',color:'#292929',pair:null});
  const cart=()=>Object.entries(s().cart).map(([sku,qty])=>({sku,qty})),total=a=>a.reduce((n,x)=>n+x.total,0),quotes=()=>p()?.quotes||[];
  const art=(x={},color='#292929',shape=Q.shape(x))=>'<div class="frame-art" aria-label="제품 디자인 예시">'+BVFrameArt.frameSVG({shape,color,metal:!!spec(x)?.metal,tint:Q.category(x)==='선글라스'?'#8e9297':'rgba(0,0,0,.035)'})+'</div>';
  const sizeText=x=>{const a=spec(x);return a?[a.a,a.b??a.B,a.dbl,a.temple].map(n=>n??'—').join(' / ')+' mm':''};
@@ -24,8 +24,16 @@ const BVConsumerUI=({state,esc,lead,card,button,tile,line,notice,field,input,sel
     (sizeText(x)?line('렌즈 폭 / 높이 / 브리지 / 다리',sizeText(x)):'')+
     (p()?button(favoritesOf(p()).includes(x.sku)?'관심 상품 해제':'관심 상품 저장','favorite:'+x.sku,'secondary full')+button('상담 담기','shop-add:'+x.sku,'full'):'')+button('매장 방문 예약','tab:booking','secondary full'))).join('')||'등록 상품이 없습니다.');
  };
- const recommend=()=>lead('내 사이즈 추천','자가 입력으로 후보를 좁힙니다. 최종 사이즈는 매장 실측·피팅으로 확인합니다.')+card('참고 치수 입력',form('shop-match',field('얼굴 폭 (mm)',input('face','number',s().face,'min="120" max="155" step="0.1" required'))+field('다리 길이 (mm)',input('temple','number',s().temple,'min="130" max="155" step="0.1" required'))+field('PD (mm)',input('pd','number',s().pd,'min="30" max="100" step="0.1" required'))+notice('초기 예시값입니다. 자신의 치수를 확인하여 수정하세요.'),'참고 후보 확인'))+
-   (s().match?card('사이즈 '+Q.size(s().face,s().temple),(s().match.items||[]).map(x=>line(x.name,(x.why||[]).join(' · ')+' · '+(Q.price(x)?Q.money(Q.price(x)):'상담'))).join('')||'일치하는 등록 상품이 없습니다.'):'')+card('측정 도구',button('자가측정 기록','tab:measurement','full')+button('카메라 측정·착용 분석','shop-scan','secondary full'));
+ const prefill=kind=>BVMobile.matchPrefill(p(),kind);
+ const recommend=()=>lead('내 사이즈 추천','자가 입력으로 후보를 좁힙니다. 최종 사이즈는 매장 실측·피팅으로 확인합니다.')+card('참고 치수 입력',
+  (prefill('store')?button('매장 실측값 가져오기','shop-prefill:store','secondary full'):'')+(prefill('self')?button('최근 자가측정값 가져오기','shop-prefill:self','secondary full'):'')+
+  form('shop-match',field('얼굴 폭 (mm)',input('face','number',s().face,'min="120" max="155" step="0.1" required'))+field('다리 길이 (mm)',input('temple','number',s().temple,'min="130" max="155" step="0.1" required'))+field('PD (mm)',input('pd','number',s().pd,'min="30" max="100" step="0.1" required'))+
+  notice(demo?'초기 시연용 예시값입니다. 실제 고객 측정값이 아닙니다.':'기록에서 불러올 수 있는 얼굴 폭·PD만 입력합니다. 다리 길이는 기록에 없으면 직접 확인하여 입력하세요.')+
+  (Object.values(s().sources||{}).some(Boolean)?line('최근 불러온 출처',Object.entries(s().sources).map(([k,v])=>(k==='face'?'얼굴 폭':'PD')+' '+v.label+' '+v.value+' mm').join(' · ')+' · 수정 시 직접 입력으로 처리'):''),
+  '참고 후보 확인'))+
+  (s().match?card('사이즈 '+Q.size(s().matchInputs.face,s().matchInputs.temple),
+   line('조회 당시 사용값','얼굴 폭 '+s().matchInputs.face+' mm ('+s().matchInputs.faceSource+') · 다리 '+s().matchInputs.temple+' mm · PD '+s().matchInputs.pd+' mm ('+s().matchInputs.pdSource+')')+notice('현재 입력을 수정했다면 다시 조회하세요.')+
+   ((s().match.items||[]).map(x=>line(x.name,(x.why||[]).join(' · ')+' · '+(Q.price(x)?Q.money(Q.price(x)):'상담'))).join('')||'일치하는 등록 상품이 없습니다.')):'')+card('측정 도구',button('자가측정 기록','tab:measurement','full')+button('카메라 측정·착용 분석','shop-scan','secondary full'));
  const tryon=()=>lead('가상 피팅','프레임 형태와 색상을 비교하는 디자인 미리보기입니다.')+card('프레임 디자인',art({},s().color,s().shape)+
   '<div class="row">'+['panto','round','square','oval'].map((k,i)=>button(['클래식','라운드','스퀘어','오벌'][i],'shop-shape:'+k,k===s().shape?'':'secondary')).join('')+'</div><div class="row">'+['#292929','#79513e','#9b8c70'].map((k,i)=>button(['블랙','브라운','베이지'][i],'shop-color:'+k,k===s().color?'':'secondary')).join('')+'</div>'+notice('실제 얼굴에 실시간으로 합성하는 AR은 아직 통합하지 않았습니다.'))+card('얼굴 및 착용 분석',button('기존 카메라 측정 열기','shop-scan','full'));
  const optional=(name,list,value='')=>'<select name="'+name+'"><option value="">선택 안 함</option>'+list.map(x=>'<option value="'+esc(x.sku)+'" '+(value===x.sku?'selected':'')+'>'+esc(x.name+' · '+Q.money(Q.price(x)))+'</option>').join('')+'</select>';
@@ -49,6 +57,7 @@ const BVConsumerUI=({state,esc,lead,card,button,tile,line,notice,field,input,sel
   if(a.startsWith('shop-category:'))s().category=a.slice(14);
   else if(a.startsWith('shop-shape:'))s().shape=a.slice(11);
   else if(a.startsWith('shop-color:'))s().color=a.slice(11);
+  else if(a.startsWith('shop-prefill:')){if(!p())throw Error('로그인 필요');const kind=a.slice(13),m=prefill(kind);if(!m)throw Error('사용 가능한 측정 기록이 없습니다.');const cur=s(),draft=getDraft('shop-match');for(const k of ['face','temple','pd'])if(draft?.[k])cur[k]=draft[k][0]??'';for(const k of ['face','pd'])if(m[k]!==null){cur[k]=m[k];cur.sources[k]={label:m.source,value:m[k]}}cur.match=null;cur.matchInputs=null;clearDraft('shop-match');render();status(m.source+'에서 확인된 값만 불러왔습니다. 다리 길이는 별도 확인하세요.');return true}
   else if(a==='shop-scan'){if(demo){goto('measurement');status('오프라인 시연: 실제 카메라 측정은 연결된 OS에서 사용하세요.');return true}if(!p())throw Error('로그인 필요');location.assign('/scan.html?from=mobile');return true}
   else {if(!p())throw Error('로그인 필요');if(a.startsWith('shop-add:')){add(a.slice(9));render();status('상담 상품에 담았습니다.');return true}
    if(a.startsWith('shop-remove:')){const k=a.slice(12);if(--s().cart[k]<=0)delete s().cart[k]}
@@ -58,7 +67,7 @@ const BVConsumerUI=({state,esc,lead,card,button,tile,line,notice,field,input,sel
  }
  async function handle(kind,d){
   if(!kind.startsWith('shop-'))return false;
-  if(kind==='shop-match'){s().face=Number(d.get('face'));s().temple=Number(d.get('temple'));s().pd=Number(d.get('pd'));s().match=await request(paths.frameMatch,{face:s().face,temple:s().temple,pd:s().pd})}
+  if(kind==='shop-match'){const cur=s();const values={face:Number(d.get('face')),temple:Number(d.get('temple')),pd:Number(d.get('pd'))};const label=k=>cur.sources[k]?.value===values[k]?cur.sources[k].label:demo?'시연 입력':'직접 입력';const inputs={...values,faceSource:label('face'),pdSource:label('pd')};const result=await request(paths.frameMatch,values);Object.assign(cur,values,{match:result,matchInputs:inputs});for(const k of ['face','pd'])if(cur.sources[k]?.value!==values[k])delete cur.sources[k]}
   if(kind==='shop-quote'){const frame=d.get('frame'),lens=d.get('lens'),extra=d.get('extra');s().quote={frame,lens,extra,items:Q.estimate(items(),[frame,lens,extra].filter(Boolean).map(sku=>({sku,qty:1})))}}
   if(kind==='shop-pickup'){const pair=d.get('pair')?Number(d.get('pair')):null;const r=await submit('pickup',{date:String(d.get('date')),items:cart(),pair},paths.pickups);s().cart={};await pull();status('매장 상담 접수 #'+r.pickup.id)}
   render();return true

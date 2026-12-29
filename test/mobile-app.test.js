@@ -29,6 +29,12 @@ test('partial consumer drafts stay in memory, allowlist only fields and clear on
  assert.equal(d.capture('login',[['password','secret']]),false);d.capture('face',[['pdMm','63.5']]);d.clear('face');assert.equal(d.get('face'),null);
  d.capture('booking',[['date','2027-01-03']]);d.setScope(null);assert.equal(d.get('booking'),null);
 });
+test('size recommendation reuses explicit in-range PD and face width only, never invents temple length',()=>{
+ const p={measurement:{pd:'64.0',face_width:140,ear_depth:110},selfEvidence:[{id:8,evidence:{format:S.format,kind:'face',method:'known',pdMm:63.5,faceWidthMm:140}}]};
+ assert.deepEqual(M.matchPrefill(p,'store'),{source:'매장 실측',face:140,pd:64});assert.deepEqual(M.matchPrefill(p,'self'),{source:'자가측정 참고',face:140,pd:63.5});
+ assert.deepEqual(M.matchPrefill({measurement:{pd:64,face_width:200}},'store'),{source:'매장 실측',face:null,pd:64});
+ assert.equal(M.matchPrefill({measurement:{pd:null,face_width:null}},'store'),null);assert.equal(M.matchPrefill(p,'other'),null);
+});
 const form={format:P.format,age:39,use:'vdt',glasses:true,symptoms:['screen-fatigue','fit'],risk:[],riskStatus:'answered'};
 const face={format:S.format,kind:'face',method:'device',pdMm:64.1,faceWidthMm:140};
 test('consumer and staff share exact BV-INTAKE-1 and BV-SELF-1 contracts',async()=>{

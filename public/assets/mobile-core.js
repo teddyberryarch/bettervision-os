@@ -130,6 +130,18 @@ const BVMobile=(()=>{
  }
  // A lost response must be reconciled with the same request ID before starting a changed draft.
  // Drafts are held only inside the current authenticated UI session; no browser/disk storage.
+ // Only explicitly recorded PD/face width may be reused. Ear depth is not temple length.
+ function matchPrefill(profile,source){
+  let row=null,label='';
+  if(source==='store'){row=profile?.measurement;label='매장 실측'}
+  if(source==='self'){
+   const self=(profile?.selfEvidence||[]).filter(x=>x?.evidence?.kind==='face').sort((a,b)=>Number(b.id)-Number(a.id))[0];
+   if(self){try{const x=S.normalize(self.evidence);row={pd:x.pdMm,face_width:x.faceWidthMm};label='자가측정 참고'}catch{}}
+  }
+  const number=(v,lo,hi)=>{if(typeof v!=='number'&&(typeof v!=='string'||!/^\d+(?:\.\d+)?$/.test(v)))return null;const n=Number(v);return Number.isFinite(n)&&n>=lo&&n<=hi?n:null};
+  if(!row)return null;const face=number(row.face_width,120,155),pd=number(row.pd,30,100);
+  return face===null&&pd===null?null:{source:label,face,pd};
+ }
  const draftFields={intake:['age','use','glasses','symptoms','risk','riskStatus'],face:['method','pdMm','faceWidthMm'],booking:['date','time','purpose','store'],'shop-pickup':['date','pair'],'shop-match':['face','temple','pd'],'shop-quote':['frame','lens','extra'],case:['pair','reason']};
  function formDrafts(){
   let scope=null;const saved=new Map();
@@ -174,6 +186,6 @@ const BVMobile=(()=>{
    }finally{clearTimeout(timer)}
   }
  }
- return {role,paths,resumeKey,makeResume,readResume,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,depthReviewText,depthInputMax,staffLinks,demo,formDrafts,submissionManager,transport};
+ return {role,paths,resumeKey,makeResume,readResume,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,depthReviewText,depthInputMax,staffLinks,demo,matchPrefill,formDrafts,submissionManager,transport};
 })();
 if(typeof module!=='undefined')module.exports=BVMobile;

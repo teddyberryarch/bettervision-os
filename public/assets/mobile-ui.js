@@ -36,7 +36,7 @@
  const draftWrites={intake:['intake',paths.intake],face:['face',paths.evidence],booking:['reservation',paths.reservations],'shop-pickup':['pickup',paths.pickups],case:['case',paths.customerAS]};
  const pendingDraft=kind=>draftWrites[kind]?retry.pending(...draftWrites[kind]):false;
  const submit=async(kind,payload,path)=>{const r=await retry.send(kind,payload,path);const name=Object.keys(draftWrites).find(k=>draftWrites[k][0]===kind&&draftWrites[k][1]===path);if(name)drafts.clear(name);return r};
- const customerScope=p=>p?.customer?(demo?'synthetic-customer':Number.isInteger(p.customer.id)?JSON.stringify([p.customer.id,p.customer.store]):null):null;
+ const customerScope=p=>p?.customer?(demo?'synthetic-customer':typeof p.accountScope==='string'&&/^[a-f0-9]{64}$/.test(p.accountScope)?p.accountScope:null):null;
  function updateDraftHint(f){
   const kind=f.dataset.form,exists=drafts.get(kind);let hint=f.querySelector('[data-draft-hint]');
   if(!exists){hint?.remove();return}
@@ -52,7 +52,7 @@
   }updateDraftHint(f)
  }
  function restoreDrafts(){if(customer&&signed())for(const f of $('screen').querySelectorAll('form[data-form]'))if(drafts.accepts(f.dataset.form))restoreDraftFields(f)}
- const shop=BVConsumerUI({state,esc,lead,card,button,tile,line,notice,field,input,select,form,fmt,badge,signPrompt,favoritesOf,demo,request,paths,submit,pull,render,goto,status});
+ const shop=BVConsumerUI({state,esc,lead,card,button,tile,line,notice,field,input,select,form,fmt,badge,signPrompt,favoritesOf,demo,request,paths,submit,pull,render,goto,status,getDraft:kind=>drafts.get(kind),clearDraft:kind=>drafts.clear(kind)});
  const pro=BVProUI({state,esc,lead,card,button,tile,line,notice,field,input,form,fmt,badge,demo,request,paths,bookingRows,render,goto,status,isStore:()=>!customer&&signed()});
  function goto(page){if(!tabSet().some(x=>x[0]===page)&&!['booking','bookings','invite','measurement','chart','stage','guide','favorites','settings','updates','cases','ops','inventory','orders','crm','recommend','tryon','quotes','pickup','careinfo','desk','supply','finance','notices'].includes(page))return;state.page=page;if(!demo&&!customer){if(['workflow','invite'].includes(page)){state.detail=null;state.journey=null;state.invite=null}if(page==='care'){state.liveCare=null;state.inbox=[]}if(page==='crm')state.liveCRM=null;if(page==='orders'){state.liveOrders=null;state.livePickups=null}}status('');render();window.scrollTo(0,0);return loadPage()}
  function render(){
