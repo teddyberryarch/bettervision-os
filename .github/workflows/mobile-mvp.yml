@@ -8,8 +8,8 @@ permissions:
   contents: read
 concurrency:
   # Native validation must survive unrelated regression pushes.
-  group: mobile-mvp-${{ github.ref }}-${{ (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios]') || contains(github.event.head_commit.message, '[ios-customer]') || contains(github.event.head_commit.message, '[ios-store]') || contains(github.event.head_commit.message, '[apk]')) && 'native' || 'regression' }}
-  cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios]') || contains(github.event.head_commit.message, '[ios-customer]') || contains(github.event.head_commit.message, '[ios-store]') || contains(github.event.head_commit.message, '[apk]')) }}
+  group: mobile-mvp-${{ github.ref }}-${{ (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios]') || contains(github.event.head_commit.message, '[ios-customer]') || contains(github.event.head_commit.message, '[ios-store]') || contains(github.event.head_commit.message, '[ios-device]') || contains(github.event.head_commit.message, '[ios-device-customer]') || contains(github.event.head_commit.message, '[ios-device-store]') || contains(github.event.head_commit.message, '[apk]')) && 'native' || 'regression' }}
+  cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios]') || contains(github.event.head_commit.message, '[ios-customer]') || contains(github.event.head_commit.message, '[ios-store]') || contains(github.event.head_commit.message, '[ios-device]') || contains(github.event.head_commit.message, '[ios-device-customer]') || contains(github.event.head_commit.message, '[ios-device-store]') || contains(github.event.head_commit.message, '[apk]')) }}
 jobs:
   contracts:
     runs-on: ubuntu-latest
@@ -94,18 +94,19 @@ jobs:
           name: bettervision-${{ matrix.role }}-demo-apk
           path: mobile/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-  ios-simulator:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios]') || contains(github.event.head_commit.message, '[ios-customer]') || contains(github.event.head_commit.message, '[ios-store]')
+  ios-native:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios]') || contains(github.event.head_commit.message, '[ios-customer]') || contains(github.event.head_commit.message, '[ios-store]') || contains(github.event.head_commit.message, '[ios-device]') || contains(github.event.head_commit.message, '[ios-device-customer]') || contains(github.event.head_commit.message, '[ios-device-store]')
     needs: [contracts, live-pilot]
     runs-on: macos-15
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        role: ${{ fromJSON(contains(github.event.head_commit.message, '[ios-customer]') && '["customer"]' || contains(github.event.head_commit.message, '[ios-store]') && '["store"]' || '["customer","store"]') }}
+        role: ${{ fromJSON((contains(github.event.head_commit.message, '[ios-customer]') || contains(github.event.head_commit.message, '[ios-device-customer]')) && '["customer"]' || (contains(github.event.head_commit.message, '[ios-store]') || contains(github.event.head_commit.message, '[ios-device-store]')) && '["store"]' || '["customer","store"]') }}
     env:
       BV_ROLE: ${{ matrix.role }}
       BV_PILOT_URL: ''
+      BV_IOS_DEVICE: ${{ (contains(github.event.head_commit.message, '[ios-device]') || contains(github.event.head_commit.message, '[ios-device-customer]') || contains(github.event.head_commit.message, '[ios-device-store]')) && '1' || '0' }}
     defaults:
       run:
         working-directory: mobile
@@ -118,13 +119,15 @@ jobs:
         run: |
           xcodebuild -version
           pod --version
-          xcrun --sdk iphonesimulator --show-sdk-version
+          if [ "$BV_IOS_DEVICE" = 1 ]; then SDK=iphoneos; else SDK=iphonesimulator; fi
+          xcrun --sdk "$SDK" --show-sdk-version
       - run: npm install --no-audit --no-fund
       - run: npm run export:ios
       - run: npx expo prebuild --platform ios --no-install
       - run: pod install
         working-directory: mobile/ios
       - name: Native Release simulator build (unsigned)
+        if: env.BV_IOS_DEVICE != '1'
         run: |
           workspace="$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit)"
           test -n "$workspace"
@@ -143,7 +146,45 @@ jobs:
           test -f "$app/main.jsbundle"
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/bettervision-ios-simulator.zip"
       - uses: actions/upload-artifact@v4
+        if: env.BV_IOS_DEVICE != '1'
         with:
           name: bettervision-${{ matrix.role }}-ios-simulator-only
           path: ${{ runner.temp }}/bettervision-ios-simulator.zip
+          if-no-files-found: error
+      - name: Native Release iPhone build (unsigned)
+        if: env.BV_IOS_DEVICE == '1'
+        run: |
+          workspace="$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit)"
+          test -n "$workspace"
+          scheme="$(basename "$workspace" .xcworkspace)"
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/bv-ios-device" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=NO build >"$RUNNER_TEMP/bv-device-xcodebuild.log" 2>&1 || { tail -n 160 "$RUNNER_TEMP/bv-device-xcodebuild.log"; exit 1; }
+          tail -n 8 "$RUNNER_TEMP/bv-device-xcodebuild.log"
+          app="$(find "$RUNNER_TEMP/bv-ios-device/Build/Products/Release-iphoneos" -maxdepth 1 -name '*.app' -print -quit)"
+          test -d "$app"
+          expected=com.bettervision.customer
+          if [ "$BV_ROLE" = store ]; then expected=com.bettervision.pro; fi
+          actual=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
+          test "$actual" = "$expected"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleSupportedPlatforms:0' "$app/Info.plist")" = iPhoneOS
+          exe=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
+          test -f "$app/$exe"
+          test "$(lipo -archs "$app/$exe")" = arm64
+          xcrun vtool -show-build "$app/$exe" | tee "$RUNNER_TEMP/bv-device-platform.txt"
+          grep -Eq '^[[:space:]]*platform[[:space:]]+IOS[[:space:]]*$' "$RUNNER_TEMP/bv-device-platform.txt"
+          test -f "$app/main.jsbundle"
+          test ! -f "$app/embedded.mobileprovision"
+          package="$RUNNER_TEMP/bv-ipa"
+          mkdir -p "$package/Payload"
+          ditto "$app" "$package/Payload/$(basename "$app")"
+          ipa="$RUNNER_TEMP/bettervision-$BV_ROLE-ios-device-unsigned.ipa"
+          ditto -c -k --keepParent "$package/Payload" "$ipa"
+          unzip -tq "$ipa"
+          unzip -Z1 "$ipa" | grep -Fx "Payload/$(basename "$app")/Info.plist"
+          unzip -Z1 "$ipa" | grep -Fx "Payload/$(basename "$app")/$exe"
+          echo "Unsigned iPhone ARM64 package only; personal or distribution signing is required before installation."
+      - uses: actions/upload-artifact@v4
+        if: env.BV_IOS_DEVICE == '1'
+        with:
+          name: bettervision-${{ matrix.role }}-ios-device-unsigned
+          path: ${{ runner.temp }}/bettervision-${{ matrix.role }}-ios-device-unsigned.ipa
           if-no-files-found: error
