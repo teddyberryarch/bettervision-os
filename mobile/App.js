@@ -4,11 +4,13 @@ import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {WebView} from 'react-native-webview';
 import Constants from 'expo-constants';
 import demoHtml from './demo.generated';
+import {nativeHomeScript} from './native-nav';
 
 const config=Constants.expoConfig?.extra||{};
 const role=config.role==='store'?'store':'customer';
 const origin=config.pilot||'';
 const demo=!origin;
+const buildVersion=Constants.expoConfig?.version||'개발본';
 const entry=origin+'/mobile.html?role='+role;
 const customerRoutes=new Set(['/mobile.html','/customer-chart.html','/customer-access.html','/activate-account.html','/scan.html']);
 const staffRoutes=new Set(['/mobile.html','/profile.html','/measure.html','/scan.html','/exam.html','/master-order.html','/workorder.html','/fit.html','/eyewear.html','/customer-enrollment.html','/store.html','/pos-connector.html','/flow.html','/counter.html','/quote.html','/login.html','/activate-account.html','/chart.html','/chart-display.html','/frames.html','/rx.html','/equipment.html','/catalog.html']);
@@ -21,15 +23,15 @@ export default function App(){
   if(demo)return url==='about:blank'||url.startsWith('data:text/html');
   try{const u=new URL(url);return u.origin===origin&&(role==='store'?staffRoutes:customerRoutes).has(u.pathname)}catch{return false}
  };
- const home=()=>{setError('');if(demo){setReload(x=>x+1)}else web.current?.injectJavaScript('location.replace('+JSON.stringify(entry)+');true;')};
+ const home=()=>{if(error)return;web.current?.injectJavaScript(nativeHomeScript({demo,entry}))};
  return <SafeAreaProvider><SafeAreaView style={styles.root} edges={['top','bottom','left','right']}>
   <StatusBar barStyle="dark-content" backgroundColor="#F2F4F6"/>
   <View style={styles.toolbar}>
    <Pressable accessibilityRole="button" onPress={()=>canBack?web.current?.goBack():home()}><Text style={styles.action}>‹ 뒤로</Text></Pressable>
-   <Text style={styles.title}>{demo?'오프라인 시연':'격리 파일럿'}</Text>
+   <Text style={styles.title}>{demo?'오프라인 시연':'격리 파일럿'} · {buildVersion}</Text>
    <Pressable accessibilityRole="button" onPress={home}><Text style={styles.action}>홈</Text></Pressable>
   </View>
-  {error?<View style={styles.error}><Text>{error}</Text><Pressable onPress={()=>{setError('');setReload(x=>x+1)}}><Text style={styles.action}>다시 연결</Text></Pressable></View>:null}
+  {error?<View style={styles.error}><Text>{error}{demo?' 다시 시작하면 현재 가상 데이터가 초기화됩니다.':''}</Text><Pressable accessibilityRole="button" onPress={()=>{setError('');setCanBack(false);setReload(x=>x+1)}}><Text style={styles.action}>{demo?'시연 다시 시작':'다시 연결'}</Text></Pressable></View>:null}
   <WebView key={reload} ref={web} source={source} style={styles.web} originWhitelist={['*']} onShouldStartLoadWithRequest={allow}
    onNavigationStateChange={s=>setCanBack(s.canGoBack)} javaScriptEnabled domStorageEnabled cacheEnabled={false}
    allowFileAccess={false} allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false} mixedContentMode="never"

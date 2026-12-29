@@ -1,6 +1,15 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),M=require('../public/assets/mobile-core');
 const P=require('../public/assets/previsit-core'),S=require('../public/assets/self-evidence-core'),C=require('../public/assets/chart-core');
+const vm=require('node:vm'),{nativeHomeScript}=require('../mobile/native-nav');
+test('native Home preserves current app document; only legacy pilot routes fall back to approved origin',()=>{
+ const entry='https://pilot.example.test/mobile.html?role=customer';let homes=0,urls=[];
+ const ctx={window:{BVNativeHome:()=>{homes++}},location:{replace:v=>urls.push(v)}};
+ for(const demo of [true,false])assert.equal(vm.runInNewContext(nativeHomeScript({demo,entry}),ctx),true);
+ assert.equal(homes,2);assert.deepEqual(urls,[]);
+ delete ctx.window.BVNativeHome;vm.runInNewContext(nativeHomeScript({demo:true,entry}),ctx);assert.deepEqual(urls,[]);
+ vm.runInNewContext(nativeHomeScript({demo:false,entry}),ctx);assert.deepEqual(urls,[entry]);
+});
 const form={format:P.format,age:39,use:'vdt',glasses:true,symptoms:['screen-fatigue','fit'],risk:[],riskStatus:'answered'};
 const face={format:S.format,kind:'face',method:'device',pdMm:64.1,faceWidthMm:140};
 test('consumer and staff share exact BV-INTAKE-1 and BV-SELF-1 contracts',async()=>{

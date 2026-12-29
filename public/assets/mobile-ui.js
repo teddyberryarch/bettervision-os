@@ -209,6 +209,8 @@
  document.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();if(state.busy)return;state.busy=true;const b=f.querySelector('button[type=submit]');if(b)b.disabled=true;try{await handleForm(f)}catch(err){status(err.message)}finally{state.busy=false;if(b)b.disabled=false}});
  document.addEventListener('change',e=>{const t=e.target;if(t.id==='journeyOrder'){state.orderChoice=t.value;render()}if(t.name==='symptoms'&&t.checked){for(const x of document.querySelectorAll('input[name=symptoms]'))if(x!==t&&(['none','unsure'].includes(x.value)||['none','unsure'].includes(t.value)))x.checked=false}});
  document.addEventListener('input',e=>{if(e.target.id==='customerSearch'){state.search=e.target.value;$('customerList').innerHTML=customerRows()}});
+ // Native Home is a tab transition, not a document reload. Do not interrupt a write or chart run.
+ window.BVNativeHome=()=>{if(state.busy){status('현재 작업을 처리 중입니다. 완료 후 홈으로 이동하세요.');return false}if(state.pending||$('chartDialog').open){status('시표 확인을 마친 뒤 홈으로 이동하세요.');return false}goto('home');return true};
  window.addEventListener('pageshow',()=>{if(!demo)pull().then(render).catch(e=>status(e.message))});
  render();pull().then(()=>{render();if(!customer&&signed())return pro.load()}).catch(e=>status(e.message));
 })();

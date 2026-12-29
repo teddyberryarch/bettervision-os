@@ -32,6 +32,12 @@ try:
             page.locator("select[name=riskStatus]").select_option("answered")
             page.get_by_role("button", name="문진 보내기").click()
             page.get_by_text("문진 전송 완료", exact=False).wait_for()
+            assert page.evaluate("window.BVNativeHome()") is True
+            page.get_by_role("heading", name="가상 고객님, 안녕하세요.").wait_for()
+            page.get_by_text("최근 작성한 문진을 매장에서 확인할 수 있습니다.").wait_for()
+            page.get_by_role("button", name="방문 준비", exact=True).click()
+            assert page.locator("select[name=use]").input_value()=="vdt"
+            assert page.locator("input[value=screen-fatigue]").is_checked()
             page.get_by_role("button", name="자가측정 기록").click()
             depth = {"format":"BV-FIT-2","samples":12,"gapMM":64,"distanceMM":400,"rangeMM":1,"width8MM":138,"width14MM":142,"relief8MM":12,"relief14MM":10,"landmarks":{"temples":140}}
             page.locator("input[name=depthFile]").set_input_files({"name":"synthetic-depth.json","mimeType":"application/json","buffer":json.dumps(depth).encode("utf-8")})
@@ -94,6 +100,12 @@ try:
                     page.locator('input[name=confirmed]').check()
                 page.get_by_role('button', name='가상 단계 완료').click()
                 page.get_by_text("가상 단계 확인 완료", exact=False).wait_for()
+                if n==1:
+                    assert page.evaluate("window.BVNativeHome()") is True
+                    page.get_by_role("heading", name="오늘의 매장").wait_for()
+                    page.get_by_role("button", name="고객", exact=True).click()
+                    page.get_by_role("button", name="가상 고객", exact=False).click()
+                    page.get_by_role("heading", name="가상 고객님").wait_for()
             page.get_by_role("button", name="사후관리", exact=True).click()
             page.get_by_role("button", name="확인 처리").click()
             page.get_by_text("후기를 확인 처리했습니다.").wait_for()
@@ -113,6 +125,8 @@ try:
         page.locator('select[name=riskStatus]').select_option('answered')
         page.get_by_role('button',name='문진 보내기').click()
         page.get_by_text('문진 전송 완료',exact=False).wait_for()
+        assert page.evaluate('window.BVNativeHome()') is True
+        page.get_by_text('최근 작성한 문진을 매장에서 확인할 수 있습니다.').wait_for()
         page.get_by_role('button',name='제품',exact=True).click()
         page.get_by_role('button',name='관심 상품 저장').nth(1).click()
         page.get_by_text('관심 상품을 변경했습니다.').wait_for()

@@ -7,4 +7,4 @@ if(base){
  pilot=u.origin;
 }
 const pro=role==='store';
-module.exports={expo:{name:pro?'BETTERVISION PRO':'BETTERVISION',slug:pro?'bettervision-pro':'bettervision-customer',version:'0.7.0',orientation:'default',userInterfaceStyle:'light',ios:{bundleIdentifier:pro?'com.bettervision.pro':'com.bettervision.customer',supportsTablet:true,infoPlist:{NSCameraUsageDescription:'안면 측정 및 피팅 참고에 카메라를 사용합니다.'}},android:{package:pro?'com.bettervision.pro':'com.bettervision.customer',permissions:['android.permission.CAMERA']},extra:{role,pilot,mode:pilot?'pilot':'demo'}}};
+module.exports={expo:{name:pro?'BETTERVISION PRO':'BETTERVISION',slug:pro?'bettervision-pro':'bettervision-customer',version:'0.17.0',orientation:'default',userInterfaceStyle:'light',ios:{bundleIdentifier:pro?'com.bettervision.pro':'com.bettervision.customer',supportsTablet:true,infoPlist:{NSCameraUsageDescription:'안면 측정 및 피팅 참고에 카메라를 사용합니다.'}},android:{package:pro?'com.bettervision.pro':'com.bettervision.customer',permissions:['android.permission.CAMERA']},extra:{role,pilot,mode:pilot?'pilot':'demo'}}};
