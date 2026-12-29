@@ -24,4 +24,12 @@ async function overview(q,store,date,db){
  ]);
  return {ok:true,store,...period,sales,series,monthNet:series.reduce((n,x)=>n+Number(x.amount||0),0),supply,restock,notices,pickups,quotes};
 }
-module.exports={overview,dates};
+// The mobile optical workflow uses a consent-scoped order list, not the legacy OS list.
+async function workorders(q,store){
+ const items=await q(`SELECT w.id,w.store,w.customer_id,w.sku,w.frame,w.lens,w.status,w.created_at,c.name
+ FROM workorders w JOIN customers c ON c.id=w.customer_id AND c.store=w.store
+ JOIN LATERAL(SELECT required FROM consents WHERE customer_id=c.id ORDER BY id DESC LIMIT 1) v ON v.required
+ WHERE w.store=$1 ORDER BY w.id DESC LIMIT 100`,[store]);
+ return {ok:true,items};
+}
+module.exports={overview,dates,workorders};
