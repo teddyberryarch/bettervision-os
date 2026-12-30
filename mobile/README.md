@@ -1,4 +1,8 @@
-# BETTERVISION MOBILE — 0.7 (소비자·PRO 운영 화면 동기화)
+# BETTERVISION MOBILE — 0.37 파일럿 설치 후보
+
+- 0.37은 최신 소비자/PRO 화면과 BVDepth 0.7 BV1/BF1·BV-FIT-1/2 참고 검토 포함. 기존 측정 코드 전달만 지원하며 실제 네이티브 TrueDepth 카메라 기능 내장으로 오인하지 않는다. 원본 0.7 앱은 운영 주소에 고정되었으므로 오프라인 코드 복사 방식만 사용한다.
+- 명시적인 `[pilot-release] [apk] [ios-device] [ios-intel]` 커밋은 별도 Railway 파일럿의 고정 공개 환경 지문을 검증한 뒤 Android APK 2종과 서명 전 iPhone IPA 2종을 빌드한다. `pilot-release.json`은 인증 정보가 아닌 공개 증명값이며 실시간 원본 검증 실패 시 빌드를 중단하고 실행 앱에서도 동일 지문을 확인한다. 이 모드는 운영 OS 연결 불가; 일반 demo/수동 빌드 경로 불변.
+- 네 패키지 모두 성공해야 단일 설치 후보 artifact와 SHA-256 manifest를 생성한다. 앱 설치/실기기 검증 및 iOS 개인 서명은 별도이며 실제 고객 정보 사용 금지.
 
 기준: 2026.12.29 / OS 검증 커밋 5d8bdc83a98497d9aa11b7ee88c13383d4d944ec / 공통기준 v3.
 

@@ -363,15 +363,25 @@ test('explicit native build mode fails closed rather than silently falling back 
  for(const args of [['pilot','',''],['pilot','https://pilot.example.test',''],['demo','https://pilot.example.test',id],['demo','',id],['','',id],['unknown','','']])assert.notEqual(run(...args).status,0,args.join(','));
  const demo=run('demo','','');assert.equal(demo.status,0,demo.stderr);assert.equal(JSON.parse(demo.stdout).extra.mode,'demo');
  const pilot=run('pilot','https://pilot.example.test',id);assert.equal(pilot.status,0,pilot.stderr);
- const cfg=JSON.parse(pilot.stdout);assert.equal(cfg.extra.mode,'pilot');assert.equal(cfg.version,'0.36.0');assert.ok(!pilot.stdout.includes(id));
+ const cfg=JSON.parse(pilot.stdout);assert.equal(cfg.extra.mode,'pilot');assert.equal(cfg.version,'0.37.0');assert.ok(!pilot.stdout.includes(id));
+});
+test('explicit pinned pilot release uses the public fingerprint and refuses override or demo use',()=>{
+ const {spawnSync}=require('node:child_process'),release=require('../mobile/pilot-release.json'),cwd=require('node:path').resolve(__dirname,'..');
+ const run=(mode,flag,url='',id='',role='store')=>spawnSync(process.execPath,['-e',"console.log(JSON.stringify(require('./mobile/app.config.js').expo))"],{cwd,encoding:'utf8',env:{...process.env,BV_ROLE:role,BV_BUILD_MODE:mode,BV_PILOT_RELEASE:flag,BV_PILOT_URL:url,BV_PILOT_INSTANCE_ID:id}});
+ for(const role of ['customer','store']){
+  const a=run('pilot','1','','',role);assert.equal(a.status,0,a.stderr);
+  const e=JSON.parse(a.stdout);assert.equal(e.version,release.version);assert.deepEqual(e.extra,{role,pilot:release.origin,pilotFingerprint:release.instanceFingerprint,mode:'pilot'});assert.equal(e.ios.bundleIdentifier,role==='store'?'com.bettervision.pro':'com.bettervision.customer');
+ }
+ for(const a of [run('demo','1'),run('','1'),run('pilot','1','https://other.example.test'),run('pilot','1','','11111111-1111-4111-8111-111111111111'),run('pilot','true')])assert.notEqual(a.status,0);
+ const d=run('demo','0');assert.equal(d.status,0,d.stderr);assert.equal(JSON.parse(d.stdout).extra.pilot,'');
 });
 test('native build preflight checks both role identity and live pilot proof before compiling',async()=>{
  const {verifyBuild}=require('../mobile/scripts/verify-build.cjs');
  const origin='https://isolated.example.test',fingerprint='c'.repeat(64);
  for(const role of ['customer','store']){
   const bundleId=role==='store'?'com.bettervision.pro':'com.bettervision.customer';
-  const cfg={version:'0.36.0',ios:{bundleIdentifier:bundleId},android:{package:bundleId},extra:{role,mode:'demo',pilot:'',pilotFingerprint:''}};
-  assert.deepEqual(await verifyBuild(cfg,{fetcher:()=>assert.fail('demo made network request')}),{role,mode:'demo',version:'0.36.0',bundleId});
+  const cfg={version:'0.37.0',ios:{bundleIdentifier:bundleId},android:{package:bundleId},extra:{role,mode:'demo',pilot:'',pilotFingerprint:''}};
+  assert.deepEqual(await verifyBuild(cfg,{fetcher:()=>assert.fail('demo made network request')}),{role,mode:'demo',version:'0.37.0',bundleId});
   await assert.rejects(verifyBuild({...cfg,extra:{...cfg.extra,pilot:origin}}),/Demo contains/);
   await assert.rejects(verifyBuild({...cfg,android:{package:'wrong'}}),/bundle identity/);
   const live={...cfg,extra:{...cfg.extra,mode:'pilot',pilot:origin,pilotFingerprint:fingerprint}};
