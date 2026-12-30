@@ -283,3 +283,33 @@ test('visit completion requires arrival and never creates an order or payment',a
  await api(p.login,{});const b=await api(p.booking,{store:'테스트점',date:'2027-01-02',time:'14:00',name:'가상 고객'});
  assert.throws(()=>mock.finishBooking(b.booking.id));await api(p.staffLogin,{});assert.throws(()=>mock.finishBooking(b.booking.id));mock.checkin(b.booking.id);mock.finishBooking(b.booking.id);assert.equal((await api(p.me)).demoBookings[0].status,'방문 완료');
 });
+
+
+test('native pilot connection requires a matching isolated database proof',async()=>{
+ const {verifyPilotConnection}=require('../mobile/pilot-connection'),origin='https://pilot.example.test',fingerprint='a'.repeat(64);
+ const target=origin+'/api/mobile/pilot-status',proof={ok:true,contract:'BV-MOBILE-PILOT-1',instanceFingerprint:fingerprint};
+ const r=(changes={})=>({status:200,ok:true,url:target,redirected:false,json:async()=>proof,...changes});
+ assert.equal(await verifyPilotConnection(origin,fingerprint,{fetcher:async(url,options)=>{
+  assert.equal(url,target);assert.equal(options.credentials,'omit');assert.equal(options.redirect,'error');assert.equal(options.cache,'no-store');return r();
+ }}),true);
+ for(const fake of [r({status:404,ok:false}),r({url:'https://wrong.example.test/api/mobile/pilot-status'}),r({redirected:true}),r({json:async()=>({...proof,instanceFingerprint:'b'.repeat(64)})}),r({json:async()=>({...proof,contract:'old'})}),r({json:async()=>({...proof,extra:'unexpected'})})]){
+  await assert.rejects(verifyPilotConnection(origin,fingerprint,{fetcher:async()=>fake}));
+ }
+ for(const bad of ['http://pilot.example.test','https://bettervision-os-production.up.railway.app','https://pilot.example.test/path','https://user@pilot.example.test']){
+  await assert.rejects(verifyPilotConnection(bad,fingerprint,{fetcher:()=>assert.fail('invalid origin contacted')}));
+ }
+ await assert.rejects(verifyPilotConnection(origin,'',{fetcher:()=>assert.fail('unconfigured instance contacted')}));
+ await assert.rejects(verifyPilotConnection(origin,fingerprint,{timeoutMs:5,fetcher:()=>new Promise(()=>{})}),/timeout/);
+ const controller=new AbortController();const pending=verifyPilotConnection(origin,fingerprint,{signal:controller.signal,fetcher:()=>new Promise(()=>{})});controller.abort();
+ await assert.rejects(pending,/cancelled/);
+});
+
+test('native build pins the intended instance only in isolated live mode',()=>{
+ const {spawnSync}=require('node:child_process'),{createHash}=require('node:crypto');
+ const run=(url,id,role='customer')=>spawnSync(process.execPath,['-e',"console.log(JSON.stringify(require('./mobile/app.config.js').expo.extra))"],{cwd:require('node:path').resolve(__dirname,'..'),encoding:'utf8',env:{...process.env,BV_ROLE:role,BV_PILOT_URL:url,BV_PILOT_INSTANCE_ID:id}});
+ const id='12345678-1234-1234-1234-123456789abc';
+ let a=run('','','store');assert.equal(a.status,0,a.stderr);assert.deepEqual(JSON.parse(a.stdout),{role:'store',pilot:'',pilotFingerprint:'',mode:'demo'});
+ a=run('https://pilot.example.test',id);assert.equal(a.status,0,a.stderr);assert.deepEqual(JSON.parse(a.stdout),{role:'customer',pilot:'https://pilot.example.test',pilotFingerprint:createHash('sha256').update(id).digest('hex'),mode:'pilot'});assert.ok(!a.stdout.includes(id));
+ assert.notEqual(run('https://pilot.example.test','').status,0);
+ assert.notEqual(run('https://bettervision-os-production.up.railway.app',id).status,0);
+});

@@ -34,6 +34,11 @@ function body(req){ return new Promise(function(resolve){ let d=''; req.on('data
 
 async function api(req, res, url){
   try{
+    // Public, read-only native pilot identity probe; no staff or customer data.
+    if(url.pathname==='/api/mobile/pilot-status'){
+      if(req.method!=='GET'||process.env.PILOT_MODE!=='true'||!AUTH_ON)return send(res,404,{ok:false});
+      try{return send(res,200,await db.mobilePilotProof())}catch{return send(res,503,{ok:false})}
+    }
     // ===== 인증 게이트 (AUTH_ON일 때만) =====
     // 로그인/세션
     if(req.method==='POST' && url.pathname==='/api/login'){

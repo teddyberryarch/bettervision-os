@@ -35,6 +35,12 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             except OSError: time.sleep(.2)
             if server.poll() is not None: raise RuntimeError('pilot server exited during startup')
         else: raise RuntimeError('pilot server did not start')
+        def proof():
+            with urllib.request.urlopen(base+'/api/mobile/pilot-status',timeout=10) as r:
+                assert r.status==200 and 'no-store' in r.headers['Cache-Control']
+                return json.load(r)
+        expected_proof={'ok':True,'contract':'BV-MOBILE-PILOT-1','instanceFingerprint':hashlib.sha256(env['PILOT_INSTANCE_ID'].encode()).hexdigest()}
+        assert proof()==expected_proof
         with sync_playwright() as pw:
             browser=pw.chromium.launch()
             headers={'Content-Type':'application/json','X-BV-Identity':'1','X-BV-Visit':'1','X-BV-Master':'1','X-BV-Pos':'1'}
@@ -244,6 +250,19 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/pro/workorders')['items']);assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/care')['cases']);assert not any(x['id']==cid for x in call(staff,'/api/identity/crm')['customers'])
             assert not errors, errors
             browser.close()
+        # In a disposable database only: an incorrect marker must invalidate the proof even after startup.
+        def set_marker(value):
+            subprocess.run(['psql', db, '-v', 'ON_ERROR_STOP=1', '-c', "UPDATE bv_pilot_environment SET instance_id='"+value+"' WHERE singleton=true"],check=True,capture_output=True)
+        set_marker(uid())
+        try:
+            try:
+                proof()
+                raise AssertionError('Proof accepted a mismatched database marker')
+            except urllib.error.HTTPError as e:
+                assert e.code==503 and json.load(e)=={'ok':False}
+        finally:
+            set_marker(env['PILOT_INSTANCE_ID'])
+        assert proof()==expected_proof
         print('mobile LIVE: strict isolated PostgreSQL: reservations, intake/self evidence, exam, production, fitting/delivery/feedback, favorites, OS A/S and aftercare, CRM and consent-scoped browser journeys passed')
     except Exception:
         logs.seek(0); print(logs.read().decode('utf-8','replace')[-2500:]); raise

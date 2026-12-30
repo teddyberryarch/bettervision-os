@@ -33,6 +33,7 @@ test('Authenticated HTTP pilot: registration to delivery, adjustment, CRM and st
       const r=await fetch(base+path,{method,headers:{...(cookie?{cookie}:{}),...(body?{'content-type':'application/json','x-bv-visit':'1','x-bv-master':'1','x-bv-pos':'1','x-bv-identity':'1'}:{})},...(body?{body:JSON.stringify(body)}:{})});
       const d=await r.json();assert.equal(r.status,expect,method+' '+path+': '+JSON.stringify(d));return {d,r};
     };
+    assert.deepEqual((await req('GET','/api/mobile/pilot-status',null,undefined,404)).d,{ok:false});
     const login=async(username,pass)=>(await req('POST','/api/login',null,{username,pass})).r.headers.get('set-cookie').split(';')[0];
     const store=await login('seongsu',sp),other=await login('hongdae',sp),hq=await login('hq',hp);
     assert.equal((await req('GET','/api/customers',store)).d.customers.length,0);

@@ -3,7 +3,7 @@
 운영 Railway 프로젝트/DB와 분리된 신규 서비스 및 신규 PostgreSQL. 실제 계정/서비스를 생성하거나 기존 운영 환경을 변경하지 않았다. 실제 고객 데이터 전에 안경사 실측·권한·법률 및 동의 문구·백업 보존/삭제 정책을 검토한다.
 
 ## 별도 환경 준비
-- 검증 브랜치 bv/pilot-batch-20261227의 원하는 검증 커밋에서 **별도** Railway 서비스 및 별도 PostgreSQL 생성. 운영 DATABASE_URL을 복사하지 않는다.
+- OS 검증은 bv/pilot-batch-20261227, 모바일 통합 검증은 bv/mobile-mvp-20261229의 검증된 커밋에서 **별도** Railway 서비스 및 별도 PostgreSQL 생성. 운영 DATABASE_URL을 복사하지 않는다.
 - 해당 DB 연결 문자열, PILOT_INSTANCE_ID (고유 UUID), AUTH_ON=true, DEMO_SEED=off, PILOT_MODE=true 설정. 최초 bootstrap용 PILOT_ADMIN_USER (개별 영문 소문자 ID; 공용 hq/store 계정과 다른 값) / PILOT_ADMIN_PASS (12자 이상) 비밀환경변수. 실제 비밀번호를 소스·문서·로그·대화에 기재하지 않는다.
 - 기본 DB TLS는 인증서 검증. 사설 CA가 필요하면 PILOT_CA_FILE. PGSSL=off는 로컬 또는 명시된 사설 연결(PILOT_PRIVATE_NETWORK=true)에서만 가능하며 실제 네트워크는 운영자 확인.
 - 동일 설정으로 단 한 번 빈 DB를 명시적으로 등록: `node scripts/pilot-db.js init`. 사용자 데이터가 존재하는 DB에서는 거부.
@@ -28,3 +28,7 @@
 - 암호화 인증 후 데이터 복원, 대상 마커를 새 UUID로 변경, 모든 기존 세션·초대 토큰 폐기. 원본 데이터베이스에는 쓰지 않는다.
 - 대상 환경의 DATABASE_URL과 PILOT_INSTANCE_ID를 새 대상 값으로 변경, verify 후 서버 실행. 실제 가상 고객 업무를 재검증.
 - 테스트는 일회용 로컬 PostgreSQL 인스턴스의 격리 DB에서만 자동화한다. 운영 백업/복구 완료라고 보고하지 않는다.
+
+## 모바일 파일럿 앱
+- HTTPS origin을 `BV_PILOT_URL`, 해당 DB 마커 UUID를 `BV_PILOT_INSTANCE_ID`로 지정해 빌드. UUID의 SHA-256 지문만 앱에 포함되며 비밀번호나 DB URL은 포함하지 않는다. `GET /api/mobile/pilot-status`가 현재 격리 DB의 마커를 재검증하며 일치하지 않으면 앱이 WebView를 열지 않는다. 인증과 권한 검사를 대체하지 않는다. 복원 후 새 마커로 재빌드해야 한다.
+- 가상 계정으로 두 앱의 연결 확인 후 실기기와 현장 테스트를 진행한다. 운영과 별도 환경에 대한 실제 배포는 이 문서의 실행과 구분한다.
