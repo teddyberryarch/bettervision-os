@@ -275,7 +275,7 @@ try:
         assert not api_requests,api_requests
         page.close()
         # Separate examination entry reuses the actual optician wizard but must not reach API.
-        page=browser.new_page(viewport={"width":1280,"height":900}); api_requests=[]
+        context=browser.new_context(viewport={"width":1280,"height":900}); page=context.new_page(); api_requests=[]
         page.context.on("request",lambda r: api_requests.append(r.url) if "/api/" in r.url else None)
         page.goto(base+"exam&lab=1&sample=completed")
         page.get_by_role("heading",name="검안실",exact=True).wait_for()
@@ -302,7 +302,7 @@ try:
         assert "chart-display.html?" in patient.url and "station=1&demo=1" in patient.url
         chart.get_by_text("환자 화면 연결됨",exact=False).wait_for()
         assert not api_requests,api_requests
-        patient.close();chart.close();exam.close();page.close()
+        patient.close();chart.close();exam.close();context.close()
         # A fresh numeric-only camera handoff cannot fabricate a temple measurement.
         page=browser.new_page(viewport={"width":390,"height":844})
         page.goto(base+"customer&lab=1&sample=completed")
