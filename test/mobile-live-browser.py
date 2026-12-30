@@ -99,7 +99,11 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             assert any(x['id']==b['id'] and x['customer_id']==cid and x['date']==date and x['name']==name for x in call(staff,'/api/identity/reservations')['bookings'])
             call(consumer,'/api/identity/reservations',expected=401);assert not call(other,'/api/identity/reservations')['bookings'];assert not call(other_customer,'/api/identity/customer/me')['bookings'];post(other_customer,'/api/identity/customer/reservations/cancel',{'id':b['id']},403);post(other,'/api/identity/reservations/check-in',{'id':b['id']},403)
             pro.reload();pro.get_by_role('button',name='예약 확인').click();pro.get_by_text('예약 #'+str(b['id'])+' · 신규 안경',exact=True).wait_for(timeout=15000);pro.get_by_text(name+' · '+date,exact=False).wait_for(timeout=15000)
-            pro.locator('form[data-form=booking-filter] input[name=date]').fill((datetime.date.today()+datetime.timedelta(days=3)).isoformat());pro.get_by_role('button',name='선택 날짜 조회').click();pro.get_by_text('일정 조회 완료 · '+(datetime.date.today()+datetime.timedelta(days=3)).isoformat(),exact=True).wait_for();pro.get_by_text('예약 기록이 없습니다.',exact=True).wait_for()
+            empty_date=(datetime.date.today()+datetime.timedelta(days=3)).isoformat()
+            assert not call(staff,'/api/identity/reservations?date='+empty_date)['bookings']
+            assert any(x['id']==b['id'] for x in call(staff,'/api/identity/reservations?date='+date)['bookings'])
+            pro.locator('form[data-form=booking-filter] input[name=date]').wait_for()
+            pro.locator('form[data-form=booking-filter] input[name=date]').fill(empty_date);pro.get_by_role('button',name='선택 날짜 조회').click();pro.get_by_text('일정 조회 완료 · '+empty_date,exact=True).wait_for();pro.get_by_text('예약 기록이 없습니다.',exact=True).wait_for()
             pro.locator('form[data-form=booking-filter] input[name=date]').fill(date);pro.get_by_role('button',name='선택 날짜 조회').click();pro.get_by_text('일정 조회 완료 · '+date,exact=True).wait_for();pro.get_by_text('예약 #'+str(b['id'])+' · 신규 안경',exact=True).wait_for()
             pro.get_by_role('button',name='방문 확인').click();pro.get_by_text('방문 확인 완료').wait_for();assert call(consumer,'/api/identity/customer/me')['bookings'][0]['status']=='매장 방문'
             # Capacity and replay: mobile and existing public route share the same reservation table/lock.
