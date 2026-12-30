@@ -238,6 +238,9 @@ async function api(req,res,url,staff,pool,auth,stores,customerToken,secure){
   if(req.method==='POST'&&path==='/reservations/check-in'){
    const v=await parse(req),reservations=require('./mobile-reservations');return send(200,await transaction(pool,async q=>{const cid=await reservations.ownedCustomer(q,staff.store,v),c=await customerConsent(q,cid,staff.store),r=await reservations.checkIn(q,c,v);await audit(q,staff.username,'reservation_check_in',r.booking.id,c.store);return r}));
   }
+  if(req.method==='POST'&&path==='/reservations/complete'){
+   const v=await parse(req),reservations=require('./mobile-reservations');return send(200,await transaction(pool,async q=>{const cid=await reservations.ownedCustomer(q,staff.store,v),c=await customerConsent(q,cid,staff.store),r=await reservations.completeVisit(q,c,v);await audit(q,staff.username,'reservation_visit_complete',r.booking.id,c.store);return r}));
+  }
   if(req.method==='GET'&&path==='/feedback')return send(200,await inbox(pool,staff));
   if(req.method==='POST'&&path==='/feedback/seen')return send(200,await acknowledge(pool,staff,await parse(req)));
   if(req.method==='GET'&&path==='/care')return send(200,await require('./mobile-care').staffView(qfn(pool),staff.store));

@@ -34,6 +34,9 @@ async function cancel(q,c,v){const id=bookingId(v);const [old]=await q('SELECT '
 async function listStaff(q,store,date){check(!date||dateOK(date));return q("SELECT "+fields+",name,customer_id FROM bookings b WHERE store=$1 AND ($2::text IS NULL OR date=$2) AND (b.customer_id IS NULL OR EXISTS(SELECT 1 FROM customers c JOIN LATERAL(SELECT required FROM consents WHERE customer_id=c.id ORDER BY id DESC LIMIT 1) v ON v.required WHERE c.id=b.customer_id AND c.store=b.store)) ORDER BY date,time,id LIMIT 100",[store,date||null])}
 async function ownedCustomer(q,store,v){const id=bookingId(v);const [b]=await q('SELECT customer_id FROM bookings WHERE id=$1 AND store=$2',[id,store]);check(b?.customer_id,'연결된 해당 매장 예약을 확인하세요.',403);return b.customer_id}
 async function checkIn(q,c,v){const id=bookingId(v);const [old]=await q('SELECT '+fields+' FROM bookings WHERE id=$1 AND customer_id=$2 AND store=$3 FOR UPDATE',[id,c.id,c.store]);check(old,'해당 매장 예약을 확인하세요.',403);if(old.status==='매장 방문')return {ok:true,booking:old};check(old.status==='예약 접수','접수된 예약만 방문 처리할 수 있습니다.',409);const [booking]=await q("UPDATE bookings SET status='매장 방문' WHERE id=$1 RETURNING "+fields,[id]);return {ok:true,booking}}
+// Closing an appointment is independent of processing, dispensing and payment.
+// A confirmed arrival must exist. Never attach this visit to a guessed order.
+async function completeVisit(q,c,v){const id=bookingId(v);const [old]=await q('SELECT '+fields+' FROM bookings WHERE id=$1 AND customer_id=$2 AND store=$3 FOR UPDATE',[id,c.id,c.store]);check(old,'해당 매장 예약을 확인하세요.',403);if(old.status==='방문 완료')return {ok:true,booking:old};check(old.status==='매장 방문','방문 확인 후에만 완료할 수 있습니다.',409);const [booking]=await q("UPDATE bookings SET status='방문 완료' WHERE id=$1 RETURNING "+fields,[id]);return {ok:true,booking}}
 // The existing public booking endpoint uses the same slot lock as the app.
 async function insertLegacy(pool,b){const client=await pool.connect();try{await client.query('BEGIN');const q=async(s,p)=>(await client.query(s,p)).rows;if(!await lockSlot(q,b)){await client.query('ROLLBACK');return null}const [row]=await q('INSERT INTO bookings(store,date,time,name,phone) VALUES($1,$2,$3,$4,$5) RETURNING store,date,time,name,phone',[b.store,b.date,b.time,b.name,b.phone||'']);await client.query('COMMIT');return row}catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}}
 // One read-only projection for both customer and staff lists. The underlying
@@ -44,4 +47,4 @@ const orderProgressSQL=`CASE WHEN EXISTS(SELECT 1 FROM bv_eyewear b WHERE b.cust
 async function listOrders(q,c){return q(`SELECT w.id,w.frame,w.lens,w.created_at,
  ${orderProgressSQL} AS status
  FROM workorders w WHERE w.customer_id=$1 AND w.store=$2 ORDER BY w.id DESC LIMIT 50`,[c.id,c.store])}
-module.exports={CAP,PURPOSES,dateOK,validate,ensure,availability,listCustomer,create,cancel,listStaff,ownedCustomer,checkIn,insertLegacy,listOrders,orderProgressSQL};
+module.exports={CAP,PURPOSES,dateOK,validate,ensure,availability,listCustomer,create,cancel,listStaff,ownedCustomer,checkIn,completeVisit,insertLegacy,listOrders,orderProgressSQL};

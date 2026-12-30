@@ -269,3 +269,17 @@ test('customer and staff use exactly the same persisted order progress projectio
  assert.match(R.orderProgressSQL,/b\.customer_id=w\.customer_id AND b\.store=w\.store AND b\.order_id=w\.id AND b\.pair_id IS NULL/);
  assert.match(R.orderProgressSQL,/f\.customer_id=w\.customer_id AND f\.store=w\.store AND f\.workorder_id=w\.id/);
 });
+test('visit completion requires arrival and never creates an order or payment',async()=>{
+ const R=require('../mobile-reservations'),c={id:11,store:'성수점'},calls=[];
+ let status='예약 접수';const q=async(sql,params)=>{calls.push({sql,params});if(sql.startsWith('UPDATE'))status='방문 완료';return [{id:7,status}]};
+ await assert.rejects(R.completeVisit(q,c,{id:7}),e=>e.status===409);assert.equal(calls.length,1);
+ assert.deepEqual(calls[0].params,[7,11,'성수점']);status='매장 방문';
+ assert.equal((await R.completeVisit(q,c,{id:7})).booking.status,'방문 완료');
+ const updates=()=>calls.filter(x=>x.sql.startsWith('UPDATE')).length;assert.equal(updates(),1);
+ assert.equal((await R.completeVisit(q,c,{id:7})).booking.status,'방문 완료');assert.equal(updates(),1);
+ assert.ok(calls.every(x=>!(/workorders|sales|fit_results/.test(x.sql))));
+ await assert.rejects(R.completeVisit(async()=>[],c,{id:7}),e=>e.status===403);
+ const mock=M.demo(),api=M.transport({mock}),p=M.paths;
+ await api(p.login,{});const b=await api(p.booking,{store:'테스트점',date:'2027-01-02',time:'14:00',name:'가상 고객'});
+ assert.throws(()=>mock.finishBooking(b.booking.id));await api(p.staffLogin,{});assert.throws(()=>mock.finishBooking(b.booking.id));mock.checkin(b.booking.id);mock.finishBooking(b.booking.id);assert.equal((await api(p.me)).demoBookings[0].status,'방문 완료');
+});

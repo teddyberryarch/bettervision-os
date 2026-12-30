@@ -227,8 +227,14 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             assert call(consumer,'/api/identity/customer/me')['pickups'][0]['status']=='상담 완료'
             post(consumer,pickup_path+'/cancel',{'id':pickup['id']},409)
             assert len(call(consumer,'/api/identity/customer/me')['orders'])==1
+            complete_visit='/api/identity/reservations/complete'
+            post(other,complete_visit,{'id':b['id']},403);post(ops,complete_visit,{'id':b['id']},403);post(consumer,complete_visit,{'id':b['id']},401)
+            post(staff,complete_visit,{'id':b2['id']},409)
+            pro.once('dialog',lambda d:d.accept());pro.locator('[data-action="complete-booking:'+str(b['id'])+'"]').click();pro.get_by_text('방문 일정 완료 기록',exact=True).wait_for()
+            assert post(staff,complete_visit,{'id':b['id']})['booking']['status']=='방문 완료'
+            complete_profile=call(consumer,'/api/identity/customer/me');assert any(x['id']==b['id'] and x['status']=='방문 완료' for x in complete_profile['bookings']);assert len(complete_profile['orders'])==1
             pro.get_by_role('button',name='고객',exact=True).click();pro.get_by_role('button',name=name,exact=False).click();pro.get_by_role('heading',name=name+'님').wait_for()
-            post(staff,'/api/consent',{'customer_id':cid,'required':False,'marketing':False},201);call(consumer,'/api/identity/customer/me',expected=409);call(consumer,availability,expected=409);call(staff,visit,expected=409);call(staff,entry,expected=409);call(staff,qentry,expected=409);call(staff,pentry,expected=409);assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/reservations')['bookings'])
+            post(staff,'/api/consent',{'customer_id':cid,'required':False,'marketing':False},201);call(consumer,'/api/identity/customer/me',expected=409);call(consumer,availability,expected=409);call(staff,visit,expected=409);call(staff,entry,expected=409);call(staff,qentry,expected=409);call(staff,pentry,expected=409);post(staff,complete_visit,{'id':b['id']},409);assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/reservations')['bookings'])
             pro.get_by_role('button',name='업무 정보 새로고침',exact=True).click();pro.get_by_role('heading',name='고객 업무',exact=True).wait_for();assert pro.get_by_role('heading',name=name+'님').count()==0;assert pro.get_by_text('PD 63.5 mm',exact=False).count()==0;pro.get_by_role('button',name='고객 선택',exact=True).wait_for()
             pro.route('**/api/me',lambda route:route.abort());pro.get_by_role('button',name='계정',exact=True).click();pro.get_by_role('button',name='새로고침',exact=True).click();pro.get_by_text('매장 권한 확인에 실패했습니다.',exact=False).wait_for();pro.get_by_role('heading',name='로그인',exact=True,level=1).wait_for();pro.unroute('**/api/me')
             assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/pro/workorders')['items']);assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/care')['cases']);assert not any(x['id']==cid for x in call(staff,'/api/identity/crm')['customers'])
