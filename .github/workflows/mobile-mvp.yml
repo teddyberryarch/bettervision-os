@@ -79,6 +79,9 @@ jobs:
   android-preview:
     if: github.ref_name == 'bv/mobile-mvp-20261229' && ((github.event_name == 'workflow_dispatch' && inputs.platform != 'ios') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[apk]')))
     needs: [contracts, live-pilot]
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -87,6 +90,7 @@ jobs:
     timeout-minutes: 35
     env:
       BV_ROLE: ${{ matrix.role }}
+      BV_RETRY_039: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[pilot-release]') && contains(github.event.head_commit.message, '[retry-039]') && '1' || '0' }}
       BV_BUILD_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.build_mode || (github.event_name == 'push' && contains(github.event.head_commit.message, '[pilot-release]') && 'pilot' || 'demo') }}
       BV_PILOT_RELEASE: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[pilot-release]') && '1' || '0' }}
       BV_PILOT_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.pilot_url || '' }}
@@ -96,6 +100,34 @@ jobs:
         working-directory: mobile
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Verify exact previous APK source for one-time 0.39 runtime retry
+        if: env.BV_RETRY_039 == '1'
+        working-directory: .
+        run: |
+          set -euo pipefail
+          base=61385f596f1b6ba36c6a53e718d30f90e7d3a2a6
+          test "$(git rev-parse HEAD^)" = "$base"
+          test "$(git diff --name-only "$base" HEAD)" = ".github/workflows/mobile-mvp.yml"
+          echo "Only CI changed; reusing exact previously verified 0.39 APK source."
+      - uses: actions/download-artifact@v4
+        if: env.BV_RETRY_039 == '1'
+        with:
+          name: bettervision-${{ matrix.role }}-pilot-apk
+          path: mobile/android/app/build/outputs/apk/release
+          run-id: 52844157691
+          github-token: ${{ github.token }}
+      - name: Verify reused APK against previous runtime SHA256
+        if: env.BV_RETRY_039 == '1'
+        run: |
+          set -euo pipefail
+          case "$BV_ROLE" in
+            customer) sha=03f4c55f282996c36da18b8522a7fdace46f3c8c9ecbf154b8270944f114f983;;
+            store) sha=0798299402f8cc05934798e4cf736908c2f87ca9b627dcaff91e654d742f0647;;
+            *) exit 1;;
+          esac
+          printf '%s  %s\n' "$sha" android/app/build/outputs/apk/release/app-release.apk | sha256sum -c -
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -115,7 +147,9 @@ jobs:
           command -v sdkmanager
           sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - run: npm install --no-audit --no-fund
+        if: env.BV_RETRY_039 != '1'
       - name: Inspect installed native URL getter support
+        if: env.BV_RETRY_039 != '1'
         run: |
           node - <<'NODE'
           const fs=require('node:fs'),path='node_modules/react-native/Libraries/Blob/URL.js';
@@ -127,9 +161,13 @@ jobs:
           }
           NODE
       - run: npm run export:android
+        if: env.BV_RETRY_039 != '1'
       - run: npm run export:ios
+        if: env.BV_RETRY_039 != '1'
       - run: npx expo prebuild --platform android --no-install
+        if: env.BV_RETRY_039 != '1'
       - run: bash ./gradlew assembleRelease -x lint
+        if: env.BV_RETRY_039 != '1'
         working-directory: mobile/android
       - run: |
           apk="android/app/build/outputs/apk/release/app-release.apk"
@@ -267,6 +305,8 @@ jobs:
           path: pilot-artifacts
           merge-multiple: false
       - name: Verify and assemble all four packages from this release
+        env:
+          BV_RETRY_039: ${{ contains(github.event.head_commit.message, '[retry-039]') && '1' || '0' }}
         run: |
           set -euo pipefail
           python3 mobile/scripts/package-pilot.py pilot-artifacts pilot-release "$GITHUB_SHA"
@@ -277,8 +317,15 @@ jobs:
           assert m['sourceCommit']==os.environ['GITHUB_SHA'] and m['version']=='0.39.0'
           assert m['deviceInstallationVerified'] is False
           m['androidEmulatorPilotVerified']=True
-          m['androidBuildAndEmulatorRun']=os.environ['GITHUB_RUN_ID']
+          m['androidEmulatorRun']=os.environ['GITHUB_RUN_ID']
           m['iosBuildRun']=os.environ['GITHUB_RUN_ID']
+          if os.environ['BV_RETRY_039']=='1':
+              m['androidBuildRun']='52844157691'
+              m['androidBuildSourceCommit']='61385f596f1b6ba36c6a53e718d30f90e7d3a2a6'
+              m['androidBinaryReusedAfterSourceDiffAndSHA256Check']=True
+          else:
+              m['androidBuildRun']=os.environ['GITHUB_RUN_ID']
+              m['androidBuildSourceCommit']=os.environ['GITHUB_SHA']
           p.write_text(json.dumps(m,indent=2)+'\n','utf-8')
           PY
       - uses: actions/upload-artifact@v4
@@ -349,7 +396,7 @@ jobs:
           gpu=swiftshader_indirect
           if grep -Eq '(^|[[:space:]])swiftshader([[:space:]:]|$)' "$out/gpu-modes.log"; then gpu=swiftshader; fi
           echo "Selected GPU mode: $gpu"
-          "$emulator" -avd bv_runtime -no-window -no-audio -no-boot-anim -no-snapshot -gpu "$gpu" -accel on >"$out/emulator.log" 2>&1 &
+          "$emulator" -avd bv_runtime -no-window -no-audio -no-boot-anim -no-snapshot -gpu "$gpu" -accel on -memory 4096 -cores 2 >"$out/emulator.log" 2>&1 &
           pid=$!
           trap 'echo "Boot failed"; tail -n 120 "$out/emulator.log" || true; timeout 15 adb devices -l || true' ERR
           booted=0
@@ -360,7 +407,12 @@ jobs:
             sleep 3
           done
           test "$booted" = 1
+          adb shell input keyevent 224
+          adb shell wm dismiss-keyguard
           adb shell input keyevent 82
+          # Allow Android services a brief settle window; keep real app crash dialogs visible.
+          sleep 15
+          adb shell am force-stop com.google.android.apps.nexuslauncher || true
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
@@ -392,6 +444,24 @@ jobs:
           assert "연결 확인 중" not in text and "다시 연결" not in text, "connection pending or failed"
           print("Verified anonymous pilot UI:", role, expected, flush=True)
           PY
+          cat > "$out/recover-launcher.py" <<'PY'
+          # Dismiss only the specific system Pixel Launcher ANR observed in 0.39.
+          # Never dismiss a BetterVision app crash or a generic error.
+          import re, sys, xml.etree.ElementTree as ET
+          nodes = list(ET.parse(sys.argv[1]).getroot().iter("node"))
+          if not any(n.get("text") in ("Pixel Launcher isn't responding", "Pixel Launcher isn’t responding") for n in nodes):
+              sys.exit(1)
+          buttons = [n for n in nodes if n.get("text") == "Close app" and n.get("package") in ("android", "com.android.systemui")]
+          if len(buttons) != 1:
+              sys.exit(1)
+          m = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", buttons[0].get("bounds", ""))
+          if not m:
+              sys.exit(1)
+          x1, y1, x2, y2 = map(int, m.groups())
+          if x2 <= x1 or y2 <= y1:
+              sys.exit(1)
+          print((x1+x2)//2, (y1+y2)//2)
+          PY
           failed=0
           for role in customer store; do
             pkg=com.bettervision.customer
@@ -406,11 +476,22 @@ jobs:
             case "$component" in "$pkg/"*) ;; *) echo "Unexpected launcher $component"; exit 1;; esac
             adb shell am start -W -n "$component" | tee "$out/$role-start.log"
             grep -Eq '^Status: ok' "$out/$role-start.log"
+            adb shell am force-stop com.google.android.apps.nexuslauncher || true
             sleep 8
             passed=0
             for attempt in $(seq 1 6); do
               echo "Checking $role app, attempt $attempt"
               if timeout 20 adb shell uiautomator dump /sdcard/bv_ui.xml && adb pull /sdcard/bv_ui.xml "$out/$role-ui.xml"; then
+                if coords="$(python3 "$out/recover-launcher.py" "$out/$role-ui.xml")"; then
+                  echo "Recovering observed system Pixel Launcher ANR (attempt $attempt); app check not passed."
+                  cp "$out/$role-ui.xml" "$out/$role-launcher-anr-$attempt.xml"
+                  read -r x y <<< "$coords"
+                  adb shell input tap "$x" "$y"
+                  adb shell am force-stop com.google.android.apps.nexuslauncher || true
+                  adb shell am start -W -n "$component" | tee -a "$out/$role-start.log"
+                  sleep 8
+                  continue
+                fi
                 if python3 "$out/check-ui.py" "$out/$role-ui.xml" "$role" 2>&1 | tee -a "$out/$role-ui-check.log"; then passed=1; break; fi
               fi
               sleep 8
