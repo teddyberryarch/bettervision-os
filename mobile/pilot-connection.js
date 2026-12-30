@@ -32,6 +32,11 @@ function pilotPath(origin,url){
 function pilotErrorCode(error){
  return error instanceof PilotConnectionError&&Object.prototype.hasOwnProperty.call(errorMessages,error.code)?error.code:'P00';
 }
+function validatePilotProof(fingerprint,v){
+ if(!v||v.ok!==true||v.contract!==contract||Object.keys(v).sort().join(',')!=='contract,instanceFingerprint,ok')throw new PilotConnectionError('P05');
+ if(v.instanceFingerprint!==fingerprint)throw new PilotConnectionError('P06');
+ return true;
+}
 async function verifyPilotConnection(origin,fingerprint,{fetcher=fetch,signal,timeoutMs=8000}={}){
  if(!isPilotOrigin(origin)||!/^[a-f0-9]{64}$/.test(fingerprint||''))throw new PilotConnectionError('P01');
  const target=origin+'/api/mobile/pilot-status';
@@ -51,11 +56,9 @@ async function verifyPilotConnection(origin,fingerprint,{fetcher=fetch,signal,ti
    if(r.url!==target||r.redirected)throw new PilotConnectionError('P04');
    let v;
    try{v=await r.json()}catch{throw new PilotConnectionError('P05')}
-   if(!v||v.ok!==true||v.contract!==contract||Object.keys(v).sort().join(',')!=='contract,instanceFingerprint,ok')throw new PilotConnectionError('P05');
-   if(v.instanceFingerprint!==fingerprint)throw new PilotConnectionError('P06');
-   return true;
+   return validatePilotProof(fingerprint,v);
   };
   return await Promise.race([verify(),aborted,new Promise((_,reject)=>{timer=setTimeout(()=>{reject(new PilotConnectionError('P07'));controller.abort()},timeoutMs)})]);
  }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
 }
-module.exports={verifyPilotConnection,isPilotOrigin,pilotPath,pilotErrorCode};
+module.exports={verifyPilotConnection,isPilotOrigin,pilotPath,pilotErrorCode,PilotConnectionError,validatePilotProof};

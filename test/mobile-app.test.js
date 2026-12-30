@@ -363,7 +363,7 @@ test('explicit native build mode fails closed rather than silently falling back 
  for(const args of [['pilot','',''],['pilot','https://pilot.example.test',''],['demo','https://pilot.example.test',id],['demo','',id],['','',id],['unknown','','']])assert.notEqual(run(...args).status,0,args.join(','));
  const demo=run('demo','','');assert.equal(demo.status,0,demo.stderr);assert.equal(JSON.parse(demo.stdout).extra.mode,'demo');
  const pilot=run('pilot','https://pilot.example.test',id);assert.equal(pilot.status,0,pilot.stderr);
- const cfg=JSON.parse(pilot.stdout);assert.equal(cfg.extra.mode,'pilot');assert.equal(cfg.version,'0.38.0');assert.ok(!pilot.stdout.includes(id));
+ const cfg=JSON.parse(pilot.stdout);assert.equal(cfg.extra.mode,'pilot');assert.equal(cfg.version,'0.39.0');assert.ok(!pilot.stdout.includes(id));
 });
 test('explicit pinned pilot release uses the public fingerprint and refuses override or demo use',()=>{
  const {spawnSync}=require('node:child_process'),release=require('../mobile/pilot-release.json'),cwd=require('node:path').resolve(__dirname,'..');
@@ -380,8 +380,8 @@ test('native build preflight checks both role identity and live pilot proof befo
  const origin='https://isolated.example.test',fingerprint='c'.repeat(64);
  for(const role of ['customer','store']){
   const bundleId=role==='store'?'com.bettervision.pro':'com.bettervision.customer';
-  const cfg={version:'0.38.0',ios:{bundleIdentifier:bundleId},android:{package:bundleId},extra:{role,mode:'demo',pilot:'',pilotFingerprint:''}};
-  assert.deepEqual(await verifyBuild(cfg,{fetcher:()=>assert.fail('demo made network request')}),{role,mode:'demo',version:'0.38.0',bundleId});
+  const cfg={version:'0.39.0',ios:{bundleIdentifier:bundleId},android:{package:bundleId},extra:{role,mode:'demo',pilot:'',pilotFingerprint:''}};
+  assert.deepEqual(await verifyBuild(cfg,{fetcher:()=>assert.fail('demo made network request')}),{role,mode:'demo',version:'0.39.0',bundleId});
   await assert.rejects(verifyBuild({...cfg,extra:{...cfg.extra,pilot:origin}}),/Demo contains/);
   await assert.rejects(verifyBuild({...cfg,android:{package:'wrong'}}),/bundle identity/);
   const live={...cfg,extra:{...cfg.extra,mode:'pilot',pilot:origin,pilotFingerprint:fingerprint}};
@@ -412,4 +412,34 @@ test('native pilot gate works when the runtime has no browser URL getters',async
  ['P05',async()=>response({json:async()=>({ok:true})})],['P06',async()=>response({json:async()=>({...proof,instanceFingerprint:'b'.repeat(64)})})]
  ])await assert.rejects(verifyPilotConnection(origin,fingerprint,{fetcher}),e=>pilotErrorCode(e)===code);
  assert.equal(pilotErrorCode(Error('arbitrary detail')),'P00');
+});
+
+test('independent browser verifier preserves exact status URL, no redirect, nonce and fingerprint',()=>{
+ const {proofTarget,acceptBrowserProof,browserProofScript}=require('../mobile/pilot-browser-proof');
+ const {pilotErrorCode}=require('../mobile/pilot-connection');
+ const origin='https://pilot.example.test',fingerprint='a'.repeat(64),nonce='test-nonce',target=proofTarget(origin);
+ const proof={ok:true,contract:'BV-MOBILE-PILOT-1',instanceFingerprint:fingerprint};
+ const packet={ok:true,status:200,url:target,redirected:false,proof};
+ const ev=(p=packet,n=nonce,url=target)=>({url,data:JSON.stringify({nonce:n,packet:p})});
+ assert.equal(acceptBrowserProof(origin,fingerprint,nonce,ev()),true);
+ for(const [code,event] of [['P04',ev(packet,nonce,'https://wrong.example.test')],['P05',ev(packet,'stale')],['P04',ev({...packet,url:''})],['P04',ev({...packet,redirected:true})],['P04',ev({...packet,redirected:undefined})],['P03',ev({...packet,status:503})],['P06',ev({...packet,proof:{...proof,instanceFingerprint:'b'.repeat(64)}})],['P05',ev({...packet,proof:{...proof,extra:true}})]])
+  assert.throws(()=>acceptBrowserProof(origin,fingerprint,nonce,event),e=>pilotErrorCode(e)===code);
+ assert.throws(()=>proofTarget('https://bettervision-os-production.up.railway.app'),e=>pilotErrorCode(e)==='P01');
+ assert.match(browserProofScript(target,nonce),/redirect:'error'/);
+ assert.match(browserProofScript(target,nonce),/credentials:'omit'/);
+});
+test('browser proof script uses independent standard fetch and sends exact response metadata',async()=>{
+ const {browserProofScript,acceptBrowserProof}=require('../mobile/pilot-browser-proof');
+ const origin='https://pilot.example.test',fingerprint='a'.repeat(64),target=origin+'/api/mobile/pilot-status',nonce='fixture';
+ const proof={ok:true,contract:'BV-MOBILE-PILOT-1',instanceFingerprint:fingerprint};
+ const sent=[];
+ const ctx={window:{location:{href:target},ReactNativeWebView:{postMessage:data=>sent.push(data)}},AbortController,setTimeout,clearTimeout,
+  fetch:async(url,opts)=>{assert.equal(url,target);assert.equal(opts.redirect,'error');assert.equal(opts.credentials,'omit');return {status:200,ok:true,url:target,redirected:false,json:async()=>proof}}};
+ vm.runInNewContext(browserProofScript(target,nonce),ctx);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(sent.length,1);
+ assert.equal(acceptBrowserProof(origin,fingerprint,nonce,{url:target,data:sent[0]}),true);
+ vm.runInNewContext(browserProofScript(target,nonce),ctx);await new Promise(resolve=>setImmediate(resolve));assert.equal(sent.length,1);
+ ctx.window.location.href='https://wrong.example.test';vm.runInNewContext(browserProofScript(target,'other'),ctx);
+ assert.equal(JSON.parse(sent[1]).code,'P04');
 });

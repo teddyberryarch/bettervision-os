@@ -147,8 +147,8 @@ jobs:
           path: mobile/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
   ios-native:
-    if: github.ref_name == 'bv/mobile-mvp-20261229' && ((github.event_name == 'workflow_dispatch' && inputs.platform != 'android') || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[ios]') || contains(github.event.head_commit.message, '[ios-customer]') || contains(github.event.head_commit.message, '[ios-store]') || contains(github.event.head_commit.message, '[ios-device]') || contains(github.event.head_commit.message, '[ios-device-customer]') || contains(github.event.head_commit.message, '[ios-device-store]'))))
-    needs: [contracts, live-pilot]
+    if: always() && needs.contracts.result == 'success' && needs.live-pilot.result == 'success' && (needs.pilot-android-runtime.result == 'success' || (needs.pilot-android-runtime.result == 'skipped' && !contains(github.event.head_commit.message, '[pilot-runtime]'))) && github.ref_name == 'bv/mobile-mvp-20261229' && ((github.event_name == 'workflow_dispatch' && inputs.platform != 'android') || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[ios]') || contains(github.event.head_commit.message, '[ios-customer]') || contains(github.event.head_commit.message, '[ios-store]') || contains(github.event.head_commit.message, '[ios-device]') || contains(github.event.head_commit.message, '[ios-device-customer]') || contains(github.event.head_commit.message, '[ios-device-store]'))))
+    needs: [contracts, live-pilot, pilot-android-runtime]
     # Intel runner verified for unsigned ARM64 device builds; marking [ios-intel] keeps primary unchanged.
     # Use [ios-device] to build both pilot roles from the same tested revision.
     runs-on: ${{ (github.event_name == 'workflow_dispatch' && inputs.ios_runner) || (contains(github.event.head_commit.message, '[ios-intel]') && 'macos-15-intel' || 'macos-15') }}
@@ -255,8 +255,8 @@ jobs:
           if-no-files-found: error
 
   pilot-bundle:
-    if: github.ref_name == 'bv/mobile-mvp-20261229' && github.event_name == 'push' && contains(github.event.head_commit.message, '[pilot-release]')
-    needs: [android-preview, ios-native]
+    if: github.ref_name == 'bv/mobile-mvp-20261229' && github.event_name == 'push' && contains(github.event.head_commit.message, '[pilot-release]') && contains(github.event.head_commit.message, '[pilot-runtime]')
+    needs: [android-preview, ios-native, pilot-android-runtime]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -267,10 +267,23 @@ jobs:
           path: pilot-artifacts
           merge-multiple: false
       - name: Verify and assemble all four packages from this release
-        run: python3 mobile/scripts/package-pilot.py pilot-artifacts pilot-release "$GITHUB_SHA"
+        run: |
+          set -euo pipefail
+          python3 mobile/scripts/package-pilot.py pilot-artifacts pilot-release "$GITHUB_SHA"
+          python3 - <<'PY'
+          import json, os, pathlib
+          p=pathlib.Path('pilot-release/MANIFEST.json')
+          m=json.loads(p.read_text('utf-8'))
+          assert m['sourceCommit']==os.environ['GITHUB_SHA'] and m['version']=='0.39.0'
+          assert m['deviceInstallationVerified'] is False
+          m['androidEmulatorPilotVerified']=True
+          m['androidBuildAndEmulatorRun']=os.environ['GITHUB_RUN_ID']
+          m['iosBuildRun']=os.environ['GITHUB_RUN_ID']
+          p.write_text(json.dumps(m,indent=2)+'\n','utf-8')
+          PY
       - uses: actions/upload-artifact@v4
         with:
-          name: BETTERVISION-PILOT-0.38.0-four-apps
+          name: BETTERVISION-PILOT-0.39.0-four-apps
           path: pilot-release/
           if-no-files-found: error
           compression-level: 0
@@ -371,7 +384,7 @@ jobs:
           text = " ".join(labels)
           role = sys.argv[2]
           expected = "BETTERVISION PRO" if role == "store" else "BETTERVISION"
-          assert "격리 파일럿" in text and "0.38.0" in text, "native pilot toolbar absent"
+          assert "격리 파일럿" in text and "0.39.0" in text, "native pilot toolbar absent"
           assert "파일럿 · 로그인 전" in text, "anonymous verified web pilot not reached"
           assert expected in labels or (role == "store" and expected in text), "role brand absent"
           if role == "customer": assert "BETTERVISION PRO" not in text, "wrong role"
@@ -422,11 +435,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bv-runtime-out"
           timeout 15 adb devices -l >"$RUNNER_TEMP/bv-runtime-out/adb-devices.log" 2>&1 || true
           timeout 30 adb logcat -d -s AndroidRuntime >"$RUNNER_TEMP/bv-runtime-out/android-runtime.log" 2>&1 || true
+          timeout 30 adb logcat -d -s ReactNativeJS | grep -F '[BV Pilot]' | tee "$RUNNER_TEMP/bv-runtime-out/pilot-connection.log" || true
           timeout 15 adb emu kill || true
       - name: Upload screenshots and smoke evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: bettervision-0.38-pilot-android-runtime-evidence
+          name: bettervision-0.39-pilot-android-runtime-evidence
           path: ${{ runner.temp }}/bv-runtime-out
           if-no-files-found: warn

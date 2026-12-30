@@ -3,6 +3,8 @@ import {BackHandler,Platform,Pressable,StatusBar,StyleSheet,Text,View} from 'rea
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {WebView} from 'react-native-webview';
 import Constants from 'expo-constants';
+import {fetch as expoFetch} from 'expo/fetch';
+import PilotBrowserCheck from './PilotBrowserCheck';
 import demoHtml from './demo.generated';
 import {nativeHomeScript} from './native-nav';
 import {verifyPilotConnection,pilotPath,pilotErrorCode} from './pilot-connection';
@@ -17,14 +19,18 @@ const customerRoutes=new Set(['/mobile.html','/customer-chart.html','/customer-a
 const staffRoutes=new Set(['/mobile.html','/profile.html','/measure.html','/scan.html','/exam.html','/master-order.html','/workorder.html','/fit.html','/eyewear.html','/customer-enrollment.html','/store.html','/pos-connector.html','/flow.html','/counter.html','/quote.html','/login.html','/activate-account.html','/chart.html','/chart-display.html','/frames.html','/rx.html','/equipment.html','/catalog.html']);
 
 export default function App(){
- const web=useRef(null),[canBack,setCanBack]=useState(false),[onLegacy,setOnLegacy]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0),[verified,setVerified]=useState(demo);
+ const web=useRef(null),[canBack,setCanBack]=useState(false),[onLegacy,setOnLegacy]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0),[verified,setVerified]=useState(demo),[browserCheck,setBrowserCheck]=useState(false);
+ const pilotFailure=code=>setError('격리 파일럿을 확인하지 못했습니다. 서버와 앱의 환경 설정을 확인하세요. ('+code+')');
  useEffect(()=>{
   if(demo)return;
   const controller=new AbortController();
-  setVerified(false);
-  verifyPilotConnection(origin,config.pilotFingerprint,{signal:controller.signal})
-    .then(()=>{if(!controller.signal.aborted)setVerified(true)})
-    .catch(e=>{if(!controller.signal.aborted)setError('격리 파일럿을 확인하지 못했습니다. 서버와 앱의 환경 설정을 확인하세요. ('+pilotErrorCode(e)+')')});
+  setVerified(false);setBrowserCheck(false);
+  verifyPilotConnection(origin,config.pilotFingerprint,{signal:controller.signal,fetcher:expoFetch})
+    .then(()=>{if(!controller.signal.aborted){console.info('[BV Pilot] verified by ExpoFetch');setVerified(true)}})
+    .catch(e=>{if(controller.signal.aborted)return;const code=pilotErrorCode(e);
+      if(['P02','P04','P07'].includes(code)){console.info('[BV Pilot] independent WebView verification: '+code);setBrowserCheck(true)}
+      else pilotFailure(code);
+    });
   return ()=>controller.abort();
  },[reload]);
  const source=useMemo(()=>demo?{html:demoHtml.replace('__BV_ROLE__',role)}:{uri:entry},[reload]);
@@ -43,6 +49,7 @@ export default function App(){
   </View>
   {error?<View style={styles.error}><Text>{error}{demo?' 다시 시작하면 현재 가상 데이터가 초기화됩니다.':''}</Text><Pressable accessibilityRole="button" onPress={()=>{setError('');setVerified(demo);setCanBack(false);setOnLegacy(false);setReload(x=>x+1)}}><Text style={styles.action}>{demo?'시연 다시 시작':'다시 연결'}</Text></Pressable></View>:null}
   {!verified&&!error?<View style={styles.wait}><Text>격리 파일럿 연결 확인 중…</Text></View>:null}
+  {browserCheck&&!verified&&!error?<PilotBrowserCheck key={'verify-'+reload} origin={origin} fingerprint={config.pilotFingerprint} onFinish={(ok,code)=>{setBrowserCheck(false);if(ok){console.info('[BV Pilot] verified by WebView');setVerified(true)}else pilotFailure(code)}}/>:null}
   {verified?<WebView key={reload} ref={web} source={source} style={styles.web} originWhitelist={['*']} onShouldStartLoadWithRequest={allow}
    onNavigationStateChange={s=>{setCanBack(s.canGoBack);const path=pilotPath(origin,s.url);setOnLegacy(!demo&&path!==null&&path!=='/mobile.html')}} javaScriptEnabled domStorageEnabled cacheEnabled={false}
    allowFileAccess={false} allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false} mixedContentMode="never"
