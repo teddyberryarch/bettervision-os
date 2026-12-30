@@ -1,0 +1,174 @@
+name: Mobile 0.38 gated iPhone release
+on:
+  push:
+    branches: [bv/mobile-mvp-20261229]
+    paths: ['.github/workflows/mobile-pilot-gated-release.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: bv-gated-pilot-release-0.38
+  cancel-in-progress: false
+env:
+  BV_SOURCE_SHA: '8d19794b48491fc8053086f9d437f578c17e7a59'
+  BV_ANDROID_RUN: '52781241434'
+jobs:
+  verify-android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - name: Wait for exact Android candidate and actual emulator verification
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          run_path="repos/$GITHUB_REPOSITORY/actions/runs/$BV_ANDROID_RUN"
+          test "$(gh api "$run_path" --jq '.head_branch')" = 'bv/mobile-mvp-20261229'
+          test "$(gh api "$run_path" --jq '.head_sha')" = "$BV_SOURCE_SHA"
+          test "$(gh api "$run_path" --jq '.name')" = 'Mobile MVP'
+          for attempt in $(seq 1 40); do
+            state="$(gh api "$run_path" --jq '.status + ":" + (.conclusion // "")')"
+            echo "Pinned candidate: $state"
+            if [ "$state" = 'completed:success' ]; then
+              jobs="$(gh api "$run_path/jobs?per_page=100" --jq '.jobs[] | .name + ":" + .status + ":" + (.conclusion // "")')"
+              for job in 'contracts' 'live-pilot' 'android-preview (customer)' 'android-preview (store)' 'pilot-android-runtime'; do
+                grep -Fx "$job:completed:success" <<< "$jobs"
+              done
+              artifacts="$(gh api "$run_path/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | .name')"
+              grep -Fx 'bettervision-customer-pilot-apk' <<< "$artifacts"
+              grep -Fx 'bettervision-store-pilot-apk' <<< "$artifacts"
+              grep -Fx 'bettervision-0.38-pilot-android-runtime-evidence' <<< "$artifacts"
+              exit 0
+            fi
+            if [[ "$state" == completed:* ]]; then
+              echo 'Android candidate not verified; iPhone build and release withheld'
+              exit 1
+            fi
+            sleep 30
+          done
+          echo 'Android gate timed out; iPhone build and release withheld'
+          exit 1
+  ios-native:
+    needs: verify-android
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        role: [store, customer]
+    env:
+      BV_ROLE: ${{ matrix.role }}
+      BV_BUILD_MODE: pilot
+      BV_PILOT_RELEASE: '1'
+      BV_PILOT_URL: ''
+      BV_PILOT_INSTANCE_ID: ''
+      BV_IOS_DEVICE: '1'
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BV_SOURCE_SHA }}
+          persist-credentials: false
+      - name: Verify exact source checkout
+        run: test "$(git rev-parse HEAD)" = "$BV_SOURCE_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify explicit build mode and pilot identity
+        run: node scripts/verify-build.cjs
+      - name: Check Xcode and CocoaPods
+        run: |
+          xcodebuild -version
+          pod --version
+          xcrun --sdk iphoneos --show-sdk-version
+      - run: npm install --no-audit --no-fund
+      - run: npm run export:ios
+      - run: npx expo prebuild --platform ios --no-install
+      - run: pod install
+        working-directory: mobile/ios
+      - name: Native Release iPhone build (unsigned)
+        run: |
+          workspace="$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit)"
+          test -n "$workspace"
+          scheme="$(basename "$workspace" .xcworkspace)"
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/bv-ios-device" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=NO build >"$RUNNER_TEMP/bv-device-xcodebuild.log" 2>&1 || { tail -n 160 "$RUNNER_TEMP/bv-device-xcodebuild.log"; exit 1; }
+          tail -n 8 "$RUNNER_TEMP/bv-device-xcodebuild.log"
+          app="$(find "$RUNNER_TEMP/bv-ios-device/Build/Products/Release-iphoneos" -maxdepth 1 -name '*.app' -print -quit)"
+          test -d "$app"
+          expected=com.bettervision.customer
+          if [ "$BV_ROLE" = store ]; then expected=com.bettervision.pro; fi
+          actual=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
+          test "$actual" = "$expected"
+          version="$(node -p "require('./app.config.js').expo.version")"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")" = "$version"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleSupportedPlatforms:0' "$app/Info.plist")" = iPhoneOS
+          exe=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
+          test -f "$app/$exe"
+          test "$(lipo -archs "$app/$exe")" = arm64
+          xcrun vtool -show-build "$app/$exe" | tee "$RUNNER_TEMP/bv-device-platform.txt"
+          grep -Eq '^[[:space:]]*platform[[:space:]]+IOS[[:space:]]*$' "$RUNNER_TEMP/bv-device-platform.txt"
+          test -f "$app/main.jsbundle"
+          test ! -f "$app/embedded.mobileprovision"
+          package="$RUNNER_TEMP/bv-ipa"
+          mkdir -p "$package/Payload"
+          ditto "$app" "$package/Payload/$(basename "$app")"
+          ipa="$RUNNER_TEMP/bettervision-$BV_ROLE-ios-device-unsigned.ipa"
+          ditto -c -k --keepParent "$package/Payload" "$ipa"
+          unzip -tq "$ipa"
+          unzip -Z1 "$ipa" | grep -Fx "Payload/$(basename "$app")/Info.plist"
+          unzip -Z1 "$ipa" | grep -Fx "Payload/$(basename "$app")/$exe"
+          echo "Unsigned iPhone ARM64 package only; personal or distribution signing is required before installation."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bettervision-${{ matrix.role }}-${{ env.BV_BUILD_MODE }}-ios-device-unsigned
+          path: ${{ runner.temp }}/bettervision-${{ matrix.role }}-ios-device-unsigned.ipa
+          if-no-files-found: error
+
+  pilot-bundle:
+    needs: [verify-android, ios-native]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BV_SOURCE_SHA }}
+          persist-credentials: false
+      - name: Download both Android APKs from the exact verified run
+        uses: actions/download-artifact@v4
+        with:
+          pattern: bettervision-*-pilot-apk
+          run-id: ${{ env.BV_ANDROID_RUN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: pilot-artifacts
+          merge-multiple: false
+      - name: Download both iPhone packages from this workflow
+        uses: actions/download-artifact@v4
+        with:
+          pattern: bettervision-*-pilot-ios-device-unsigned
+          path: pilot-artifacts
+          merge-multiple: false
+      - name: Verify and assemble same-source four-app pilot release
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$BV_SOURCE_SHA"
+          python3 mobile/scripts/package-pilot.py pilot-artifacts pilot-release "$BV_SOURCE_SHA"
+          python3 - <<'PY'
+          import json, os, pathlib
+          p=pathlib.Path('pilot-release/MANIFEST.json')
+          m=json.loads(p.read_text('utf-8'))
+          assert m['sourceCommit']==os.environ['BV_SOURCE_SHA'] and m['version']=='0.38.0'
+          assert m['deviceInstallationVerified'] is False
+          m['androidEmulatorPilotVerified']=True
+          m['androidBuildAndEmulatorRun']=os.environ['BV_ANDROID_RUN']
+          m['iosBuildRun']=os.environ['GITHUB_RUN_ID']
+          p.write_text(json.dumps(m,indent=2)+'\n','utf-8')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BETTERVISION-PILOT-0.38.0-four-apps
+          path: pilot-release/
+          if-no-files-found: error
+          compression-level: 0
