@@ -98,6 +98,19 @@ try:
             page.get_by_role("button", name="가상 고객", exact=False).click()
             page.get_by_role("heading", name="가상 고객님").wait_for()
             page.get_by_text("고객 자기보고·자가측정 참고 기록", exact=False).wait_for()
+            page.get_by_role("button",name="TrueDepth 원본 검토",exact=True).click()
+            page.get_by_role("heading",name="TrueDepth 원본 검토",exact=True).wait_for()
+            depth={"format":"BV-FIT-2","samples":12,"gapMM":64,"distanceMM":400,"rangeMM":1,"width8MM":138,"width14MM":142,"relief8MM":12,"relief14MM":10,"landmarks":{"temples":140}}
+            page.locator('textarea[name=raw]').fill(json.dumps(depth));page.get_by_role('button',name='원본 확인',exact=True).click()
+            page.get_by_text("최근 확인 결과 · 붙여넣기",exact=True).wait_for()
+            page.locator('textarea[name=raw]').fill('{bad');page.get_by_role('button',name='원본 확인',exact=True).click();page.get_by_text('BVDepth JSON 형식을 확인하세요.',exact=True).wait_for()
+            assert page.get_by_text("최근 확인 결과 · 붙여넣기",exact=True).count()==0
+            page.locator('textarea[name=raw]').fill(json.dumps(depth));page.get_by_role('button',name='원본 확인',exact=True).click();page.get_by_text("최근 확인 결과 · 붙여넣기",exact=True).wait_for()
+            page.get_by_role('button',name='고객 업무로 돌아가기').click()
+            page.get_by_role("button",name="TrueDepth 원본 검토",exact=True).click()
+            page.get_by_role("heading",name="TrueDepth 원본 검토",exact=True).wait_for()
+            assert page.get_by_text("최근 확인 결과 · 붙여넣기",exact=True).count()==0
+            page.get_by_role('button',name='고객 업무로 돌아가기').click()
             for n in range(1,8):
                 page.locator(f'button[data-action="advance:{n-1}"]').click()
                 if n in [1,3,6,7]:

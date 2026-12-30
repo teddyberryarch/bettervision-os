@@ -89,6 +89,7 @@ test('existing BVDepth data stays reference: no implicit PD or optical result',(
  const v={format:'BV-FIT-2',samples:12,gapMM:64,distanceMM:400,rangeMM:1,width8MM:138,width14MM:142,relief8MM:12,relief14MM:10,landmarks:{temples:140}};
  const r=M.depthReview(v);assert.equal(r.values.gapMM,64);assert.equal(r.pdMm,undefined);
  assert.throws(()=>M.depthReview({...v,samples:1}));
+ const minimized=M.depthReview({...v,name:'synthetic private',pdMm:99,landmarks:{temples:140,unknown:123}});assert.equal(minimized.name,undefined);assert.equal(minimized.pdMm,undefined);assert.deepEqual(minimized.landmarks,[['temples',140]]);
 });
 test('legacy BVDepth JSON import validates original format without converting or sending it',()=>{
  const v={format:'BV-FIT-1',samples:12,gapMM:64,distanceMM:400,rangeMM:1,width8MM:138,width14MM:142,relief8MM:12,relief14MM:10};

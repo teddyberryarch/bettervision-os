@@ -157,6 +157,15 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             entry='/api/identity/pro/entry?kind=booking&id='+str(b['id'])+'&customerId='+str(cid);assert call(staff,entry)['record']['id']==b['id'];call(other,entry,expected=403);call(ops,entry,expected=403);call(consumer,entry,expected=401);call(other,entry.replace('customerId='+str(cid),'customerId='+str(cid2)),expected=403)
             pro.get_by_role('button',name='업무 정보 새로고침',exact=True).click();pro.get_by_text('PD 63.5 mm',exact=False).wait_for()
             visit='/api/optical-visits/'+str(cid);current=call(staff,visit);assert current['previsit']['id']==pre and current['selfEvidence'][0]['id']==evidence and current['visits']==[]
+            # Existing BVDepth raw result is a local optical reference. No clinical record or auto-conversion.
+            depth={"format":"BV-FIT-2","samples":12,"gapMM":64,"distanceMM":400,"rangeMM":1,"width8MM":138,"width14MM":142,"relief8MM":12,"relief14MM":10,"landmarks":{"temples":140}}
+            before_sizes=call(staff,visit+'/eyewear')['sizes'];pro.get_by_role('button',name='TrueDepth 원본 검토',exact=True).click()
+            pro.get_by_role('heading',name='TrueDepth 원본 검토',exact=True).wait_for();pro.locator('textarea[name=raw]').fill(json.dumps(depth));pro.get_by_role('button',name='원본 확인',exact=True).click()
+            pro.get_by_text('최근 확인 결과 · 붙여넣기',exact=True).wait_for();assert call(staff,visit+'/eyewear')['sizes']==before_sizes
+            assert call(staff,visit)['selfEvidence']==current['selfEvidence']
+            pro.get_by_role('button',name='기존 안면 측정 열기',exact=True).click();pro.locator('#cust').wait_for();pro.wait_for_function("id=>document.querySelector('#cust')?.value===id",arg=str(cid))
+            pro.goto(base+'/mobile.html?role=store&resume=1');pro.get_by_role('heading',name=name+'님').wait_for();pro.get_by_text('방문 예약 #'+str(b['id']),exact=True).wait_for()
+            assert pro.get_by_text('최근 확인 결과 · 붙여넣기',exact=True).count()==0
             pro.locator('button[data-action^="open:/exam.html?customer="]').click();pro.locator('#basicCustomer').wait_for();assert pro.locator('#basicCustomer').input_value()==str(cid);pro.once('dialog',lambda d:d.accept());pro.get_by_role('button',name='손님 확인',exact=True).click();pro.get_by_text('손님 앱에서 입력한 문진 · 다시 질문하지 않음').wait_for();assert pro.locator('#i_age').input_value()=='28';assert pro.locator('#i_use').input_value()=='far'
             # Use the OS's existing synthetic professional fixture, not a fabricated clinical algorithm.
             sess=post(staff,'/api/measure/sessions',{'customer_id':cid,'device':'ipad'},201)['session']['id']
@@ -282,6 +291,13 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             c.get_by_role('button',name='내 안경',exact=True).click();c.get_by_text('매장에서 발급한 계정으로 로그인하세요.',exact=True).wait_for();assert c.get_by_text('인도 완료',exact=False).count()==0
             assert not any(x['id']==cid for x in call(staff,pro_list)['customers']);assert any(x['id']==cid for x in call(staff,'/api/optical-visits')['customers'])
             assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/pro/workorders')['items']);assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/care')['cases']);assert not any(x['id']==cid for x in call(staff,'/api/identity/crm')['customers'])
+            # Consent must be revalidated even while a local reference screen is open.
+            pro2=other.new_page();pro2.goto(base+'/mobile.html?role=store');pro2.get_by_role('heading',name='오늘의 매장').wait_for();pro2.get_by_role('button',name='고객',exact=True).click()
+            pro2.get_by_role('button',name='Other Synthetic Mobile Customer',exact=False).click();pro2.get_by_role('button',name='TrueDepth 원본 검토',exact=True).click()
+            pro2.locator('textarea[name=raw]').fill(json.dumps(depth));pro2.get_by_role('button',name='원본 확인',exact=True).click();pro2.get_by_text('최근 확인 결과 · 붙여넣기',exact=True).wait_for()
+            post(other,'/api/consent',{'customer_id':cid2,'required':False,'marketing':False},201)
+            pro2.locator('textarea[name=raw]').fill(json.dumps(depth));pro2.get_by_role('button',name='원본 확인',exact=True).click();pro2.get_by_text('고객과 기록 동의를 다시 확인하세요.',exact=True).wait_for()
+            assert pro2.get_by_text('최근 확인 결과 · 붙여넣기',exact=True).count()==0
             assert not errors, errors
             browser.close()
         # In a disposable database only: an incorrect marker must invalidate the proof even after startup.
