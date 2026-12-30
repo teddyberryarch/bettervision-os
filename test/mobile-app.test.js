@@ -171,6 +171,20 @@ test('account-bound reservation schema rejects identity spoofing and invalid slo
  const R=require('../mobile-reservations'),v={requestId:M.uuid(),date:'2027-01-02',time:'14:00',purpose:'신규 안경'};
  assert.deepEqual(R.validate(v),v);assert.throws(()=>R.validate({...v,customerId:101}));assert.throws(()=>R.validate({...v,store:'다른 지점'}));assert.throws(()=>R.validate({...v,date:'2027-02-30'}));assert.throws(()=>R.validate({...v,time:'14:15'}));
 });
+test('account-bound reservation availability exposes capacity only and uses selected store/date/time',async()=>{
+ const R=require('../mobile-reservations'),c={id:7,store:'성수점'},date='2027-01-02',time='14:00';
+ const q=async(sql,args)=>{assert.match(sql,/status<>'예약 취소'/);assert.deepEqual(args,[c.store,date,time]);return [{n:1}]};
+ assert.deepEqual(await R.availability(q,c,date,time),{ok:true,date,time,cap:2,remaining:1});
+ assert.equal((await R.availability(async()=>[{n:4}],c,date,time)).remaining,0);
+ await assert.rejects(R.availability(q,c,'2027-02-30',time),e=>e.status===400);
+ await assert.rejects(R.availability(q,c,date,'14:15'),e=>e.status===400);
+ const mock=M.demo(),api=M.transport({mock}),p=M.paths;
+ await assert.rejects(api(p.availability+'?date='+date+'&time='+time),e=>e.status===401);
+ await api(p.login,{});assert.equal((await api(p.availability+'?date='+date+'&time='+time)).remaining,2);
+ const b=await api(p.booking,{store:'테스트점',date,time,name:'가상 고객'});
+ assert.equal((await api(p.availability+'?date='+date+'&time='+time)).remaining,1);
+ mock.cancelBooking(b.booking.id);assert.equal((await api(p.availability+'?date='+date+'&time='+time)).remaining,2);
+});
 // Validate mobile-specific boundary checks without a database.
 test('mobile care rejects unknown products, spoofed A/S and invalid follow-up responses',async()=>{
  const Care=require('../mobile-care'),c={id:1,store:'test'},never=async()=>{throw Error('unexpected SQL')};
@@ -243,4 +257,15 @@ test('desk entry resolver rejects mismatched source and never looks up a recent 
  await assert.rejects(pro.entry(async()=>[],c,'booking',3),e=>e.status===403);
  await assert.rejects(pro.entry(q,c,'constructor',3),e=>e.status===400);
  await assert.rejects(pro.entry(q,c,'booking',0),e=>e.status===400);
+});
+test('customer and staff use exactly the same persisted order progress projection',async()=>{
+ const R=require('../mobile-reservations'),pro=require('../mobile-pro'),calls=[];
+ const q=async(sql,params)=>{calls.push({sql,params});return []};
+ await R.listOrders(q,{id:7,store:'성수점'});await pro.workorders(q,'성수점');
+ assert.ok(calls[0].sql.includes(R.orderProgressSQL+' AS status'));
+ assert.ok(calls[1].sql.includes(R.orderProgressSQL+' AS progress'));
+ assert.deepEqual(calls[0].params,[7,'성수점']);assert.deepEqual(calls[1].params,['성수점']);
+ assert.match(calls[1].sql,/c\.store=w\.store/);assert.match(calls[1].sql,/v\.required/);
+ assert.match(R.orderProgressSQL,/b\.customer_id=w\.customer_id AND b\.store=w\.store AND b\.order_id=w\.id AND b\.pair_id IS NULL/);
+ assert.match(R.orderProgressSQL,/f\.customer_id=w\.customer_id AND f\.store=w\.store AND f\.workorder_id=w\.id/);
 });

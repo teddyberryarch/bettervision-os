@@ -184,6 +184,10 @@ async function api(req,res,url,staff,pool,auth,stores,customerToken,secure){
    // Ensure table exists if first customer was enrolled before a delivery.
    await require('./optical-visits').initialize(pool);await require('./eyewear').ensure(pool);await require('./previsit').ensure(pool);await require('./self-evidence').ensure(pool);
    if(req.method==='GET'&&path==='/customer/me')return send(200,await customerRead(pool,p));
+   if(req.method==='GET'&&path==='/customer/reservations/availability'){
+    const params=url.searchParams;check(params.size===2&&params.getAll('date').length===1&&params.getAll('time').length===1,'날짜와 시간을 확인하세요.');
+    return send(200,await transaction(pool,async q=>{const c=await customerConsent(q,p.customerId);return require('./mobile-reservations').availability(q,c,params.get('date'),params.get('time'))}));
+   }
    if(req.method==='POST'&&path==='/customer/previsit'){
     const v=await parse(req);
     return send(201,await transaction(pool,async q=>{
@@ -238,7 +242,10 @@ async function api(req,res,url,staff,pool,auth,stores,customerToken,secure){
   if(req.method==='POST'&&path==='/feedback/seen')return send(200,await acknowledge(pool,staff,await parse(req)));
   if(req.method==='GET'&&path==='/care')return send(200,await require('./mobile-care').staffView(qfn(pool),staff.store));
   if(req.method==='GET'&&path==='/pickups')return send(200,{ok:true,pickups:await require('./mobile-shop').staffView(qfn(pool),staff.store)});
-  if(req.method==='GET'&&path==='/pro/workorders')return send(200,await require('./mobile-pro').workorders(qfn(pool),staff.store));
+  if(req.method==='GET'&&path==='/pro/workorders'){
+   await require('./optical-visits').initialize(pool);await require('./eyewear').ensure(pool);
+   return send(200,await require('./mobile-pro').workorders(qfn(pool),staff.store));
+  }
   if(req.method==='GET'&&path==='/pro/entry'){
     const v=url.searchParams,kind=v.get('kind'),cid=Number(v.get('customerId')),id=Number(v.get('id'));
     check(Number.isInteger(cid)&&cid>0&&cid<=2147483647&&Number.isInteger(id)&&id>0&&id<=2147483647&&['booking','pickup','quote'].includes(kind));

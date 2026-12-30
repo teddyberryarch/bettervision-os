@@ -9,6 +9,9 @@ const keys=(v,a)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).leng
 function dateOK(s){if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const d=new Date(s+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===s}
 function validate(v){check(keys(v,['requestId','date','time','purpose'])&&typeof v.requestId==='string'&&uuid.test(v.requestId)&&dateOK(v.date)&&typeof v.time==='string'&&/^(?:[01]\d|2[0-3]):(?:00|30)$/.test(v.time)&&PURPOSES.includes(v.purpose));return v}
 const fields='id,store,date,time,purpose,status,created_at';
+const timeOK=s=>typeof s==='string'&&/^(?:[01]\d|2[0-3]):(?:00|30)$/.test(s);
+// Capacity only, not a claim about opening hours. Same store and active bookings as lockSlot.
+async function availability(q,c,date,time){check(dateOK(date)&&timeOK(time));const [row]=await q("SELECT count(*)::int n FROM bookings WHERE store=$1 AND date=$2 AND time=$3 AND status<>'예약 취소'",[c.store,date,time]);return {ok:true,date,time,cap:CAP,remaining:Math.max(0,CAP-row.n)}}
 async function ensure(pool){await pool.query(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS customer_id INT REFERENCES customers(id);
  ALTER TABLE bookings ADD COLUMN IF NOT EXISTS request_id UUID;
  ALTER TABLE bookings ADD COLUMN IF NOT EXISTS purpose TEXT;
@@ -33,10 +36,12 @@ async function ownedCustomer(q,store,v){const id=bookingId(v);const [b]=await q(
 async function checkIn(q,c,v){const id=bookingId(v);const [old]=await q('SELECT '+fields+' FROM bookings WHERE id=$1 AND customer_id=$2 AND store=$3 FOR UPDATE',[id,c.id,c.store]);check(old,'해당 매장 예약을 확인하세요.',403);if(old.status==='매장 방문')return {ok:true,booking:old};check(old.status==='예약 접수','접수된 예약만 방문 처리할 수 있습니다.',409);const [booking]=await q("UPDATE bookings SET status='매장 방문' WHERE id=$1 RETURNING "+fields,[id]);return {ok:true,booking}}
 // The existing public booking endpoint uses the same slot lock as the app.
 async function insertLegacy(pool,b){const client=await pool.connect();try{await client.query('BEGIN');const q=async(s,p)=>(await client.query(s,p)).rows;if(!await lockSlot(q,b)){await client.query('ROLLBACK');return null}const [row]=await q('INSERT INTO bookings(store,date,time,name,phone) VALUES($1,$2,$3,$4,$5) RETURNING store,date,time,name,phone',[b.store,b.date,b.time,b.name,b.phone||'']);await client.query('COMMIT');return row}catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}}
-// Only explicit consumer-facing statuses backed by actual linked records.
-async function listOrders(q,c){return q(`SELECT w.id,w.frame,w.lens,w.created_at,
- CASE WHEN EXISTS(SELECT 1 FROM bv_eyewear b WHERE b.customer_id=w.customer_id AND b.store=w.store AND b.order_id=w.id AND b.pair_id IS NULL) THEN '인도 완료'
+// One read-only projection for both customer and staff lists. The underlying
+// workorder's operational status is separate from the linked evidence.
+const orderProgressSQL=`CASE WHEN EXISTS(SELECT 1 FROM bv_eyewear b WHERE b.customer_id=w.customer_id AND b.store=w.store AND b.order_id=w.id AND b.pair_id IS NULL) THEN '인도 완료'
  WHEN EXISTS(SELECT 1 FROM fit_results f WHERE f.customer_id=w.customer_id AND f.store=w.store AND f.workorder_id=w.id) THEN '피팅 기록'
- ELSE '가공 지시서 발행' END AS status
+ ELSE '가공 지시서 발행' END`;
+async function listOrders(q,c){return q(`SELECT w.id,w.frame,w.lens,w.created_at,
+ ${orderProgressSQL} AS status
  FROM workorders w WHERE w.customer_id=$1 AND w.store=$2 ORDER BY w.id DESC LIMIT 50`,[c.id,c.store])}
-module.exports={CAP,PURPOSES,dateOK,validate,ensure,listCustomer,create,cancel,listStaff,ownedCustomer,checkIn,insertLegacy,listOrders};
+module.exports={CAP,PURPOSES,dateOK,validate,ensure,availability,listCustomer,create,cancel,listStaff,ownedCustomer,checkIn,insertLegacy,listOrders,orderProgressSQL};

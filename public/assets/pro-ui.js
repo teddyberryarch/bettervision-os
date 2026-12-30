@@ -19,9 +19,9 @@ const BVProUI=({state,esc,lead,card,button,tile,line,notice,field,input,form,fmt
    card('빠른 업무','<div class="list">'+tile('접객 데스크','예약 · 앱 상담 · 견적','tab:desk')+tile('공급 및 발주','SKU · 보충 제안 · 발주 현황','tab:supply')+tile('매출 및 마감','일별 · 월간 OS 기록','tab:finance')+tile('본사 공지','공급·운영 안내 확인','tab:notices')+'</div>');
  }
  function desk(){
-  const o=s(),today=state.bookings.filter(b=>b.date===date()&&b.status!=='예약 취소');
+  const o=s(),today=state.deskBookings?.filter(b=>b.date===date()&&b.status!=='예약 취소');
   return lead('접객 데스크','고객 앱의 예약과 상품 상담을 함께 확인합니다.')+filters()+
-   card('오늘 예약',bookingRows(today,true)+button('전체 예약','tab:bookings','secondary full'))+
+   card('선택일 예약',(today?bookingRows(today,true):loading())+button('전체 예약','tab:bookings','secondary full'))+
    card('상품 상담',notice('상담 확인·완료만 기록합니다. 결제, 처방, 가공 주문을 자동 생성하지 않습니다.')+(o?pickupRows(o.pickups.filter(active)):loading()))+
    card('저장된 견적',o?listing(o.quotes.map(q=>line(q.no+' · '+q.name,money(Number(q.total))+' · '+q.status+' · 유효 '+(q.valid_until||'미기록'))+button('견적 고객 업무',demo?'choose:'+q.customer_id:'followup:'+q.customer_id+':quote:'+q.id,'secondary full'))):loading())+
    card('접객 업무',button('고객 조회','tab:customers','full')+open('기존 OS 견적서','/quote.html')+open('접객 전체 화면','/counter.html'));
@@ -41,11 +41,14 @@ const BVProUI=({state,esc,lead,card,button,tile,line,notice,field,input,form,fmt
  const pages={desk,supply,finance,notices};
  function page(key){return pages[key]?pages[key]():null}
  async function load(){
-  const page=state.page,staff=state.staff;
+  const page=state.page,staff=state.staff,selectedDate=date();
   if(!isStore()||staff?.permission!=='optical')return;
-  const o=await request(paths.proOverview+'?date='+encodeURIComponent(date()));
-  if(!isStore()||state.staff!==staff)return;state.proOverview=o;
-  if(state.page===page)render();
+  const current=()=>isStore()&&state.staff===staff&&state.page===page&&date()===selectedDate;
+  if(page==='desk'){state.deskBookings=null;state.proOverview=null;render()}
+  const [o,b]=await Promise.all([request(paths.proOverview+'?date='+encodeURIComponent(selectedDate)),page==='desk'?request((demo?paths.booking+'?store='+encodeURIComponent(staff.store)+'&':paths.staffReservations+'?')+'date='+encodeURIComponent(selectedDate)):Promise.resolve(null)]);
+  if(!current())return;state.proOverview=o;
+  if(page==='desk')state.deskBookings=b.bookings||[];
+  render();
  }
  async function action(a){
   if(!a.startsWith('pro-pickup:'))return false;
