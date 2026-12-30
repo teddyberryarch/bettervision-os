@@ -25,6 +25,7 @@ jobs:
           grep -q 'builtInTrueDepthCamera' BVDepth.swift
           grep -q 'localOnly: true' BVDepth.swift
           grep -q 'expirationDate: Date().addingTimeInterval(120)' BVDepth.swift
+          grep -Fq 'reader.codes.joined(separator:"\n")' BVDepth.swift
           swiftc DepthMath.swift Tests/main.swift -o "$RUNNER_TEMP/depth-math-check"
           "$RUNNER_TEMP/depth-math-check"
       - name: Build unsigned arm64 device IPA

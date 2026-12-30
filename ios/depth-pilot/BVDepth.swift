@@ -457,7 +457,7 @@ final class Reader: NSObject, ObservableObject, ARSessionDelegate {
 }
 
 // Reusable native capture screen. The only handoff is an explicit user action.
-// A host may receive a single numeric reference or BV-FIT JSON via onExport.
+// A host may receive the full BV1 set, a BF1 reference, or BV-FIT JSON via onExport.
 // No transport, account access, production URL, WebView or persistent data.
 struct BVDepthCaptureView: View {
     @StateObject private var reader = Reader()
@@ -541,13 +541,15 @@ struct BVDepthCaptureView: View {
                             VStack(spacing:4) {
                                 Text("\(i+1)회 " + Burst.display(reader.codes[i])).font(.footnote)
                                 Text(reader.codes[i]).font(.system(.caption,design:.monospaced))
-                                Button(onExport == nil ? "\(i+1)회차 BV1 코드 복사" : "\(i+1)회차 BV1 코드 전달") {
-                                    export(reader.codes[i],label:"BV1 \(i+1)회차")
-                                }.buttonStyle(.bordered)
                             }
                         }
                         if reader.codes.count < 3 {
                             Button("\(reader.codes.count+1)회차 측정") { copiedLabel = ""; reader.start() }.buttonStyle(.borderedProminent)
+                        }
+                        if reader.codes.count == 3 {
+                            Button(onExport == nil ? "BV1 코드 3개 한 번에 복사" : "BV1 코드 3개 한 번에 전달") {
+                                export(reader.codes.joined(separator:"\n"),label:"BV1 3회")
+                            }.buttonStyle(.borderedProminent)
                         }
                         if !reader.codes.isEmpty { Button("모두 지우기") { resetVisit() } }
                     }
