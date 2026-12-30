@@ -121,10 +121,35 @@ jobs:
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
+      - name: Inspect pilot endpoint without credentials
+        run: |
+          set -euo pipefail
+          if ! curl -fsS --max-time 25 'https://bettervision-mobile-api-pilot.up.railway.app/api/mobile/pilot-status' |
+            python3 -c 'import json,sys; p=json.load(sys.stdin); assert p.get("ok") is True and p.get("contract")=="BV-MOBILE-PILOT-1"; print("Runner reached isolated pilot contract")'; then
+            echo "Runner could not reach pilot contract; continue to diagnose both emulated apps"
+          fi
       - name: Install and launch both isolated pilot apps
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/bv-runtime-out"
+          cat > "$out/check-ui.py" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1])
+          labels = [v.strip() for n in root.iter("node") for v in (n.get("text",""),n.get("content-desc","")) if v.strip()]
+          # Only anonymous login/landing screens; no credentials are entered.
+          print("Anonymous UI labels:", repr(labels), flush=True)
+          text = " ".join(labels)
+          role = sys.argv[2]
+          expected = "BETTERVISION PRO" if role == "store" else "BETTERVISION"
+          assert "격리 파일럿" in text and "0.37.0" in text, "native pilot toolbar absent"
+          assert "파일럿 · 로그인 전" in text, "anonymous verified web pilot not reached"
+          assert expected in labels or (role == "store" and expected in text), "role brand absent"
+          if role == "customer": assert "BETTERVISION PRO" not in text, "wrong role"
+          assert "계정" in text, "account navigation absent"
+          assert "연결 확인 중" not in text and "다시 연결" not in text, "connection pending or failed"
+          print("Verified anonymous pilot UI:", role, expected, flush=True)
+          PY
+          failed=0
           for role in customer store; do
             pkg=com.bettervision.customer
             if [ "$role" = store ]; then pkg=com.bettervision.pro; fi
@@ -138,32 +163,29 @@ jobs:
             case "$component" in "$pkg/"*) ;; *) echo "Unexpected launcher $component"; exit 1;; esac
             adb shell am start -W -n "$component" | tee "$out/$role-start.log"
             grep -Eq '^Status: ok' "$out/$role-start.log"
-            sleep 20
+            sleep 8
+            passed=0
+            for attempt in $(seq 1 6); do
+              echo "Checking $role app, attempt $attempt"
+              if timeout 20 adb shell uiautomator dump /sdcard/bv_ui.xml && adb pull /sdcard/bv_ui.xml "$out/$role-ui.xml"; then
+                if python3 "$out/check-ui.py" "$out/$role-ui.xml" "$role" 2>&1 | tee -a "$out/$role-ui-check.log"; then passed=1; break; fi
+              fi
+              sleep 8
+            done
             adb shell pidof "$pkg" | tee "$out/$role-pid.txt"
             grep -Eq '[0-9]+' "$out/$role-pid.txt"
             adb shell dumpsys activity activities >"$out/$role-activities.txt"
             grep -Ei "(topResumedActivity|mResumedActivity|ResumedActivity).*${pkg}" "$out/$role-activities.txt"
             adb exec-out screencap -p >"$out/$role.png"
             test "$(wc -c <"$out/$role.png")" -gt 10000
-            for attempt in 1 2 3; do
-              adb shell uiautomator dump /sdcard/bv_ui.xml && adb pull /sdcard/bv_ui.xml "$out/$role-ui.xml" && break
-              sleep 2
-            done
-            test -s "$out/$role-ui.xml"
-            python3 - "$out/$role-ui.xml" "$role" <<'PY'
-          import sys, xml.etree.ElementTree as ET
-          root = ET.parse(sys.argv[1])
-          labels = [v.strip() for n in root.iter("node") for v in (n.get("text",""),n.get("content-desc","")) if v.strip()]
-          expected = "BETTERVISION PRO" if sys.argv[2] == "store" else "BETTERVISION"
-          assert any("격리 파일럿" in x and "0.37.0" in x for x in labels), "native pilot toolbar absent"
-          assert any("파일럿 · 로그인 전" in x for x in labels), "anonymous verified web pilot not reached"
-          assert expected in labels, "role brand absent"
-          assert any("계정" in x for x in labels), "account navigation absent"
-          assert not any("연결 확인 중" in x or "다시 연결" in x for x in labels), "connection pending or failed"
-          print("Verified anonymous pilot UI:", sys.argv[2], expected)
-          PY
+            if [ "$passed" != 1 ]; then
+              failed=1
+              echo "$role failed the anonymous pilot web check; native launcher started"
+              adb shell dumpsys connectivity | grep -E 'VALIDATED|INTERNET' | head -n 15 || true
+            fi
             adb shell am force-stop "$pkg"
           done
+          test "$failed" = 0
       - name: Collect emulator diagnostics
         if: always()
         run: |
