@@ -1,5 +1,6 @@
 const role=process.env.BV_ROLE==='store'?'store':'customer';
-const version='0.37.0';
+const version='0.38.0';
+const {isPilotOrigin}=require('./pilot-connection');
 const requestedMode=(process.env.BV_BUILD_MODE||'').trim();
 const releaseFlag=(process.env.BV_PILOT_RELEASE||'').trim();
 if(!['','0','1'].includes(releaseFlag))throw Error('잘못된 파일럿 릴리스 선택입니다.');
@@ -18,6 +19,7 @@ if(base){
  if(u.protocol!=='https:'||u.username||u.password||u.pathname!=='/'||u.search||u.hash||u.hostname==='bettervision-os-production.up.railway.app')throw Error('격리 파일럿 HTTPS origin만 설정하세요.');
  if(!release&&!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(instance))throw Error('BV_PILOT_INSTANCE_ID UUID가 필요합니다.');
  pilot=u.origin;
+ if(!isPilotOrigin(pilot))throw Error('지원되는 정규 HTTPS 파일럿 origin이 아닙니다.');
  pilotFingerprint=release?release.instanceFingerprint:require('node:crypto').createHash('sha256').update(instance).digest('hex');
 }
 const pro=role==='store';

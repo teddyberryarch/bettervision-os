@@ -363,7 +363,7 @@ test('explicit native build mode fails closed rather than silently falling back 
  for(const args of [['pilot','',''],['pilot','https://pilot.example.test',''],['demo','https://pilot.example.test',id],['demo','',id],['','',id],['unknown','','']])assert.notEqual(run(...args).status,0,args.join(','));
  const demo=run('demo','','');assert.equal(demo.status,0,demo.stderr);assert.equal(JSON.parse(demo.stdout).extra.mode,'demo');
  const pilot=run('pilot','https://pilot.example.test',id);assert.equal(pilot.status,0,pilot.stderr);
- const cfg=JSON.parse(pilot.stdout);assert.equal(cfg.extra.mode,'pilot');assert.equal(cfg.version,'0.37.0');assert.ok(!pilot.stdout.includes(id));
+ const cfg=JSON.parse(pilot.stdout);assert.equal(cfg.extra.mode,'pilot');assert.equal(cfg.version,'0.38.0');assert.ok(!pilot.stdout.includes(id));
 });
 test('explicit pinned pilot release uses the public fingerprint and refuses override or demo use',()=>{
  const {spawnSync}=require('node:child_process'),release=require('../mobile/pilot-release.json'),cwd=require('node:path').resolve(__dirname,'..');
@@ -380,8 +380,8 @@ test('native build preflight checks both role identity and live pilot proof befo
  const origin='https://isolated.example.test',fingerprint='c'.repeat(64);
  for(const role of ['customer','store']){
   const bundleId=role==='store'?'com.bettervision.pro':'com.bettervision.customer';
-  const cfg={version:'0.37.0',ios:{bundleIdentifier:bundleId},android:{package:bundleId},extra:{role,mode:'demo',pilot:'',pilotFingerprint:''}};
-  assert.deepEqual(await verifyBuild(cfg,{fetcher:()=>assert.fail('demo made network request')}),{role,mode:'demo',version:'0.37.0',bundleId});
+  const cfg={version:'0.38.0',ios:{bundleIdentifier:bundleId},android:{package:bundleId},extra:{role,mode:'demo',pilot:'',pilotFingerprint:''}};
+  assert.deepEqual(await verifyBuild(cfg,{fetcher:()=>assert.fail('demo made network request')}),{role,mode:'demo',version:'0.38.0',bundleId});
   await assert.rejects(verifyBuild({...cfg,extra:{...cfg.extra,pilot:origin}}),/Demo contains/);
   await assert.rejects(verifyBuild({...cfg,android:{package:'wrong'}}),/bundle identity/);
   const live={...cfg,extra:{...cfg.extra,mode:'pilot',pilot:origin,pilotFingerprint:fingerprint}};
@@ -390,4 +390,26 @@ test('native build preflight checks both role identity and live pilot proof befo
   await assert.rejects(verifyBuild(live,{fetcher:fake('b'.repeat(64))}),/mismatch/);
   await assert.rejects(verifyBuild({...cfg,extra:{...cfg.extra,mode:'pilot'}}));
  }
+});
+
+test('native pilot gate works when the runtime has no browser URL getters',async()=>{
+ const {verifyPilotConnection,isPilotOrigin,pilotPath,pilotErrorCode}=require('../mobile/pilot-connection');
+ const origin='https://pilot.example.test',fingerprint='a'.repeat(64),target=origin+'/api/mobile/pilot-status';
+ const proof={ok:true,contract:'BV-MOBILE-PILOT-1',instanceFingerprint:fingerprint};
+ const response=(overrides={})=>({status:200,ok:true,url:target,redirected:false,json:async()=>proof,...overrides});
+ assert.equal(isPilotOrigin(origin),true);
+ for(const bad of ['https://pilot.example.test/','https://pilot.example.test:443','https://pilot.example.test:99999','https://pilot.example.test.','https://pilot.example.test@evil.example','https://bettervision-os-production.up.railway.app:8443','https://pilot.example.test\\n','https://PILOT.example.test','https://pilot..example.test'])assert.equal(isPilotOrigin(bad),false,bad);
+ assert.equal(isPilotOrigin('https://pilot.example.test:8443'),true);
+ assert.equal(pilotPath(origin,origin+'/mobile.html?role=customer#home'),'/mobile.html');
+ for(const bad of [origin+'.evil.test/mobile.html',origin+'@evil.test/mobile.html',origin+'\\\\evil.test/mobile.html','https://bettervision-os-production.up.railway.app/mobile.html',origin+'/%2fmobile.html',origin+'/../mobile.html',origin+'/mobile.html\\n','javascript:alert(1)'])assert.equal(pilotPath(origin,bad),null,bad);
+ const previous=global.URL;
+ global.URL=class {constructor(){throw Error('partial native URL implementation')}};
+ try{assert.equal(await verifyPilotConnection(origin,fingerprint,{fetcher:async()=>response()}),true)}
+ finally{global.URL=previous}
+ for(const [code,fetcher] of [
+ ['P02',async()=>{throw Error('network')}],['P03',async()=>response({ok:false,status:503})],
+ ['P04',async()=>response({url:''})],['P04',async()=>response({redirected:true})],
+ ['P05',async()=>response({json:async()=>({ok:true})})],['P06',async()=>response({json:async()=>({...proof,instanceFingerprint:'b'.repeat(64)})})]
+ ])await assert.rejects(verifyPilotConnection(origin,fingerprint,{fetcher}),e=>pilotErrorCode(e)===code);
+ assert.equal(pilotErrorCode(Error('arbitrary detail')),'P00');
 });

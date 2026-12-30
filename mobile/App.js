@@ -5,7 +5,7 @@ import {WebView} from 'react-native-webview';
 import Constants from 'expo-constants';
 import demoHtml from './demo.generated';
 import {nativeHomeScript} from './native-nav';
-import {verifyPilotConnection} from './pilot-connection';
+import {verifyPilotConnection,pilotPath,pilotErrorCode} from './pilot-connection';
 
 const config=Constants.expoConfig?.extra||{};
 const role=config.role==='store'?'store':'customer';
@@ -24,14 +24,14 @@ export default function App(){
   setVerified(false);
   verifyPilotConnection(origin,config.pilotFingerprint,{signal:controller.signal})
     .then(()=>{if(!controller.signal.aborted)setVerified(true)})
-    .catch(()=>{if(!controller.signal.aborted)setError('격리 파일럿을 확인하지 못했습니다. 서버와 앱의 환경 설정을 확인하세요.')});
+    .catch(e=>{if(!controller.signal.aborted)setError('격리 파일럿을 확인하지 못했습니다. 서버와 앱의 환경 설정을 확인하세요. ('+pilotErrorCode(e)+')')});
   return ()=>controller.abort();
  },[reload]);
  const source=useMemo(()=>demo?{html:demoHtml.replace('__BV_ROLE__',role)}:{uri:entry},[reload]);
  useEffect(()=>{const s=BackHandler.addEventListener('hardwareBackPress',()=>{if(canBack){web.current?.goBack();return true}return false});return ()=>s.remove()},[canBack]);
  const allow=({url})=>{
   if(demo)return url==='about:blank'||url.startsWith('data:text/html');
-  try{const u=new URL(url);return u.origin===origin&&(role==='store'?staffRoutes:customerRoutes).has(u.pathname)}catch{return false}
+  return (role==='store'?staffRoutes:customerRoutes).has(pilotPath(origin,url));
  };
  const home=()=>{if(error||!verified)return;web.current?.injectJavaScript(nativeHomeScript({demo,entry,resume:role==='store'}))};
  return <SafeAreaProvider><SafeAreaView style={styles.root} edges={['top','bottom','left','right']}>
@@ -44,7 +44,7 @@ export default function App(){
   {error?<View style={styles.error}><Text>{error}{demo?' 다시 시작하면 현재 가상 데이터가 초기화됩니다.':''}</Text><Pressable accessibilityRole="button" onPress={()=>{setError('');setVerified(demo);setCanBack(false);setOnLegacy(false);setReload(x=>x+1)}}><Text style={styles.action}>{demo?'시연 다시 시작':'다시 연결'}</Text></Pressable></View>:null}
   {!verified&&!error?<View style={styles.wait}><Text>격리 파일럿 연결 확인 중…</Text></View>:null}
   {verified?<WebView key={reload} ref={web} source={source} style={styles.web} originWhitelist={['*']} onShouldStartLoadWithRequest={allow}
-   onNavigationStateChange={s=>{setCanBack(s.canGoBack);try{setOnLegacy(!demo&&new URL(s.url).pathname!=='/mobile.html')}catch{setOnLegacy(false)}}} javaScriptEnabled domStorageEnabled cacheEnabled={false}
+   onNavigationStateChange={s=>{setCanBack(s.canGoBack);const path=pilotPath(origin,s.url);setOnLegacy(!demo&&path!==null&&path!=='/mobile.html')}} javaScriptEnabled domStorageEnabled cacheEnabled={false}
    allowFileAccess={false} allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false} mixedContentMode="never"
    sharedCookiesEnabled={false} thirdPartyCookiesEnabled={false} setSupportMultipleWindows={false}
    mediaPlaybackRequiresUserAction onError={()=>setError('앱 화면을 열지 못했습니다. 연결 또는 파일럿 URL을 확인하세요.')}

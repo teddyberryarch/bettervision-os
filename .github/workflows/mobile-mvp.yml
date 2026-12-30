@@ -115,6 +115,17 @@ jobs:
           command -v sdkmanager
           sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - run: npm install --no-audit --no-fund
+      - name: Inspect installed native URL getter support
+        run: |
+          node - <<'NODE'
+          const fs=require('node:fs'),path='node_modules/react-native/Libraries/Blob/URL.js';
+          if (!fs.existsSync(path)) {console.log('Legacy URL implementation not found');process.exit(0)}
+          const s=fs.readFileSync(path,'utf8');
+          for (const key of ['origin','protocol','hostname','username','password','pathname']) {
+            const body=s.match(new RegExp('get '+key+'\\s*\\([^)]*\\)\\s*(?::[^\\n{]+)?\\s*\\{([\\s\\S]*?)\\n\\s*\\}'));
+            console.log(key+': '+(!body?'getter not found':(/throw|not implemented/i.test(body[1])?'getter may throw':'getter found')));
+          }
+          NODE
       - run: npm run export:android
       - run: npm run export:ios
       - run: npx expo prebuild --platform android --no-install
@@ -259,7 +270,163 @@ jobs:
         run: python3 mobile/scripts/package-pilot.py pilot-artifacts pilot-release "$GITHUB_SHA"
       - uses: actions/upload-artifact@v4
         with:
-          name: BETTERVISION-PILOT-0.37.0-four-apps
+          name: BETTERVISION-PILOT-0.38.0-four-apps
           path: pilot-release/
           if-no-files-found: error
           compression-level: 0
+
+  pilot-android-runtime:
+    if: github.ref_name == 'bv/mobile-mvp-20261229' && github.event_name == 'push' && contains(github.event.head_commit.message, '[pilot-release]') && contains(github.event.head_commit.message, '[pilot-runtime]')
+    needs: android-preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Download verified customer pilot APK (same workflow run)
+        uses: actions/download-artifact@v4
+        with:
+          name: bettervision-customer-pilot-apk
+          path: customer-apk
+      - name: Download verified store pilot APK (same workflow run)
+        uses: actions/download-artifact@v4
+        with:
+          name: bettervision-store-pilot-apk
+          path: store-apk
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Prepare emulator and verify acceleration
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/bv-runtime-out"
+          mkdir -p "$out"
+          exec > >(tee "$out/prepare.log") 2>&1
+          uname -a
+          df -h .
+          ls -l /dev/kvm || { echo 'KVM device unavailable'; exit 1; }
+          sudo chmod 666 /dev/kvm
+          # The previous runner exposed KVM but QEMU could not load libpulse.so.0.
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0
+          timeout 600 sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
+          qemu="$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64"
+          test -f "$qemu"
+          ldd "$qemu" | tee "$out/qemu-libraries.log"
+          # The emulator launcher supplies its bundled QEMU/Qt library search paths.
+          # Raw ldd may therefore list bundled libraries as missing; verify the launcher below.
+          if grep -q "libpulse.so.0 => not found" "$out/qemu-libraries.log"; then echo "System audio dependency missing"; exit 1; fi
+          "$ANDROID_HOME/emulator/emulator" -version
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/bv-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'ANDROID_AVD_HOME=%s\n' "$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          printf 'no\n' | avdmanager create avd --force -n bv_runtime -p "$ANDROID_AVD_HOME/bv_runtime.avd" -k 'system-images;android-35;google_apis;x86_64'
+          test -s "$ANDROID_AVD_HOME/bv_runtime.ini"
+          test -s "$ANDROID_AVD_HOME/bv_runtime.avd/config.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | tee "$out/avds.log"
+          grep -Fx bv_runtime "$out/avds.log"
+      - name: Start Android emulator with bounded boot diagnostics
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/bv-runtime-out"
+          exec > >(tee "$out/boot.log") 2>&1
+          adb start-server
+          emulator="$ANDROID_HOME/emulator/emulator"
+          "$emulator" -gpu help >"$out/gpu-modes.log" 2>&1 || true
+          gpu=swiftshader_indirect
+          if grep -Eq '(^|[[:space:]])swiftshader([[:space:]:]|$)' "$out/gpu-modes.log"; then gpu=swiftshader; fi
+          echo "Selected GPU mode: $gpu"
+          "$emulator" -avd bv_runtime -no-window -no-audio -no-boot-anim -no-snapshot -gpu "$gpu" -accel on >"$out/emulator.log" 2>&1 &
+          pid=$!
+          trap 'echo "Boot failed"; tail -n 120 "$out/emulator.log" || true; timeout 15 adb devices -l || true' ERR
+          booted=0
+          for attempt in $(seq 1 100); do
+            if ! kill -0 "$pid" 2>/dev/null; then wait "$pid" || true; echo 'Emulator exited during boot'; tail -n 120 "$out/emulator.log" || true; exit 1; fi
+            if [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = 1 ]; then booted=1; break; fi
+            if (( attempt % 10 == 0 )); then echo "Waiting for Android boot: $attempt"; timeout 15 adb devices -l || true; fi
+            sleep 3
+          done
+          test "$booted" = 1
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+      - name: Inspect pilot endpoint without credentials
+        run: |
+          set -euo pipefail
+          if ! curl -fsS --max-time 25 'https://bettervision-mobile-api-pilot.up.railway.app/api/mobile/pilot-status' |
+            python3 -c 'import json,sys; p=json.load(sys.stdin); assert p.get("ok") is True and p.get("contract")=="BV-MOBILE-PILOT-1"; print("Runner reached isolated pilot contract")'; then
+            echo "Runner could not reach pilot contract; continue to diagnose both emulated apps"
+          fi
+      - name: Install and launch both isolated pilot apps
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/bv-runtime-out"
+          cat > "$out/check-ui.py" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1])
+          labels = [v.strip() for n in root.iter("node") for v in (n.get("text",""),n.get("content-desc","")) if v.strip()]
+          # Only anonymous login/landing screens; no credentials are entered.
+          print("Anonymous UI labels:", repr(labels), flush=True)
+          text = " ".join(labels)
+          role = sys.argv[2]
+          expected = "BETTERVISION PRO" if role == "store" else "BETTERVISION"
+          assert "격리 파일럿" in text and "0.38.0" in text, "native pilot toolbar absent"
+          assert "파일럿 · 로그인 전" in text, "anonymous verified web pilot not reached"
+          assert expected in labels or (role == "store" and expected in text), "role brand absent"
+          if role == "customer": assert "BETTERVISION PRO" not in text, "wrong role"
+          assert "계정" in text, "account navigation absent"
+          assert "연결 확인 중" not in text and "다시 연결" not in text, "connection pending or failed"
+          print("Verified anonymous pilot UI:", role, expected, flush=True)
+          PY
+          failed=0
+          for role in customer store; do
+            pkg=com.bettervision.customer
+            if [ "$role" = store ]; then pkg=com.bettervision.pro; fi
+            apk="$role-apk/app-release.apk"
+            test -f "$apk"
+            sha256sum "$apk" | tee "$out/$role-apk.sha256"
+            adb install -r "$apk" | tee "$out/$role-install.log"
+            grep -Eq '^Success' "$out/$role-install.log"
+            adb shell am force-stop "$pkg"
+            component="$(adb shell cmd package resolve-activity --brief "$pkg" | tr -d '\r' | tail -n 1)"
+            case "$component" in "$pkg/"*) ;; *) echo "Unexpected launcher $component"; exit 1;; esac
+            adb shell am start -W -n "$component" | tee "$out/$role-start.log"
+            grep -Eq '^Status: ok' "$out/$role-start.log"
+            sleep 8
+            passed=0
+            for attempt in $(seq 1 6); do
+              echo "Checking $role app, attempt $attempt"
+              if timeout 20 adb shell uiautomator dump /sdcard/bv_ui.xml && adb pull /sdcard/bv_ui.xml "$out/$role-ui.xml"; then
+                if python3 "$out/check-ui.py" "$out/$role-ui.xml" "$role" 2>&1 | tee -a "$out/$role-ui-check.log"; then passed=1; break; fi
+              fi
+              sleep 8
+            done
+            adb shell pidof "$pkg" | tee "$out/$role-pid.txt"
+            grep -Eq '[0-9]+' "$out/$role-pid.txt"
+            adb shell dumpsys activity activities >"$out/$role-activities.txt"
+            grep -Ei "(topResumedActivity|mResumedActivity|ResumedActivity).*${pkg}" "$out/$role-activities.txt"
+            adb exec-out screencap -p >"$out/$role.png"
+            test "$(wc -c <"$out/$role.png")" -gt 10000
+            if [ "$passed" != 1 ]; then
+              failed=1
+              echo "$role failed the anonymous pilot web check; native launcher started"
+              adb shell dumpsys connectivity | grep -E 'VALIDATED|INTERNET' | head -n 15 || true
+            fi
+            adb shell am force-stop "$pkg"
+          done
+          test "$failed" = 0
+      - name: Collect emulator diagnostics
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/bv-runtime-out"
+          timeout 15 adb devices -l >"$RUNNER_TEMP/bv-runtime-out/adb-devices.log" 2>&1 || true
+          timeout 30 adb logcat -d -s AndroidRuntime >"$RUNNER_TEMP/bv-runtime-out/android-runtime.log" 2>&1 || true
+          timeout 15 adb emu kill || true
+      - name: Upload screenshots and smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bettervision-0.38-pilot-android-runtime-evidence
+          path: ${{ runner.temp }}/bv-runtime-out
+          if-no-files-found: warn

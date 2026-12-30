@@ -71,8 +71,8 @@ def main():
         "Android APK는 미리보기 서명 상태입니다. 기존 앱 서명이 다르면 신규 설치가 필요할 수 있습니다.\n"
         "iPhone IPA는 서명되지 않았습니다. 개인 테스트 서명 및 실제 기기 설치가 별도로 필요합니다.\n"
         "실제 단말 설치·실행은 이 패키지 생성으로 검증되지 않습니다. 합성 계정으로만 테스트하십시오.\n"
-        "기존 BVDepth 0.7의 BV1/BF1 코드 또는 BV-FIT JSON 참고 검토만 지원합니다.\n"
-        "TrueDepth 카메라가 이 4개 패키지에 직접 통합된 것이 아닙니다. 기존 앱의 온라인 연결은 운영 주소로 향하므로 사용 금지.\n"
+        "기존 BVDepth 및 오프라인 TrueDepth 0.8의 BV1/BF1 코드 또는 BV-FIT JSON 참고 검토만 지원합니다.\n"
+        "TrueDepth 카메라가 이 4개 패키지에 직접 통합된 것이 아닙니다. 별도 0.8 오프라인 companion을 사용하십시오. 0.7의 온라인 연결은 운영 주소로 향하므로 사용 금지.\n"
         "MANIFEST.json에서 버전, 커밋, 파일 체크섬을 확인하십시오.\n",
         encoding="utf-8")
     print(f"Pilot release: {version}, packages={len(records)}, source={source_sha}")
