@@ -18,13 +18,25 @@ async function restoreList(dump,list){
  await fsp.writeFile(list,filtered,{flag:'wx',mode:0o600})
 }
 async function withPool(u,env,fn){const {Pool}=require('pg'),p=new Pool(pilot.poolOptions(u,env));try{return await fn(p)}finally{await p.end()}}
-async function init(env,c){
+async function init(env,c,prepare=false){
  return withPool(c.url,env,async p=>{
-  const client=await p.connect();try{await client.query('BEGIN');await client.query("SELECT pg_advisory_xact_lock(hashtext('bv_pilot_enrollment'))");await pilot.empty(client);
+  const client=await p.connect();try{
+   await client.query('BEGIN');
+   await client.query("SELECT pg_advisory_xact_lock(hashtext('bv_pilot_enrollment'))");
+   if(prepare){
+    const {rows}=await client.query("SELECT to_regclass('bv_pilot_environment') AS marker");
+    if(rows[0].marker){
+     // Existing recognized pilots are read-only here. A mismatch must never be repaired automatically.
+     await pilot.verify(client,env);await client.query('COMMIT');
+     return {ok:true,action:'verified_marker'};
+    }
+    if(env.PILOT_ENROLL_CONFIRM!==c.instance)throw Error('Explicit empty pilot enrollment confirmation required');
+   }
+   await pilot.empty(client);
    await client.query('CREATE TABLE bv_pilot_environment(singleton BOOLEAN PRIMARY KEY CHECK(singleton),instance_id TEXT NOT NULL,created_at TIMESTAMPTZ DEFAULT now())');
    await client.query('INSERT INTO bv_pilot_environment(singleton,instance_id) VALUES(true,$1)',[c.instance]);await client.query('COMMIT');
+   return {ok:true,action:'initialized',message:'Empty database marked; start the pilot server separately.'}
   }catch(e){await client.query('ROLLBACK');throw e}finally{client.release()}
-  return {ok:true,action:'initialized',message:'Empty database marked; start the pilot server separately.'}
  })
 }
 async function backup(env,c,file){
@@ -72,10 +84,11 @@ async function restore(env,c,file){
 async function main(env,args){
  const c=pilot.config(env),[action,file]=args;
  if(action==='init')return init(env,c);
+ if(action==='prepare')return init(env,c,true);
  if(action==='verify'){await withPool(c.url,env,p=>pilot.verify(p,env));return {ok:true,action:'verified_marker'}}
  if(action==='backup')return backup(env,c,file);
  if(action==='restore')return restore(env,c,file);
- throw Error('Use init | verify | backup <new-file> | restore <backup-file>')
+ throw Error('Use init | prepare | verify | backup <new-file> | restore <backup-file>')
 }
 if(require.main===module)main(process.env,process.argv.slice(2)).then(r=>console.log(JSON.stringify(r))).catch(()=>{console.error('Pilot DB operation failed. Verify the requested action, markers, empty target, configuration and database/tool permissions. No credentials printed.');process.exitCode=1});
 module.exports=main;

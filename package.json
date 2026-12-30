@@ -3,7 +3,14 @@
   "version": "0.2.0",
   "private": true,
   "description": "BETTERVISION OS — 정적 + 예약 API(PostgreSQL)",
-  "scripts": { "start": "node server.js" },
-  "dependencies": { "pg": "^8.13.1" },
-  "engines": { "node": ">=18" }
+  "scripts": {
+    "start": "node server.js",
+    "pilot:prepare": "node scripts/pilot-db.js prepare"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
+  },
+  "engines": {
+    "node": ">=18"
+  }
 }

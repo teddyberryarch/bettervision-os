@@ -32,3 +32,8 @@
 ## 모바일 파일럿 앱
 - HTTPS origin을 `BV_PILOT_URL`, 해당 DB 마커 UUID를 `BV_PILOT_INSTANCE_ID`로 지정해 빌드. UUID의 SHA-256 지문만 앱에 포함되며 비밀번호나 DB URL은 포함하지 않는다. `GET /api/mobile/pilot-status`가 현재 격리 DB의 마커를 재검증하며 일치하지 않으면 앱이 WebView를 열지 않는다. 인증과 권한 검사를 대체하지 않는다. 복원 후 새 마커로 재빌드해야 한다.
 - 가상 계정으로 두 앱의 연결 확인 후 실기기와 현장 테스트를 진행한다. 운영과 별도 환경에 대한 실제 배포는 이 문서의 실행과 구분한다.
+
+## Railway 재배포용 안전한 사전 실행 (0.34)
+- 별도 파일럿 서비스의 pre-deploy command로만 `npm run pilot:prepare`를 사용할 수 있다. 운영 서비스에는 적용하지 않는다. 기본 `npm start`는 그대로 두고, 서버 시작부터 엄격한 파일럿 DB 마커 확인을 유지한다.
+- 처음 비어 있는 DB를 명시적으로 등록할 때만 `PILOT_ENROLL_CONFIRM`을 새 `PILOT_INSTANCE_ID`와 같은 값으로 지정한다. 빈 DB가 아니거나 이미 있는 마커가 불일치하면 중단하고 데이터를 수정하지 않는다. 정상 마커가 존재하면 DB에 쓰지 않고 확인한다(재배포 가능). 초기 등록 후 확인 변수를 제거하여 이후 자동 등록을 막는다. 기존 `pilot-db.js init`의 빈 DB 전용 절차도 유지한다.
+- 실제 Railway 서비스·DB 생성, 변수 설정, 배포 및 운영 접근은 아직 실행하지 않았다.

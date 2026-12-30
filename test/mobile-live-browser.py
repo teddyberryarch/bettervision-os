@@ -26,7 +26,30 @@ with socket.socket() as sock:
     sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
 base=f'http://127.0.0.1:{port}'
 env['PORT']=str(port)
-subprocess.run(['node','scripts/pilot-db.js','init'],cwd=ROOT,env=env,check=True,capture_output=True)
+# Deployment preparation must not enroll an unintended DB, even after first-time confirmation.
+def prepare(extra=None, expected='verified_marker'):
+    e={**env, 'PILOT_ENROLL_CONFIRM':'', **(extra or {})}
+    r=subprocess.run(['node','scripts/pilot-db.js','prepare'],cwd=ROOT,env=e,capture_output=True)
+    if expected is None:
+        assert r.returncode!=0, 'Unexpectedly accepted database'
+    else:
+        assert r.returncode==0, r.stderr.decode('utf-8','replace')
+        assert json.loads(r.stdout)=={'ok':True,'action':expected,**({'message':'Empty database marked; start the pilot server separately.'} if expected=='initialized' else {})}
+def sql(query):
+    return subprocess.run(['psql',db,'-v','ON_ERROR_STOP=1','-Atc',query],check=True,capture_output=True).stdout.decode().strip()
+assert sql("SELECT to_regclass('bv_pilot_environment') IS NULL")=='t'
+prepare(expected=None)
+sql('CREATE TABLE synthetic_existing_data(id integer)')
+sql('INSERT INTO synthetic_existing_data VALUES (17)')
+prepare({'PILOT_ENROLL_CONFIRM':env['PILOT_INSTANCE_ID']},expected=None)
+assert sql('SELECT id FROM synthetic_existing_data')=='17'
+assert sql("SELECT to_regclass('bv_pilot_environment') IS NULL")=='t'
+sql('DROP TABLE synthetic_existing_data')
+prepare({'PILOT_ENROLL_CONFIRM':env['PILOT_INSTANCE_ID']},expected='initialized')
+prepare()
+wrong_id=uid()
+prepare({'PILOT_INSTANCE_ID':wrong_id,'PILOT_ENROLL_CONFIRM':wrong_id},expected=None)
+assert sql('SELECT instance_id FROM bv_pilot_environment')==env['PILOT_INSTANCE_ID']
 with tempfile.TemporaryFile(mode='w+b') as logs:
     server=subprocess.Popen(['node','server.js'],cwd=ROOT,env=env,stdout=logs,stderr=logs)
     try:
@@ -265,6 +288,8 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
         finally:
             set_marker(env['PILOT_INSTANCE_ID'])
         assert proof()==expected_proof
+        # Re-deploy after existing customer records: verification only; no initialization or overwrite.
+        prepare()
         print('mobile LIVE: strict isolated PostgreSQL: reservations, intake/self evidence, exam, production, fitting/delivery/feedback, favorites, OS A/S and aftercare, CRM and consent-scoped browser journeys passed')
     except Exception:
         logs.seek(0); print(logs.read().decode('utf-8','replace')[-2500:]); raise
