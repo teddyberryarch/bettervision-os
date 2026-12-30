@@ -304,6 +304,16 @@ test('native pilot connection requires a matching isolated database proof',async
  await assert.rejects(pending,/cancelled/);
 });
 
+test('PRO customer projection is store-scoped and uses only the latest required consent',async()=>{
+ const pro=require('../mobile-pro'),row={id:7,name:'Synthetic',tail:'0000'},calls=[];
+ const result=await pro.customers(async(sql,args)=>{calls.push({sql,args});return [row]},'test-store');
+ assert.deepEqual(result,{ok:true,store:'test-store',customers:[row]});
+ assert.equal(calls.length,1);assert.deepEqual(calls[0].args,['test-store']);
+ assert.match(calls[0].sql,/SELECT c\.id,c\.name,right\(/);
+ assert.match(calls[0].sql,/customer_id=c\.id ORDER BY id DESC LIMIT 1\) v ON v\.required/);
+ assert.match(calls[0].sql,/WHERE c\.store=\$1/);
+});
+
 test('native build pins the intended instance only in isolated live mode',()=>{
  const {spawnSync}=require('node:child_process'),{createHash}=require('node:crypto');
  const run=(url,id,role='customer')=>spawnSync(process.execPath,['-e',"console.log(JSON.stringify(require('./mobile/app.config.js').expo.extra))"],{cwd:require('node:path').resolve(__dirname,'..'),encoding:'utf8',env:{...process.env,BV_ROLE:role,BV_PILOT_URL:url,BV_PILOT_INSTANCE_ID:id}});

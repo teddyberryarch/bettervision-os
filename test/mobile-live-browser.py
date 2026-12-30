@@ -92,6 +92,11 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             consent=post(staff,'/api/consent',{'customer_id':cid,'required':True,'marketing':False},201)['consent']['id']
             cid2=post(other,'/api/customers',{'name':'Other Synthetic Mobile Customer','phone':'00000000000'},201)['id']
             post(other,'/api/consent',{'customer_id':cid2,'required':True,'marketing':False},201)
+            no_consent=post(staff,'/api/customers',{'name':'No Required Consent Synthetic','phone':'00000000000'},201)['id']
+            pro_list='/api/identity/pro/customers'
+            own_list=call(staff,pro_list)['customers'];assert any(x=={'id':cid,'name':name,'tail':'0000'} for x in own_list);assert not any(x['id'] in (cid2,no_consent) for x in own_list)
+            assert any(x['id']==cid2 for x in call(other,pro_list)['customers']);assert not any(x['id']==cid for x in call(other,pro_list)['customers'])
+            call(ops,pro_list,expected=403);call(admin,pro_list,expected=403);call(consumer,pro_list,expected=401)
             inv=post(staff,'/api/identity/invite-customer',{'customerId':cid},201);inv2=post(other,'/api/identity/invite-customer',{'customerId':cid2},201)
             activate(other_customer,inv2);post(other_customer,'/api/identity/customer/login',{'username':inv2['username'],'password':password})
             c=consumer.new_page();c.on('pageerror',lambda e:errors.append(str(e)));r=c.goto(base+'/mobile.html?role=customer');assert r.status==200
@@ -272,6 +277,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             post(staff,'/api/consent',{'customer_id':cid,'required':False,'marketing':False},201);call(consumer,'/api/identity/customer/me',expected=409);call(consumer,availability,expected=409);call(staff,visit,expected=409);call(staff,entry,expected=409);call(staff,qentry,expected=409);call(staff,pentry,expected=409);post(staff,complete_visit,{'id':b['id']},409);assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/reservations')['bookings'])
             pro.get_by_role('button',name='업무 정보 새로고침',exact=True).click();pro.get_by_role('heading',name='고객 업무',exact=True).wait_for();assert pro.get_by_role('heading',name=name+'님').count()==0;assert pro.get_by_text('PD 63.5 mm',exact=False).count()==0;pro.get_by_role('button',name='고객 선택',exact=True).wait_for()
             pro.route('**/api/me',lambda route:route.abort());pro.get_by_role('button',name='계정',exact=True).click();pro.get_by_role('button',name='새로고침',exact=True).click();pro.get_by_text('매장 권한 확인에 실패했습니다.',exact=False).wait_for();pro.get_by_role('heading',name='로그인',exact=True,level=1).wait_for();pro.unroute('**/api/me')
+            assert not any(x['id']==cid for x in call(staff,pro_list)['customers']);assert any(x['id']==cid for x in call(staff,'/api/optical-visits')['customers'])
             assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/pro/workorders')['items']);assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/care')['cases']);assert not any(x['id']==cid for x in call(staff,'/api/identity/crm')['customers'])
             assert not errors, errors
             browser.close()

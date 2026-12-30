@@ -245,6 +245,7 @@ async function api(req,res,url,staff,pool,auth,stores,customerToken,secure){
   if(req.method==='POST'&&path==='/feedback/seen')return send(200,await acknowledge(pool,staff,await parse(req)));
   if(req.method==='GET'&&path==='/care')return send(200,await require('./mobile-care').staffView(qfn(pool),staff.store));
   if(req.method==='GET'&&path==='/pickups')return send(200,{ok:true,pickups:await require('./mobile-shop').staffView(qfn(pool),staff.store)});
+  if(req.method==='GET'&&path==='/pro/customers')return send(200,await require('./mobile-pro').customers(qfn(pool),staff.store));
   if(req.method==='GET'&&path==='/pro/workorders'){
    await require('./optical-visits').initialize(pool);await require('./eyewear').ensure(pool);
    return send(200,await require('./mobile-pro').workorders(qfn(pool),staff.store));

@@ -33,6 +33,15 @@ async function workorders(q,store){
  WHERE w.store=$1 ORDER BY w.id DESC LIMIT 100`,[store]);
  return {ok:true,items};
 }
+// Only customers with current required consent enter the mobile optical workflow.
+// Keep the legacy OS registration/consent-management list unchanged.
+async function customers(q,store){
+ const rows=await q(`SELECT c.id,c.name,right(regexp_replace(coalesce(c.phone,''),'[^0-9]','','g'),4) AS tail
+ FROM customers c
+ JOIN LATERAL(SELECT required FROM consents WHERE customer_id=c.id ORDER BY id DESC LIMIT 1) v ON v.required
+ WHERE c.store=$1 ORDER BY c.name,c.id`,[store]);
+ return {ok:true,store,customers:rows};
+}
 // Resolve one explicit desk entry against the consent-verified customer, never a nearby order.
 async function entry(q,c,kind,id){
  if(!Number.isInteger(id)||id<1||id>2147483647)bad('업무 원본을 확인하세요.');
@@ -46,4 +55,4 @@ async function entry(q,c,kind,id){
  if(!record)throw Object.assign(Error('선택한 업무 원본을 확인할 수 없습니다.'),{status:403});
  return {ok:true,kind,customerId:c.id,record};
 }
-module.exports={overview,dates,workorders,entry};
+module.exports={overview,dates,workorders,customers,entry};
