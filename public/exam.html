@@ -54,7 +54,9 @@
 </head>
 <body>
 <script>
-fetch('/api/me').then(function(r){return r.json();}).then(function(j){
+window.BV_EXAM_STATION=new URLSearchParams(location.search).get('station')==='1';
+window.BV_EXAM_PREVIEW=window.BV_EXAM_STATION&&new URLSearchParams(location.search).get('demo')==='1';
+if(!window.BV_EXAM_PREVIEW)fetch('/api/me').then(function(r){return r.json();}).then(function(j){
   if(j&&j.authOn&&!j.user){ var pg=location.pathname.split('/').pop()||'index.html'; location.href='login.html?next='+encodeURIComponent(pg); }
 }).catch(function(){});
 </script>
@@ -71,6 +73,7 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
 </div></div>
 
 <div class="wrap">
+<div id="examStationHeader" hidden style="margin-bottom:14px"><h1>BETTERVISION EXAM</h1><p id="examStationMode"></p><a id="examStationBack" class="btn small ghost" href="/mobile.html?role=exam&amp;resume=1">검안실 홈</a></div>
 <section class="view active">
   <div class="lead">
     <div>
@@ -126,11 +129,12 @@ fetch('/api/me').then(function(r){return r.json();}).then(function(j){
 <script src="/assets/basic-exam-ui.js"></script>
 <script>
 var S, idx;
-var EX_ASSIST_CHART='chart.html', EX_ASSIST_DETAIL='guided-exam.html?demo=1';
+var EX_ASSIST_CHART='chart.html'+(window.BV_EXAM_PREVIEW?'?station=1&demo=1':''), EX_ASSIST_DETAIL='guided-exam.html?demo=1';
+if(window.BV_EXAM_STATION){document.querySelector('.topbar').style.display='none';document.querySelector('.lead .eyebrow').textContent='검안실 · 검사자 화면';document.getElementById('examStationHeader').hidden=false;document.getElementById('examStationMode').textContent=window.BV_EXAM_PREVIEW?'가상 검사 시연 · 실제 고객 수치 입력 금지 · 서버 저장 안 함':'검안 전용 단말 · 동일 OS의 고객 기록과 연동';if(window.BV_EXAM_PREVIEW){document.getElementById('examStationBack').href='/mobile.html?role=exam&demo=1&lab=1&sample=completed';document.querySelector('.lead a').style.display='none';let style=document.createElement('style');style.textContent='a[href*="guided-exam.html"]{display:none!important}';document.head.append(style);}}
 function blankEye(){return {S:'',C:'',A:'',ADD:'',PD:''};}
 function resetAll(){
   if(S&&!BVBasicUI.canReset())return;
-  S={sample:false,mode:'new',age:'',use:'far',hasGlasses:'no',presby:false,risk:[],intakeRef:null,intakeForm:null,intakeDate:null,intakeRiskReviewed:false,
+  S={sample:!!window.BV_EXAM_PREVIEW,mode:'new',age:'',use:'far',hasGlasses:'no',presby:false,risk:[],intakeRef:null,intakeForm:null,intakeDate:null,intakeRiskReviewed:false,
      lm:{R:blankEye(),L:blankEye()},
      va:{R:'',L:'',distanceCm:''}, habitual:{R:'',L:'',distanceCm:''}, corrected:{R:'',L:'',B:'',distanceCm:''}, objectiveMethod:'',
      obj:{R:{S:'',C:'',A:''},L:{S:'',C:'',A:''}},
@@ -374,9 +378,9 @@ function preset(kind){
   if(S.presby){S.nearVA={B:'0.8',distanceCm:'40'};S.nearReview='performed'}
   idx=0; render();
 }
-resetAll(); BVBasicUI.init();
+resetAll(); if(window.BV_EXAM_PREVIEW)preset('myopia'); BVBasicUI.init();
 window.BV_EXAM_NEXT=()=>{const url=BVBasicUI.nextUrl();if(url)return url;alert('실제 검안 결과를 확인·저장한 후 테 판정으로 진행하세요. 가상 예시는 상단 메뉴에서 다른 화면을 볼 수 있습니다.');return null};
 </script>
-<script src="/assets/bv-nav.js"></script>
+<script>if(!window.BV_EXAM_STATION){const s=document.createElement('script');s.src='/assets/bv-nav.js';document.body.append(s);}</script>
 </body>
 </html>

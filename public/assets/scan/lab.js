@@ -211,7 +211,7 @@ function purge(){
  img.width=img.height=1;
 }
 const back=by('backToApp');
-if(new URLSearchParams(location.search).get('from')==='mobile')back.href='/mobile.html?role=customer';
+if(new URLSearchParams(location.search).get('from')==='mobile'){const q=new URLSearchParams(location.search),role=['customer','store','exam'].includes(q.get('role'))?q.get('role'):'customer';back.href='/mobile.html?role='+role+(q.get('demo')==='1'?'&demo=1&lab=1&sample=completed':'');back.textContent=role==='exam'?'검안실로':role==='store'?'매장 앱으로':'고객 앱으로';}
 const shared=location.hash==='#store';
 if(shared)back.hidden=true;
 else back.onclick=()=>!(photos.some(Boolean)||items.size||records.size||by('nativeOut').textContent||by('cloudNotes').textContent)||window.confirm('측정 기록을 지우고 손님 앱으로 돌아갈까요?');

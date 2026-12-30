@@ -274,6 +274,47 @@ try:
         page.get_by_text("7 / 7 완료",exact=True).wait_for()
         assert not api_requests,api_requests
         page.close()
+        # Separate examination entry reuses the actual optician wizard but must not reach API.
+        page=browser.new_page(viewport={"width":1280,"height":900}); api_requests=[]
+        page.context.on("request",lambda r: api_requests.append(r.url) if "/api/" in r.url else None)
+        page.goto(base+"exam&lab=1&sample=completed")
+        page.get_by_role("heading",name="검안실",exact=True).wait_for()
+        assert page.locator("#brand").inner_text()=="BETTERVISION EXAM"
+        page.get_by_role("button",name="검사할 고객 선택").click()
+        page.get_by_role("button",name="가상 고객",exact=False).click()
+        page.get_by_role("button",name="검안 화면 열기").wait_for()
+        with page.context.expect_page() as opened:
+            page.get_by_role("button",name="검안 화면 열기").click()
+        exam=opened.value
+        exam.wait_for_load_state()
+        exam.locator("#examStationHeader").wait_for()
+        assert exam.evaluate("window.BV_EXAM_PREVIEW && S.sample")
+        exam.locator("#nextBtn").click()
+        exam.locator("#va_R").wait_for()
+        assert exam.locator("#va_R").input_value()=="0.3"
+        assert exam.locator("#basicSave").count()==0
+        chart=page.context.new_page()
+        chart.goto(f"http://127.0.0.1:{server.server_port}/chart.html?station=1&demo=1")
+        with page.context.expect_page() as opened:
+            chart.locator("#openPatient").click()
+        patient=opened.value
+        patient.wait_for_load_state()
+        assert "chart-display.html?" in patient.url and "station=1&demo=1" in patient.url
+        chart.get_by_text("환자 화면 연결됨",exact=False).wait_for()
+        assert not api_requests,api_requests
+        patient.close();chart.close();exam.close();page.close()
+        # A fresh numeric-only camera handoff cannot fabricate a temple measurement.
+        page=browser.new_page(viewport={"width":390,"height":844})
+        page.goto(base+"customer&lab=1&sample=completed")
+        page.evaluate("sessionStorage.setItem('bv.mobile.photoCandidate.v1',JSON.stringify({face:142.3,pd:63.4,method:'ruler',at:Date.now()}))")
+        page.goto(base+"customer&lab=1&sample=completed&scan=1")
+        page.get_by_text("사진으로 확인한 전면 규격",exact=True).wait_for()
+        page.get_by_role("button",name="사진 참고값 가져오기").click()
+        assert page.locator("input[name=face]").input_value()=="142.3"
+        assert page.locator("input[name=pd]").input_value()=="63.4"
+        assert page.locator("input[name=temple]").input_value()==""
+        assert page.evaluate("sessionStorage.getItem('bv.mobile.photoCandidate.v1')") is None
+        page.close()
         browser.close()
     print("mobile browser: consumer and store passed at 390 & 1024 px")
 finally:

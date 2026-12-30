@@ -482,7 +482,10 @@ async function serveStatic(req,res,url){
     res.setHeader('Cache-Control','private, no-store');
     res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'");
   }
-  if(!(await pageGate(req,res,p))) return;
+  // Only the isolated pilot's explicit no-write exam/optotype preview can bypass the HTML login gate.
+  const stationPreview=process.env.PILOT_MODE==='true'&&AUTH_ON&&url.searchParams.get('station')==='1'&&url.searchParams.get('demo')==='1'&&['/exam.html','/chart.html','/chart-display.html'].includes(p);
+  if(stationPreview){res.setHeader('Cache-Control','private, no-store');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; frame-src 'self'; object-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'");}
+  else if(!(await pageGate(req,res,p))) return;
   let fp=path.join(ROOT,p);
   if(!fp.startsWith(ROOT)){res.writeHead(403);return res.end('forbidden');}
   fs.readFile(fp,function(err,data){

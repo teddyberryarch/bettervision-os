@@ -2,6 +2,10 @@
 const $=key=>document.getElementById(key);
 const video=$('video'),canvas=$('photo'),ctx=canvas.getContext('2d');
 let stream=null,frame=null,turn=0,modelPromise=null,taps=[],manual=false,view='home',timerId;
+const scanQuery=new URLSearchParams(location.search);if(scanQuery.get('from')==='mobile'){const back=document.getElementById('backToApp'),role=['customer','store','exam'].includes(scanQuery.get('role'))?scanQuery.get('role'):'customer';if(back){back.href='/mobile.html?role='+role+(scanQuery.get('demo')==='1'?'&demo=1&lab=1&sample=completed':'');back.textContent=role==='exam'?'검안실로':role==='store'?'매장 앱으로':'고객 앱으로';}}
+const scanTransfer=scanQuery.get('from')==='mobile'&&scanQuery.get('role')==='customer';
+const scanTransferButton=document.createElement('button');scanTransferButton.type='button';scanTransferButton.className='file';scanTransferButton.textContent='이 얼굴 폭으로 테 후보 확인';scanTransferButton.hidden=true;
+if(scanTransfer)document.getElementById('result').append(scanTransferButton);
 const slots=['front','left','right'],labels=['정면','왼쪽','오른쪽'],photos=[null,null,null];
 let side=0,action='';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -156,7 +160,7 @@ function finish(){
  $('ruler').textContent=photo().scale?'자 기준 다시 지정':'사진 속 자로 보정';
 }
 function present(result){
- const f=photo();f.auto=result;
+ const f=photo();f.auto=result;f.mobileRef=null;scanTransferButton.hidden=true;
  if(action==='iris')f.hand=true;
  finish();draw(result);
  const w=result.edges?dist(...result.edges):null;
@@ -177,6 +181,7 @@ function present(result){
  $('caution').textContent=(f.scale?'사진 속 자로 환산한 2D 추정치입니다.':'홍채 지름 11.7 mm를 가정했습니다.')+' 원거리 PD나 제작용으로 사용하지 마세요.';
  message((f.hand?'직접 표시':'홍채 자동 인식')+(f.scale?' · 자 기준':' · 홍채 기준'));
  f.summary='PD '+pd.toFixed(1)+(fw?' / 폭 '+fw.toFixed(0):'')+' mm'+(f.scale?' (자)':' (추정)');summary();
+ if(scanTransfer&&side===0&&Number.isFinite(fw)&&fw>=120&&fw<=155&&Number.isFinite(pd)&&pd>=35&&pd<=95){f.mobileRef={face:Math.round(fw*10)/10,pd:Math.round(pd*10)/10,method:f.scale?'ruler':'iris'};scanTransferButton.hidden=false;}
 }
 function sideResult(){
  finish();const f=photo(),[a,b]=f.sidePts;
@@ -254,3 +259,5 @@ $('cancelMark').onclick=()=>{
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(view==='live'||view==='opening'))reset()});
 choose(0);
+
+scanTransferButton.onclick=()=>{const ref=side===0?photo()?.mobileRef:null;if(!ref||scanTransferButton.hidden)return;try{sessionStorage.setItem('bv.mobile.photoCandidate.v1',JSON.stringify({...ref,at:Date.now()}));location.assign('/mobile.html?role=customer&scan=1'+(scanQuery.get('demo')==='1'?'&demo=1&lab=1&sample=completed':''));}catch{message('이 브라우저에서 임시 참고값을 전달하지 못했습니다. 숫자를 직접 입력하세요.',true);}};

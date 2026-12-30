@@ -2,7 +2,7 @@
 // Consumer pages reuse the OS catalogue, account projections and consultation queue.
 const BVConsumerUI=({state,esc,lead,card,button,tile,line,notice,field,input,select,form,fmt,badge,signPrompt,favoritesOf,demo,request,paths,submit,pull,render,goto,status,getDraft,clearDraft})=>{
  const Q=BVConsumer,items=()=>Q.asArray(state.catalog?.catalog),get=sku=>items().find(x=>x.sku===sku),spec=x=>state.catalog?.frameSpecs?.[x?.sku],p=()=>state.profile;
- const s=()=>state.shop||(state.shop={category:'전체',cart:{},face:demo?142:'',temple:demo?143:'',pd:demo?63.5:'',sources:{},shape:'panto',color:'#292929',pair:null});
+ const s=()=>state.shop||(state.shop={category:'전체',cart:{},face:demo&&!state.scanRef?142:'',temple:demo&&!state.scanRef?143:'',pd:demo&&!state.scanRef?63.5:'',sources:{},shape:'panto',color:'#292929',pair:null});
  const cart=()=>Object.entries(s().cart).map(([sku,qty])=>({sku,qty})),total=a=>a.reduce((n,x)=>n+x.total,0),quotes=()=>p()?.quotes||[];
  const art=(x={},color='#292929',shape=Q.shape(x))=>'<div class="frame-art" aria-label="제품 디자인 예시">'+BVFrameArt.frameSVG({shape,color,metal:!!spec(x)?.metal,tint:Q.category(x)==='선글라스'?'#8e9297':'rgba(0,0,0,.035)'})+'</div>';
  const sizeText=x=>{const a=spec(x);return a?[a.a,a.b??a.B,a.dbl,a.temple].map(n=>n??'—').join(' / ')+' mm':''};
@@ -24,8 +24,8 @@ const BVConsumerUI=({state,esc,lead,card,button,tile,line,notice,field,input,sel
     (sizeText(x)?line('렌즈 폭 / 높이 / 브리지 / 다리',sizeText(x)):'')+
     (p()?button(favoritesOf(p()).includes(x.sku)?'관심 상품 해제':'관심 상품 저장','favorite:'+x.sku,'secondary full')+button('상담 담기','shop-add:'+x.sku,'full'):'')+button('매장 방문 예약','tab:booking','secondary full'))).join('')||'등록 상품이 없습니다.');
  };
- const prefill=kind=>BVMobile.matchPrefill(p(),kind);
- const recommend=()=>lead('내 사이즈 추천','자가 입력으로 후보를 좁힙니다. 최종 사이즈는 매장 실측·피팅으로 확인합니다.')+card('참고 치수 입력',
+ const prefill=kind=>kind==='scan'&&state.scanRef?{face:state.scanRef.face,pd:state.scanRef.pd,source:state.scanRef.method==='ruler'?'사진 속 자 기준 2D 참고':'홍채 기준 2D 추정'}:BVMobile.matchPrefill(p(),kind);
+ const recommend=()=>lead('내 사이즈 추천','자가 입력으로 후보를 좁힙니다. 최종 사이즈는 매장 실측·피팅으로 확인합니다.')+(state.scanRef?card('사진으로 확인한 전면 규격',line('얼굴 폭 참고',state.scanRef.face.toFixed(1)+' mm')+line('전면 규격 참고','F'+(state.scanRef.face<=134?1:state.scanRef.face<=144?2:3))+notice('계산에 필요한 템플 길이와 최종 테 판정은 별도 확인합니다. PD 참고값은 조제용이 아닙니다. 사진 및 숫자는 아직 매장에 전송되지 않았습니다.')+button('사진 참고값 가져오기','shop-prefill:scan','full')):'')+card('참고 치수 입력',
   (prefill('store')?button('매장 실측값 가져오기','shop-prefill:store','secondary full'):'')+(prefill('self')?button('최근 자가측정값 가져오기','shop-prefill:self','secondary full'):'')+
   form('shop-match',field('얼굴 폭 (mm)',input('face','number',s().face,'min="120" max="155" step="0.1" required'))+field('다리 길이 (mm)',input('temple','number',s().temple,'min="130" max="155" step="0.1" required'))+field('PD (mm)',input('pd','number',s().pd,'min="30" max="100" step="0.1" required'))+
   notice(demo?'초기 시연용 예시값입니다. 실제 고객 측정값이 아닙니다.':'기록에서 불러올 수 있는 얼굴 폭·PD만 입력합니다. 다리 길이는 기록에 없으면 직접 확인하여 입력하세요.')+

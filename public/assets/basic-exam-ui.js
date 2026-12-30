@@ -15,12 +15,13 @@ const BVBasicUI=(()=>{
   near:{ADD:s.presby?s.add:'',acuity:s.presby?s.nearVA:{B:'',distanceCm:''},review:s.nearReview},
   imports:(s.importHistory||[]).filter(x=>x.kind!=='lensmeter'||s.hasGlasses==='yes'),hold:s.hold,chartRuns:s.chartRuns||[],intakeRef:s.intakeRef||null,intakeRiskReviewed:!!s.intakeRiskReviewed,detail:s.detail||BVBasicDetail.empty(),selfRefs:s.sample?[]:(person?.selfEvidence||[]).map(x=>x.id)
  })}
- async function api(path,opts){const r=await fetch('/api/optical-visits'+path,{cache:'no-store',...opts});const j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||'기록 연결을 확인하세요.');return j}
+ async function api(path,opts){if(window.BV_EXAM_PREVIEW)throw Error('가상 검안 시연은 서버에 접근할 수 없습니다.');const r=await fetch('/api/optical-visits'+path,{cache:'no-store',...opts});const j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||'기록 연결을 확인하세요.');return j}
  function reset(){closeChart();generation++;person=null;request=receipt=null;attempted=false;saving=false;renderBinding()}
  function canReset(){return !saving&&!attempted||!!receipt}
  async function init(){
   by('basicChartClose').onclick=closeChart;by('basicChartDialog').addEventListener('cancel',e=>{e.preventDefault();closeChart()});
   window.addEventListener('message',receiveChart);
+  if(window.BV_EXAM_PREVIEW){available=false;customers=null;renderBinding();return;}
   try{const j=await api('');if(j.basicExamFormat!==B.format)throw Error('현재 서비스에서는 통합 검안 저장이 활성화되지 않았습니다.');customers=j.customers;available=true}catch{available=false}renderBinding()}
  function chartIntake(s){return {glasses:s.hasGlasses==='yes',near:s.presby}}
  function closeChart(){chartContext=null;const d=by('basicChartDialog'),f=by('basicChartFrame');if(d?.open)d.close();if(f)f.removeAttribute('src')}
@@ -47,7 +48,7 @@ const BVBasicUI=(()=>{
    if((s.chartRuns||[]).length>=C.maxRuns){msg.textContent='한 방문의 시표 기록 한도에 도달했습니다.';return}
    const step=select.value;if(!options.includes(step))return;
    const token=crypto.randomUUID();chartContext={token,s,stage,step,person,generation,box,msg};
-   by('basicChartFrame').src='chart.html?step='+encodeURIComponent(step)+'&token='+token;
+   by('basicChartFrame').src='chart.html?step='+encodeURIComponent(step)+'&token='+token+(window.BV_EXAM_PREVIEW?'&station=1&demo=1':'');
    by('basicChartDialog').showModal();
   });b.id='basicChartOpen';
   box.append(make('p','실제 화면·거리를 보정해 응답을 추가합니다. 실제 시력은 검사자가 기존 입력란에 직접 기록합니다.'),l,b,msg);
@@ -96,7 +97,7 @@ const BVBasicUI=(()=>{
   diff(objective,subjective,'타각 대비 자각 변화 (마이너스 원주 표기 환산·비교)');
   chartHistory(root,v.chartRuns);BVBasicDetailUI.result(root,v.detail);
   const p=B.provenance(v);root.append(make('p','타각 출처: 우안 '+(p.R?BVInstrument.sources[p.R.source]:'수기 / 미확인')+' · 좌안 '+(p.L?BVInstrument.sources[p.L.source]:'수기 / 미확인')));
-  if(s.sample||!person||!available){root.append(make('p',s.sample?'가상 예시입니다. 실제 기록은 저장되지 않습니다.':'저장하려면 문진에서 실제 손님을 확인해야 합니다.'));return}
+  if(window.BV_EXAM_PREVIEW||s.sample||!person||!available){root.append(make('p',s.sample?'가상 예시입니다. 실제 기록은 저장되지 않습니다.':'저장하려면 문진에서 실제 손님을 확인해야 합니다.'));return}
   root.append(make('p',bindText()));
   if(person.previousFinal){const q=person.previousFinal;root.append(make('p','지난 확정 도수 ('+q.date+'): 우안 '+q.pair.R.S+' / '+q.pair.R.C+' / '+(q.pair.R.A??'—')+' · 좌안 '+q.pair.L.S+' / '+q.pair.L.C+' / '+(q.pair.L.A??'—')));diff(q.pair,subjective,'지난 도수 대비 자각 변화 · 검사자 확인용')}
   if(receipt){root.append(make('p','저장 완료 · 기록 #'+receipt.id+(receipt.exam_id?' · 최종 도수 반영':' · 검사 기록만 저장')));return}
