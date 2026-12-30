@@ -171,15 +171,17 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
                 cust=next(x for x in call(consumer,'/api/identity/customer/me')['orders'] if x['id']==order['id'])
                 pro_row=next(x for x in call(staff,'/api/identity/pro/workorders')['items'] if x['id']==order['id'])
                 assert cust['status']==pro_row['progress']==status and 'rx' not in cust
-            c.reload();c.get_by_text('가공 지시서 발행',exact=False).wait_for();assert 'rx' not in call(consumer,'/api/identity/customer/me')['orders'][0]
+            # Same authenticated consumer browser, no reload: mobile queries latest shared records when entering a tab.
+            c.get_by_role('button',name='홈',exact=True).click();c.get_by_text('가공 지시서 발행',exact=False).wait_for();assert 'rx' not in call(consumer,'/api/identity/customer/me')['orders'][0]
             assert_progress('가공 지시서 발행')
             fitting=post(staff,'/api/fit/result',{'customer_id':cid,'workorder_id':order['id'],'frame':order['frame'],'actual':{'gap':140,'vd':12},'target':{'gap':140,'vd':12}},201)['id']
             assert call(consumer,'/api/identity/customer/me')['orders'][0]['status']=='피팅 기록'
             assert_progress('피팅 기록')
+            c.get_by_role('button',name='내 안경',exact=True).click();c.get_by_text('피팅 기록',exact=False).wait_for()
             pair=post(staff,visit+'/eyewear',{'requestId':uid(),'consentId':consent,'reviewed':True,'record':{'kind':'pair','visit':rx['receipt']['id'],'order':order['id'],'fitting':fitting,'sale':None,'care':None,'front':'M','temple':'M','pdR':32,'pdL':32,'hR':20,'hL':20}},201)['saved']
             assert call(consumer,'/api/identity/customer/me')['orders'][0]['status']=='인도 완료';assert call(other_customer,'/api/identity/customer/me')['pairs']==[]
             assert_progress('인도 완료')
-            c.reload();c.get_by_role('button',name='내 안경',exact=True).click();c.get_by_text('인도 완료',exact=False).wait_for();c.locator('select[name=issue]').select_option('코 눌림');c.get_by_role('button',name='매장에 착용 상태 보내기').click();c.get_by_text('매장에 착용 상태를 보냈습니다.').wait_for()
+            c.get_by_role('button',name='기록 새로고침',exact=True).click();c.get_by_text('인도 완료',exact=False).wait_for();c.locator('select[name=issue]').select_option('코 눌림');c.get_by_role('button',name='매장에 착용 상태 보내기').click();c.get_by_text('매장에 착용 상태를 보냈습니다.').wait_for()
             pro.goto(base+'/mobile.html?role=store');pro.get_by_role('button',name='사후관리',exact=True).click();pro.get_by_role('button',name='확인 처리').click();pro.get_by_text('후기를 확인 처리했습니다.').wait_for();assert call(consumer,'/api/identity/customer/me')['feedback'][0]['seen_at'];assert call(other,'/api/identity/feedback')['items']==[]
             pro.get_by_role('button',name='매장',exact=True).click();pro.get_by_role('button',name='가공 주문',exact=False).click();pro.get_by_text(order['frame']+' · '+name,exact=False).wait_for();assert any(x['id']==order['id'] and x['customer_id']==cid for x in call(staff,'/api/identity/pro/workorders')['items']);assert not any(x['id']==order['id'] for x in call(other,'/api/identity/pro/workorders')['items']);pro.locator('button[data-action="choose-order:'+str(cid)+':'+str(order['id'])+'"]').click();pro.get_by_role('heading',name=name+'님').wait_for();assert pro.locator('#journeyOrder').input_value()==str(order['id'])
             # Reopening an existing reservation after delivery must not silently select that old order.
@@ -208,7 +210,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             post(other,'/api/identity/care/as/progress',edit,403);call(ops,'/api/identity/care',expected=403)
             post(staff,'/api/identity/care/as/progress',{**edit,'stage':'완료','cause':'피팅','action':'조정'},409)
             pro.get_by_role('button',name='사후관리',exact=True).click();pro.get_by_role('button',name='A/S 고객 이력').click();pro.get_by_text('연결된 안경 #'+str(pairid)+' · 주문 #'+str(order['id']),exact=True).wait_for();assert pro.locator('#journeyOrder').input_value()==str(order['id']);pro.get_by_role('button',name='사후관리로 돌아가기').click();pro.get_by_role('button',name='상담 확인').click();pro.get_by_role('button',name='방문 안내').click()
-            c.reload();c.get_by_role('button',name='내 안경',exact=True).click();c.get_by_role('button',name='A/S 및 상담').click();c.get_by_text('피팅 조정 · 방문 안내',exact=True).wait_for()
+            c.get_by_role('button',name='내 안경',exact=True).click();c.get_by_role('button',name='A/S 및 상담').click();c.get_by_text('피팅 조정 · 방문 안내',exact=True).wait_for()
             close=pro.locator('form[data-form=case-close]');close.locator('select[name=cause]').select_option('피팅');close.locator('input[name=action]').fill('Synthetic adjustment');close.get_by_role('button',name='처리 완료').click();pro.get_by_text('A/S 종결 완료').wait_for()
             finalcase=call(consumer,'/api/identity/customer/me')['cases'][0];assert finalcase['status']=='완료' and 'cause' not in finalcase and 'action' not in finalcase
             assert any(x['id']==cs['id'] and x['status']=='종결' and x['action']=='Synthetic adjustment' for x in call(staff,'/api/as')['items'])
@@ -277,6 +279,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             post(staff,'/api/consent',{'customer_id':cid,'required':False,'marketing':False},201);call(consumer,'/api/identity/customer/me',expected=409);call(consumer,availability,expected=409);call(staff,visit,expected=409);call(staff,entry,expected=409);call(staff,qentry,expected=409);call(staff,pentry,expected=409);post(staff,complete_visit,{'id':b['id']},409);assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/reservations')['bookings'])
             pro.get_by_role('button',name='업무 정보 새로고침',exact=True).click();pro.get_by_role('heading',name='고객 업무',exact=True).wait_for();assert pro.get_by_role('heading',name=name+'님').count()==0;assert pro.get_by_text('PD 63.5 mm',exact=False).count()==0;pro.get_by_role('button',name='고객 선택',exact=True).wait_for()
             pro.route('**/api/me',lambda route:route.abort());pro.get_by_role('button',name='계정',exact=True).click();pro.get_by_role('button',name='새로고침',exact=True).click();pro.get_by_text('매장 권한 확인에 실패했습니다.',exact=False).wait_for();pro.get_by_role('heading',name='로그인',exact=True,level=1).wait_for();pro.unroute('**/api/me')
+            c.get_by_role('button',name='내 안경',exact=True).click();c.get_by_text('매장에서 발급한 계정으로 로그인하세요.',exact=True).wait_for();assert c.get_by_text('인도 완료',exact=False).count()==0
             assert not any(x['id']==cid for x in call(staff,pro_list)['customers']);assert any(x['id']==cid for x in call(staff,'/api/optical-visits')['customers'])
             assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/pro/workorders')['items']);assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/care')['cases']);assert not any(x['id']==cid for x in call(staff,'/api/identity/crm')['customers'])
             assert not errors, errors
