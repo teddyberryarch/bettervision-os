@@ -41,11 +41,40 @@ const BVMobile=(()=>{
   for(const [key,[lo,hi]] of Object.entries(ranges))check(typeof v[key]==='number'&&Number.isFinite(v[key])&&v[key]>=lo&&v[key]<=hi,'BVDepth 수치 확인: '+key);
   return {format:v.format,values:Object.fromEntries(Object.keys(ranges).map(k=>[k,v[k]])),landmarks:v.format==='BV-FIT-2'?Object.entries(v.landmarks||{}).filter(([k,n])=>['nose','temples','leftEar','rightEar'].includes(k)&&typeof n==='number'&&Number.isFinite(n)):[]};
  }
+ // BVDepth 0.7 shipped BV1 / BF1 in its original td-lab.html and try-on.html.
+ // Same checksum, numeric range and three-run distance consistency rules.
+ // Neither code is a full 12-sample JSON record, a prescription, or a confirmed PD.
+ function depthCodeReview(input){
+  const lines=input.split(/\s+/);
+  if(/^BV1/i.test(input)){
+   check(lines.length===3,'BV1 코드 3개를 한 번에 입력하세요.');
+   const rows=lines.map((code,i)=>{
+    const m=/^BV1-?(\d{3})-?(\d{3})-?(\d{3})-?(\d{2})$/i.exec(code);
+    const error=(i+1)+'회차 BV1 코드의 숫자·자릿수·검증값을 확인하세요.';
+    check(m,error);const [g,d,w,c]=m.slice(1).map(Number);
+    check((31*g+17*d+7*w)%97===c&&g>=400&&g<=850&&d>=250&&d<=550&&w<=20,error);
+    return {gapTenths:g,distanceMM:d,spreadTenths:w};
+   });
+   const gaps=rows.map(r=>r.gapTenths),distances=rows.map(r=>r.distanceMM),range=a=>Math.max(...a)-Math.min(...a);
+   const distanceRangeMM=range(distances);check(distanceRangeMM<=15,'BV1 촬영 거리 차이가 '+distanceRangeMM+' mm입니다. 거리를 맞춰 세 번 다시 측정하세요.');
+   return {format:'BV1',values:{medianGapMM:gaps.slice().sort((a,b)=>a-b)[1]/10,gapRangeMM:range(gaps)/10,distanceRangeMM,observations:rows.map(r=>({gapMM:r.gapTenths/10,distanceMM:r.distanceMM,spreadMM:r.spreadTenths/10}))},landmarks:[],duplicate:new Set(rows.map(r=>JSON.stringify(r))).size<3};
+  }
+  if(/^BF1/i.test(input)){
+   check(lines.length===1,'BF1 코드는 하나만 입력하세요.');
+   const m=/^BF1-?(\d{4})-?(\d{4})-?(\d{3})-?(\d{3})-?(\d{2})$/i.exec(input);
+   const error='BF1 코드의 숫자·자릿수·검증값을 확인하세요.';
+   check(m,error);const [a,b,c,d,k]=m.slice(1).map(Number);
+   check([a,b].every(n=>n>=600&&n<=2200)&&c<=800&&d<=800&&(7*a+13*b+19*c+31*d)%97===k,error);
+   return {format:'BF1',values:{width8MM:a/10,width14MM:b/10,relief8MM:(c-200)/10,relief14MM:(d-200)/10},landmarks:[]};
+  }
+  return null;
+ }
  // File/text import is a local reference only. No optical conversion or API write.
  const depthInputMax=262144;
  function depthReviewText(raw){
   check(typeof raw==='string'&&raw.length<=depthInputMax&&new TextEncoder().encode(raw).length<=depthInputMax,'BVDepth JSON 크기는 256KB 이하로 제한합니다.');
-  const input=raw.replace(/^\uFEFF/,'').trim();check(input,'BVDepth JSON 파일 또는 내용을 입력하세요.');
+  const input=raw.replace(/^\uFEFF/,'').trim();check(input,'BVDepth JSON 파일 또는 측정 코드를 입력하세요.');
+  const code=depthCodeReview(input);if(code)return code;
   let value;try{value=JSON.parse(input)}catch{throw Error('BVDepth JSON 형식을 확인하세요.')}
   return depthReview(value);
  }

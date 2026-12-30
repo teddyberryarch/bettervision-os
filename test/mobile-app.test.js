@@ -99,6 +99,25 @@ test('legacy BVDepth JSON import validates original format without converting or
  assert.throws(()=>M.depthReviewText(JSON.stringify({...v,samples:1})),/12회/);
  assert.throws(()=>M.depthReviewText(' '),/입력/);
 });
+test('BVDepth 0.7 original BV1 sample, checksum and 3-run distance rules',()=>{
+ const sample='BV1-640-400-000-62\nBV1-643-396-009-53\nBV1-638-402-007-83';
+ const r=M.depthReviewText(sample);
+ assert.equal(r.format,'BV1');assert.equal(r.values.medianGapMM,64);assert.equal(r.values.gapRangeMM,.5);assert.equal(r.values.distanceRangeMM,6);assert.equal(r.values.observations.length,3);assert.equal(r.duplicate,false);
+ assert.equal(r.pdMm,undefined);assert.equal(r.values.pdMm,undefined);assert.ok(!JSON.stringify(r).includes('BV1-640'));
+ assert.throws(()=>M.depthReviewText(sample.split('\n')[0]),/3개/);
+ assert.throws(()=>M.depthReviewText(sample.replace('000-62','000-63')),/검증값/);
+ const code=(g,d,w)=>'BV1-'+[g,d,w].map(x=>String(x).padStart(3,'0')).join('-')+'-'+String((31*g+17*d+7*w)%97).padStart(2,'0');
+ assert.throws(()=>M.depthReviewText([code(640,400,0),code(640,420,0),code(640,401,0)].join('\n')),/촬영 거리 차이/);
+ assert.throws(()=>M.depthReviewText([code(640,400,21),code(640,401,0),code(640,402,0)].join('\n')),/검증값/);
+ assert.equal(M.depthReviewText(Array(3).fill(code(640,400,0)).join('\n')).duplicate,true);
+});
+test('BVDepth 0.7 original BF1 shape sample remains section geometry',()=>{
+ const r=M.depthReviewText('BF1-1400-1400-300-300-29');
+ assert.equal(r.format,'BF1');assert.deepEqual(r.values,{width8MM:140,width14MM:140,relief8MM:10,relief14MM:10});
+ assert.equal(r.faceWidthMm,undefined);assert.equal(r.values.faceWidthMm,undefined);
+ assert.throws(()=>M.depthReviewText('BF1-1400-1400-300-300-28'),/검증값/);
+ assert.throws(()=>M.depthReviewText('BF1-1400-1400-300-300-29 BV1-640-400-000-62'),/하나만/);
+});
 test('experimental chart run uses existing schema, not acuity or prescription',()=>{
  const calibration={widthMm:60,heightMm:60,distanceCm:40,dpr:3,luminance:null};
  const run={format:C.format,strategy:C.strategy,id:M.uuid(),step:'unaided-R',type:'E',calibration,trials:[{n:1,level:10,direction:'up',response:'up',elapsedMs:1000}],ended:'completed'};
