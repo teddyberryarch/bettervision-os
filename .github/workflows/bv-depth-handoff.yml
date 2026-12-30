@@ -1,0 +1,91 @@
+name: TrueDepth offline handoff contract
+on:
+  push:
+    branches: [bv/mobile-mvp-20261229]
+    paths:
+      - 'ios/depth-pilot/**'
+      - 'public/assets/mobile-core.js'
+      - '.github/workflows/bv-depth-handoff.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  swift-js-handoff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Emit actual Swift handoff fixtures (synthetic measurements only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          swiftc --version
+          mkdir -p "$RUNNER_TEMP/depth-handoff"
+          cat > "$RUNNER_TEMP/depth-handoff/main.swift" <<'SWIFT'
+          import Foundation
+
+          func burst(_ gap: Double, _ distance: Double, _ wiggle: Double) -> String {
+              var burst = Burst()
+              var code: String?
+              for i in 0..<12 {
+                  let observed = gap + (i % 2 == 0 ? -wiggle : wiggle)
+                  code = burst.append(Reading(gap: observed, distance: distance), at: Double(i) * 0.1)
+                  if i < 11 { precondition(code == nil) }
+              }
+              return code!
+          }
+          let codes = [burst(64,400,0.1),burst(64.3,396,0.45),burst(63.8,402,0.35)]
+          let pd = DepthPacket(shape:false,profile:"",readings:codes)!
+          let profile = FaceProfile(upper:FaceSection(width:138.2,relief:-3.5),
+                                    lower:FaceSection(width:129.7,relief:11.4))
+          let shape = DepthPacket(shape:true,profile:FaceProfile.pack(Array(repeating:profile,count:5))!,readings:[])!
+          precondition(DepthPacket(shape:false,profile:"",readings:Array(codes.prefix(2))) == nil)
+          precondition(DepthPacket(shape:true,profile:shape.codes[0],readings:codes) == nil)
+          let fixtures = [
+              "pd":pd,
+              "shape":shape,
+              "tooFar":DepthPacket(shape:false,profile:"",readings:[codes[0],burst(64.3,420,0.45),codes[2]])!,
+              "duplicate":DepthPacket(shape:false,profile:"",readings:[codes[0],codes[0],codes[2]])!,
+              "boundary":DepthPacket(shape:false,profile:"",readings:[burst(40,250,0),burst(85,265,0),burst(63,255,0)])!
+          ]
+          // Exactly the strings BVDepth exports via codes.joined(separator:"\n") / shapeCode.
+          let handoffs = fixtures.mapValues { $0.codes.joined(separator:"\n") }
+          print(String(data:try JSONEncoder().encode(handoffs),encoding:.utf8)!)
+          SWIFT
+          swiftc ios/depth-pilot/DepthMath.swift "$RUNNER_TEMP/depth-handoff/main.swift" -o "$RUNNER_TEMP/depth-handoff/emit"
+          "$RUNNER_TEMP/depth-handoff/emit" > "$RUNNER_TEMP/depth-handoff/fixture.json"
+      - name: Verify mobile parser and rejection rules against actual Swift output
+        shell: bash
+        run: |
+          node <<'JS'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const M = require('./public/assets/mobile-core.js');
+          const fixtures = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/depth-handoff/fixture.json','utf8'));
+          const pd = M.depthReviewText(fixtures.pd);
+          assert.deepEqual(pd, {format:'BV1',values:{medianGapMM:64,gapRangeMM:0.5,distanceRangeMM:6,
+            observations:[{gapMM:64,distanceMM:400,spreadMM:0.2},{gapMM:64.3,distanceMM:396,spreadMM:0.9},
+            {gapMM:63.8,distanceMM:402,spreadMM:0.7}]},landmarks:[],duplicate:false});
+          assert.deepEqual(M.depthReviewText(fixtures.shape),{format:'BF1',values:{width8MM:138.2,width14MM:129.7,relief8MM:-3.5,relief14MM:11.4},landmarks:[]});
+          assert.equal(M.depthReviewText(fixtures.duplicate).duplicate,true);
+          const boundary = M.depthReviewText(fixtures.boundary);
+          assert.equal(boundary.values.distanceRangeMM,15);
+          assert.equal(boundary.values.gapRangeMM,45);
+          assert.equal(boundary.values.medianGapMM,63);
+          assert.throws(()=>M.depthReviewText(fixtures.tooFar),/거리 차이/);
+          const rows=fixtures.pd.split('\n');
+          assert.throws(()=>M.depthReviewText(rows.slice(0,2).join('\n')),/3개/);
+          assert.throws(()=>M.depthReviewText([rows[0],fixtures.shape,rows[2]].join('\n')));
+          assert.throws(()=>M.depthReviewText(fixtures.shape+'\n'+rows[0]));
+          const badCheck=text=>text.slice(0,-1)+(text.endsWith('0')?'1':'0');
+          assert.throws(()=>M.depthReviewText([badCheck(rows[0]),rows[1],rows[2]].join('\n')),/검증값/);
+          assert.throws(()=>M.depthReviewText(badCheck(fixtures.shape)),/검증값/);
+          assert.deepEqual(M.depthReviewText('\uFEFF '+fixtures.pd.replace(/\n/g,'\r\n')+'\n'),pd);
+          const reviewJson=JSON.stringify([pd,M.depthReviewText(fixtures.shape)]);
+          assert.doesNotMatch(reviewJson,/"(?:pdMm|prescription|sphere|cylinder|axis)"\s*:/i);
+          assert.doesNotMatch(reviewJson,/BV1-\d|BF1-\d/);
+          console.log('PASS Swift → mobile BV1/BF1, boundaries, duplicate, distance, checksum, mixed/partial, paste normalization, no optical fields or raw codes.');
+          JS
