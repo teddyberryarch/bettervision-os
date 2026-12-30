@@ -1,5 +1,7 @@
 """Real mobile UI + strict pilot OS + disposable PostgreSQL. Synthetic data only."""
 import datetime
+import hashlib
+import urllib.error
 import json
 import os
 import pathlib
