@@ -1,13 +1,14 @@
 {
   "name": "bettervision-mobile",
-  "version": "0.1.0",
+  "version": "0.33.0",
   "private": true,
   "main": "node_modules/expo/AppEntry.js",
   "scripts": {
     "prepare": "node scripts/embed-demo.cjs",
     "start": "node scripts/embed-demo.cjs && expo start",
     "export:android": "node scripts/embed-demo.cjs && expo export --platform android",
-    "export:ios": "node scripts/embed-demo.cjs && expo export --platform ios"
+    "export:ios": "node scripts/embed-demo.cjs && expo export --platform ios",
+    "verify:build": "node scripts/verify-build.cjs"
   },
   "dependencies": {
     "expo": "~54.0.0",

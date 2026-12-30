@@ -1,9 +1,11 @@
 name: Mobile Android runtime smoke
 on:
-  push:
-    branches: ['bv/mobile-mvp-20261229']
-    paths: ['.github/workflows/mobile-android-runtime.yml']
   workflow_dispatch:
+    inputs:
+      apk_run:
+        description: 'Successful Mobile MVP offline APK build run ID (both roles)'
+        type: string
+        required: true
 permissions:
   contents: read
   actions: read
@@ -11,9 +13,10 @@ concurrency:
   group: bv-android-runtime-${{ github.ref }}
   cancel-in-progress: false
 env:
-  BV_APK_RUN: '52574827104'
+  BV_APK_RUN: ${{ inputs.apk_run }}
 jobs:
   wait-for-verified-apks:
+    if: github.ref_name == 'bv/mobile-mvp-20261229'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -22,10 +25,21 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          [[ "$BV_APK_RUN" =~ ^[0-9]+$ ]] || { echo 'APK run ID must be numeric'; exit 1; }
+          run_path="repos/$GITHUB_REPOSITORY/actions/runs/$BV_APK_RUN"
+          branch="$(gh api "$run_path" --jq '.head_branch')"
+          workflow="$(gh api "$run_path" --jq '.name')"
+          test "$branch" = 'bv/mobile-mvp-20261229'
+          test "$workflow" = 'Mobile MVP'
           for attempt in $(seq 1 55); do
-            state="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BV_APK_RUN" --jq '.status + ":" + (.conclusion // "")')"
+            state="$(gh api "$run_path" --jq '.status + ":" + (.conclusion // "")')"
             echo "Pinned build: $state"
-            if [ "$state" = 'completed:success' ]; then exit 0; fi
+            if [ "$state" = 'completed:success' ]; then
+              artifacts="$(gh api "$run_path/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | .name')"
+              grep -Fx 'bettervision-customer-demo-apk' <<< "$artifacts"
+              grep -Fx 'bettervision-store-demo-apk' <<< "$artifacts"
+              exit 0
+            fi
             if [[ "$state" == completed:* ]]; then echo 'Pinned build did not succeed'; exit 1; fi
             sleep 20
           done

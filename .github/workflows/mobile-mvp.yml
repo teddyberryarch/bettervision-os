@@ -4,6 +4,35 @@ on:
     branches: ['bv/mobile-mvp-20261229']
     paths: ['mobile/**','public/mobile.html','public/store.html','public/counter.html','public/assets/mobile-*.js','public/assets/consumer-*.js','public/assets/pro-*.js','public/assets/customer-journey.js','test/customer-journey.test.js','public/assets/scan/lab.js','test/mobile-*','mobile-reservations.js','mobile-care.js','mobile-shop.js','mobile-pro.js','server.js','db.js','identity.js','.github/workflows/mobile-mvp.yml']
   workflow_dispatch:
+    inputs:
+      build_mode:
+        description: 'Offline demo or verified isolated pilot'
+        type: choice
+        options: [demo, pilot]
+        default: demo
+      platform:
+        description: 'Build both roles for the selected platforms'
+        type: choice
+        options: [both, android, ios]
+        default: both
+      pilot_url:
+        description: 'Pilot HTTPS origin (pilot mode only)'
+        type: string
+        required: false
+      pilot_instance_id:
+        description: 'Non-secret isolated database marker UUID (pilot mode only)'
+        type: string
+        required: false
+      ios_target:
+        description: 'iPhone device (unsigned) or simulator'
+        type: choice
+        options: [simulator, device]
+        default: simulator
+      ios_runner:
+        description: 'macOS build runner'
+        type: choice
+        options: [macos-15-intel, macos-15]
+        default: macos-15-intel
 permissions:
   contents: read
 concurrency:
@@ -45,9 +74,9 @@ jobs:
         run: pg_virtualenv bash -c 'export BV_PILOT_TEST_DATABASE="postgresql://$PGUSER@localhost:$PGPORT/postgres"; node --test test/pilot-http.test.js'
       - name: Mobile live browser (strict pilot, distinct disposable database)
         run: pg_virtualenv bash -c 'createdb bv_mobile_pilot; export BV_MOBILE_TEST_DATABASE="postgresql://$PGUSER@localhost:$PGPORT/bv_mobile_pilot"; python test/mobile-live-browser.py'
-  # Rebuild both Android roles after shared UI/contract changes; keep pilot data offline.
+  # Explicit manual pilot builds only; push markers continue to build offline demos.
   android-preview:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[apk]')
+    if: github.ref_name == 'bv/mobile-mvp-20261229' && ((github.event_name == 'workflow_dispatch' && inputs.platform != 'ios') || (github.event_name == 'push' && contains(github.event.head_commit.message, '[apk]')))
     needs: [contracts, live-pilot]
     runs-on: ubuntu-latest
     strategy:
@@ -57,7 +86,9 @@ jobs:
     timeout-minutes: 35
     env:
       BV_ROLE: ${{ matrix.role }}
-      BV_PILOT_URL: ''
+      BV_BUILD_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.build_mode || 'demo' }}
+      BV_PILOT_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.pilot_url || '' }}
+      BV_PILOT_INSTANCE_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.pilot_instance_id || '' }}
     defaults:
       run:
         working-directory: mobile
@@ -66,6 +97,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify explicit build mode and pilot identity
+        run: node scripts/verify-build.cjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -89,18 +122,23 @@ jobs:
           apk="android/app/build/outputs/apk/release/app-release.apk"
           test -f "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | head -n 1
+          package="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | sed -n '1p')"
+          expected="$(node -p "require('./app.config.js').expo.android.package")"
+          version="$(node -p "require('./app.config.js').expo.version")"
+          echo "$package"
+          grep -F "name='$expected'" <<< "$package"
+          grep -F "versionName='$version'" <<< "$package"
       - uses: actions/upload-artifact@v4
         with:
-          name: bettervision-${{ matrix.role }}-demo-apk
+          name: bettervision-${{ matrix.role }}-${{ env.BV_BUILD_MODE }}-apk
           path: mobile/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
   ios-native:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios]') || contains(github.event.head_commit.message, '[ios-customer]') || contains(github.event.head_commit.message, '[ios-store]') || contains(github.event.head_commit.message, '[ios-device]') || contains(github.event.head_commit.message, '[ios-device-customer]') || contains(github.event.head_commit.message, '[ios-device-store]')
+    if: github.ref_name == 'bv/mobile-mvp-20261229' && ((github.event_name == 'workflow_dispatch' && inputs.platform != 'android') || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[ios]') || contains(github.event.head_commit.message, '[ios-customer]') || contains(github.event.head_commit.message, '[ios-store]') || contains(github.event.head_commit.message, '[ios-device]') || contains(github.event.head_commit.message, '[ios-device-customer]') || contains(github.event.head_commit.message, '[ios-device-store]'))))
     needs: [contracts, live-pilot]
     # Intel runner verified for unsigned ARM64 device builds; marking [ios-intel] keeps primary unchanged.
     # Use [ios-device] to build both pilot roles from the same tested revision.
-    runs-on: ${{ contains(github.event.head_commit.message, '[ios-intel]') && 'macos-15-intel' || 'macos-15' }}
+    runs-on: ${{ (github.event_name == 'workflow_dispatch' && inputs.ios_runner) || (contains(github.event.head_commit.message, '[ios-intel]') && 'macos-15-intel' || 'macos-15') }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -108,8 +146,10 @@ jobs:
         role: ${{ fromJSON((contains(github.event.head_commit.message, '[ios-customer]') || contains(github.event.head_commit.message, '[ios-device-customer]')) && '["customer"]' || (contains(github.event.head_commit.message, '[ios-store]') || contains(github.event.head_commit.message, '[ios-device-store]')) && '["store"]' || '["customer","store"]') }}
     env:
       BV_ROLE: ${{ matrix.role }}
-      BV_PILOT_URL: ''
-      BV_IOS_DEVICE: ${{ (contains(github.event.head_commit.message, '[ios-device]') || contains(github.event.head_commit.message, '[ios-device-customer]') || contains(github.event.head_commit.message, '[ios-device-store]')) && '1' || '0' }}
+      BV_BUILD_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.build_mode || 'demo' }}
+      BV_PILOT_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.pilot_url || '' }}
+      BV_PILOT_INSTANCE_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.pilot_instance_id || '' }}
+      BV_IOS_DEVICE: ${{ ((github.event_name == 'workflow_dispatch' && inputs.ios_target == 'device') || contains(github.event.head_commit.message, '[ios-device]') || contains(github.event.head_commit.message, '[ios-device-customer]') || contains(github.event.head_commit.message, '[ios-device-store]')) && '1' || '0' }}
     defaults:
       run:
         working-directory: mobile
@@ -118,6 +158,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify explicit build mode and pilot identity
+        run: node scripts/verify-build.cjs
       - name: Check Xcode and CocoaPods
         run: |
           xcodebuild -version
@@ -143,6 +185,8 @@ jobs:
           if [ "$BV_ROLE" = store ]; then expected=com.bettervision.pro; fi
           actual=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
           test "$actual" = "$expected"
+          version="$(node -p "require('./app.config.js').expo.version")"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")" = "$version"
           exe=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
           test -f "$app/$exe"
           file "$app/$exe"
@@ -151,7 +195,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: env.BV_IOS_DEVICE != '1'
         with:
-          name: bettervision-${{ matrix.role }}-ios-simulator-only
+          name: bettervision-${{ matrix.role }}-${{ env.BV_BUILD_MODE }}-ios-simulator-only
           path: ${{ runner.temp }}/bettervision-ios-simulator.zip
           if-no-files-found: error
       - name: Native Release iPhone build (unsigned)
@@ -168,6 +212,8 @@ jobs:
           if [ "$BV_ROLE" = store ]; then expected=com.bettervision.pro; fi
           actual=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
           test "$actual" = "$expected"
+          version="$(node -p "require('./app.config.js').expo.version")"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")" = "$version"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleSupportedPlatforms:0' "$app/Info.plist")" = iPhoneOS
           exe=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
           test -f "$app/$exe"
@@ -188,6 +234,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: env.BV_IOS_DEVICE == '1'
         with:
-          name: bettervision-${{ matrix.role }}-ios-device-unsigned
+          name: bettervision-${{ matrix.role }}-${{ env.BV_BUILD_MODE }}-ios-device-unsigned
           path: ${{ runner.temp }}/bettervision-${{ matrix.role }}-ios-device-unsigned.ipa
           if-no-files-found: error

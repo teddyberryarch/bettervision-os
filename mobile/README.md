@@ -113,3 +113,8 @@ iOS 내부 배포는 등록된 기기와 Apple 서명 자격이 필요. 대표 �
 
 ### 0.31 별도 파일럿 연결 확인
 - 운영 환경 또는 다른 격리 DB를 잘못 연결했을 때 네이티브 앱은 로그인 화면을 열지 않는다. 서버는 파일럿 모드 및 인증·DB 마커를 확인한 뒤 공개 식별 해시만 반환한다. 오프라인 설치 데모의 동작은 유지한다. 실제 파일럿 URL, 실기기 네트워크, TrueDepth 원본 통합 검증은 별도다.
+
+### 0.33 최종 빌드 준비 (네이티브 빌드 실행은 별도)
+- `Mobile MVP` 수동 실행: 모바일 개발 브랜치에서 build_mode=demo 또는 pilot, platform=both/android/ios, ios_target=device(미서명 IPA) 또는 simulator 선택. iOS runner 기본은 기존 실기기용 빌드 성공 이력이 있는 Intel 러너. pilot에는 별도 HTTPS origin 및 비밀값이 아닌 파일럿 DB UUID를 입력한다. 운영 URL, 누락·불일치 마커, 데모와 파일럿 설정 혼용 시 컴파일 전에 중단한다. 일반 push의 빌드 트리거는 오프라인 모드만 사용.
+- 개발용 네이티브 버전 0.33.0. Android 패키지 ID·버전·APK 서명, iOS bundle ID·버전·SDK·아키텍처를 빌드 후 확인한다. 아티팩트 이름에 demo/pilot 구분을 포함한다. 실제 서명·설치·TrueDepth 동작을 보장하지 않는다.
+- Android 런타임 smoke 수동 실행의 apk_run에는 방금 성공한 Mobile MVP 두 앱 오프라인 데모 산출물의 run ID를 지정한다. 이전 APK를 고정 참조하지 않는다. 대상 실행의 개발 브랜치·워크플로·성공·두 산출물 존재를 확인한 후 에뮬레이터에 설치한다.

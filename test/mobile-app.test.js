@@ -313,3 +313,30 @@ test('native build pins the intended instance only in isolated live mode',()=>{
  assert.notEqual(run('https://pilot.example.test','').status,0);
  assert.notEqual(run('https://bettervision-os-production.up.railway.app',id).status,0);
 });
+
+
+test('explicit native build mode fails closed rather than silently falling back to demo',()=>{
+ const {spawnSync}=require('node:child_process');
+ const id='12345678-1234-1234-1234-123456789abc';
+ const run=(mode,url,marker)=>spawnSync(process.execPath,['-e',"console.log(JSON.stringify(require('./mobile/app.config.js').expo))"],{cwd:require('node:path').resolve(__dirname,'..'),encoding:'utf8',env:{...process.env,BV_ROLE:'customer',BV_BUILD_MODE:mode,BV_PILOT_URL:url,BV_PILOT_INSTANCE_ID:marker}});
+ for(const args of [['pilot','',''],['pilot','https://pilot.example.test',''],['demo','https://pilot.example.test',id],['demo','',id],['','',id],['unknown','','']])assert.notEqual(run(...args).status,0,args.join(','));
+ const demo=run('demo','','');assert.equal(demo.status,0,demo.stderr);assert.equal(JSON.parse(demo.stdout).extra.mode,'demo');
+ const pilot=run('pilot','https://pilot.example.test',id);assert.equal(pilot.status,0,pilot.stderr);
+ const cfg=JSON.parse(pilot.stdout);assert.equal(cfg.extra.mode,'pilot');assert.equal(cfg.version,'0.33.0');assert.ok(!pilot.stdout.includes(id));
+});
+test('native build preflight checks both role identity and live pilot proof before compiling',async()=>{
+ const {verifyBuild}=require('../mobile/scripts/verify-build.cjs');
+ const origin='https://isolated.example.test',fingerprint='c'.repeat(64);
+ for(const role of ['customer','store']){
+  const bundleId=role==='store'?'com.bettervision.pro':'com.bettervision.customer';
+  const cfg={version:'0.33.0',ios:{bundleIdentifier:bundleId},android:{package:bundleId},extra:{role,mode:'demo',pilot:'',pilotFingerprint:''}};
+  assert.deepEqual(await verifyBuild(cfg,{fetcher:()=>assert.fail('demo made network request')}),{role,mode:'demo',version:'0.33.0',bundleId});
+  await assert.rejects(verifyBuild({...cfg,extra:{...cfg.extra,pilot:origin}}),/Demo contains/);
+  await assert.rejects(verifyBuild({...cfg,android:{package:'wrong'}}),/bundle identity/);
+  const live={...cfg,extra:{...cfg.extra,mode:'pilot',pilot:origin,pilotFingerprint:fingerprint}};
+  const fake=(marker)=>async url=>({ok:true,status:200,url,redirected:false,json:async()=>({ok:true,contract:'BV-MOBILE-PILOT-1',instanceFingerprint:marker})});
+  assert.equal((await verifyBuild(live,{fetcher:fake(fingerprint)})).mode,'pilot');
+  await assert.rejects(verifyBuild(live,{fetcher:fake('b'.repeat(64))}),/mismatch/);
+  await assert.rejects(verifyBuild({...cfg,extra:{...cfg.extra,mode:'pilot'}}));
+ }
+});
