@@ -1,0 +1,76 @@
+name: TrueDepth offline pilot iPhone
+on:
+  push:
+    branches: [bv/mobile-mvp-20261229]
+    paths: ['ios/depth-pilot/**', '.github/workflows/bv-depth-pilot.yml']
+permissions:
+  contents: read
+jobs:
+  depth-pilot:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify original numerical tests and offline-only capture
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd ios/depth-pilot
+          if grep -En 'https?://|URLSession|WKWebView|URLRequest|openURL|api/depth|bettervision-os-production' BVDepth.swift DepthMath.swift; then
+            echo "Unexpected transport in capture sources"; exit 1
+          fi
+          grep -q 'ARFaceTrackingConfiguration.isSupported' BVDepth.swift
+          grep -q 'builtInTrueDepthCamera' BVDepth.swift
+          grep -q 'localOnly: true' BVDepth.swift
+          grep -q 'expirationDate: Date().addingTimeInterval(120)' BVDepth.swift
+          swiftc DepthMath.swift Tests/main.swift -o "$RUNNER_TEMP/depth-math-check"
+          "$RUNNER_TEMP/depth-math-check"
+      - name: Build unsigned arm64 device IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/bv-depth-build"
+          stage="$RUNNER_TEMP/bv-depth-stage"
+          mkdir -p "$stage/Payload"
+          xcodebuild -quiet -project ios/depth-pilot/BVDepth.xcodeproj -target BVDepth -sdk iphoneos \
+            -configuration Release CODE_SIGNING_ALLOWED=NO MARKETING_VERSION=0.8 CURRENT_PROJECT_VERSION=8 ARCHS=arm64 \
+            SYMROOT="$out/build" OBJROOT="$out/obj" build
+          ditto "$out/build/Release-iphoneos/BVDepth.app" "$stage/Payload/BVDepth.app"
+          cd "$stage"
+          app=Payload/BVDepth.app
+          plutil -lint "$app/Info.plist"
+          lipo "$app/BVDepth" -verify_arch arm64
+          test ! -e "$app/embedded.mobileprovision"
+          if strings "$app/BVDepth" | grep -E 'bettervision-os-production|/api/depth/'; then
+            echo "Unexpected production reference in executable"; exit 1
+          fi
+          zip -qry "$RUNNER_TEMP/BETTERVISION-TrueDepth-0.8-pilot-unsigned.ipa" Payload
+          cd "$RUNNER_TEMP"
+          unzip -tq BETTERVISION-TrueDepth-0.8-pilot-unsigned.ipa
+          python3 - <<'PY'
+          import plistlib, zipfile
+          with zipfile.ZipFile('BETTERVISION-TrueDepth-0.8-pilot-unsigned.ipa') as z:
+              root = 'Payload/BVDepth.app/'
+              info = plistlib.loads(z.read(root+'Info.plist'))
+              assert info['CFBundleSupportedPlatforms'] == ['iPhoneOS']
+              assert info['CFBundleShortVersionString'] == '0.8'
+              assert info['CFBundleIdentifier'] == 'com.bettervision.depthpilot.offline'
+              assert info['NSCameraUsageDescription'].strip()
+              assert z.getinfo(root+info['CFBundleExecutable']).file_size > 0
+              assert not any(n.endswith(('.mobileprovision','.p12','.key')) for n in z.namelist())
+              print('Offline iPhone package verified:', info['CFBundleShortVersionString'], info['MinimumOSVersion'])
+          PY
+          shasum -a 256 BETTERVISION-TrueDepth-0.8-pilot-unsigned.ipa > BETTERVISION-TrueDepth-0.8-pilot-unsigned.sha256
+      - name: Save pilot IPA and signing notes
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: BETTERVISION-TrueDepth-0.8-offline-iPhone
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+          path: |
+            ${{ runner.temp }}/BETTERVISION-TrueDepth-0.8-pilot-unsigned.ipa
+            ${{ runner.temp }}/BETTERVISION-TrueDepth-0.8-pilot-unsigned.sha256
+            ios/depth-pilot/README.md
