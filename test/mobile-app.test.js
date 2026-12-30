@@ -2,6 +2,17 @@
 const test=require('node:test'),assert=require('node:assert/strict'),M=require('../public/assets/mobile-core');
 const P=require('../public/assets/previsit-core'),S=require('../public/assets/self-evidence-core'),C=require('../public/assets/chart-core');
 const vm=require('node:vm'),{nativeHomeScript}=require('../mobile/native-nav');
+test('completed showcase follows the synthetic seven-stage journey without authenticating anyone',async()=>{
+ const mock=M.demo({completed:true}),p=M.paths;
+ await assert.rejects(mock.request(p.me),/로그인/);await assert.rejects(mock.request(p.staffCustomerList),/로그인/);
+ await mock.request(p.login,{});const customer=await mock.request(p.me);
+ assert.equal(customer.previsit.consumed,true);assert.equal(customer.demoOrder.status,'인도 완료');
+ assert.ok(customer.pairs.some(x=>x.order_id===customer.demoOrder.id));
+ assert.equal(customer.demoBookings[0].status,'방문 완료');assert.equal(customer.demoCases[0].status,'방문 안내');
+ await mock.request(p.staffLogin,{});const pro=await mock.request(M.visitPath(101));
+ assert.equal(pro.demoStage,7);assert.equal(pro.demoOrder.id,customer.demoOrder.id);assert.equal(pro.demoProfessional.length,2);
+ const clean=M.demo();await clean.request(p.staffLogin,{});assert.equal((await clean.request(M.visitPath(101))).demoStage,0);
+});
 test('native Home preserves current app document; only legacy pilot routes fall back to approved origin',()=>{
  const entry='https://pilot.example.test/mobile.html?role=customer';let homes=0,urls=[];
  const ctx={window:{BVNativeHome:()=>{homes++}},location:{replace:v=>urls.push(v)}};
@@ -332,15 +343,15 @@ test('explicit native build mode fails closed rather than silently falling back 
  for(const args of [['pilot','',''],['pilot','https://pilot.example.test',''],['demo','https://pilot.example.test',id],['demo','',id],['','',id],['unknown','','']])assert.notEqual(run(...args).status,0,args.join(','));
  const demo=run('demo','','');assert.equal(demo.status,0,demo.stderr);assert.equal(JSON.parse(demo.stdout).extra.mode,'demo');
  const pilot=run('pilot','https://pilot.example.test',id);assert.equal(pilot.status,0,pilot.stderr);
- const cfg=JSON.parse(pilot.stdout);assert.equal(cfg.extra.mode,'pilot');assert.equal(cfg.version,'0.33.0');assert.ok(!pilot.stdout.includes(id));
+ const cfg=JSON.parse(pilot.stdout);assert.equal(cfg.extra.mode,'pilot');assert.equal(cfg.version,'0.36.0');assert.ok(!pilot.stdout.includes(id));
 });
 test('native build preflight checks both role identity and live pilot proof before compiling',async()=>{
  const {verifyBuild}=require('../mobile/scripts/verify-build.cjs');
  const origin='https://isolated.example.test',fingerprint='c'.repeat(64);
  for(const role of ['customer','store']){
   const bundleId=role==='store'?'com.bettervision.pro':'com.bettervision.customer';
-  const cfg={version:'0.33.0',ios:{bundleIdentifier:bundleId},android:{package:bundleId},extra:{role,mode:'demo',pilot:'',pilotFingerprint:''}};
-  assert.deepEqual(await verifyBuild(cfg,{fetcher:()=>assert.fail('demo made network request')}),{role,mode:'demo',version:'0.33.0',bundleId});
+  const cfg={version:'0.36.0',ios:{bundleIdentifier:bundleId},android:{package:bundleId},extra:{role,mode:'demo',pilot:'',pilotFingerprint:''}};
+  assert.deepEqual(await verifyBuild(cfg,{fetcher:()=>assert.fail('demo made network request')}),{role,mode:'demo',version:'0.36.0',bundleId});
   await assert.rejects(verifyBuild({...cfg,extra:{...cfg.extra,pilot:origin}}),/Demo contains/);
   await assert.rejects(verifyBuild({...cfg,android:{package:'wrong'}}),/bundle identity/);
   const live={...cfg,extra:{...cfg.extra,mode:'pilot',pilot:origin,pilotFingerprint:fingerprint}};

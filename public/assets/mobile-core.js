@@ -63,14 +63,14 @@ const BVMobile=(()=>{
  }
  // Demo is explicitly synthetic and in-memory. Shared mock instance supports a
  // customer -> staff contract rehearsal without touching the real OS.
- function demo({seed=false}={}){
+ function demo({seed=false,completed=false}={}){
   const stamp=()=>new Date().toISOString(),c={id:101,name:'가상 고객',store:'테스트점'},pairs=[{id:201,frame:'BV 데모 프레임',lens:'가상 단초점',created_at:stamp()}];
   const baseProducts=[{sku:'DEMO-01',name:'가상 클래식 프레임',cat:'대중 라인',price:0,material:'아세테이트',fit:'표준',sizes:['S','M','L']},{sku:'DEMO-02',name:'가상 디자인 프레임',cat:'디자인 라인',price:0,material:'아세테이트',fit:'넓은 전면',sizes:['M','L']},{sku:'DEMO-03',name:'가상 아틀리에 프레임',cat:'아틀리에',price:0,material:'맞춤 사양',fit:'개별 상담',sizes:['맞춤']}];
   const products=[...baseProducts,...Q.sampleCatalog()],demoPickups=[];
   let seq=300,pre=null,self=[],responses=[],bookings=[],staff=false,customer=false,stage=0,order=null,professional=[],history=[],favorites=[],cases=[],prefs={reminder:true,productNews:false},crm={segment:'신규',next:'방문 안내',updated_at:null},stockLog=[];
   const inventory=baseProducts.flatMap(p=>p.sizes.map((size,i)=>({sku:p.sku,size,count:size==='맞춤'?1:3-i})));
   const caseStates=['접수','확인','방문 안내','완료'];
-  if(seed){pre={id:301,form:{format:P.format,age:38,use:'vdt',glasses:true,symptoms:['screen-fatigue','fit'],risk:[],riskStatus:'answered'},created_at:stamp(),fresh:true,consumed:false};self=[{id:302,evidence:{format:S.format,kind:'face',method:'known',pdMm:63,faceWidthMm:140},created_at:stamp()}];responses=[{id:303,pair_id:201,issue:'코 눌림',created_at:stamp(),seen_at:null}];bookings=[{id:304,store:c.store,date:'2027-01-02',time:'14:00',name:c.name,customer_id:c.id,status:'예약 접수'}];seq=304}
+  if(seed||completed){pre={id:301,form:{format:P.format,age:38,use:'vdt',glasses:true,symptoms:['screen-fatigue','fit'],risk:[],riskStatus:'answered'},created_at:stamp(),fresh:true,consumed:false};self=[{id:302,evidence:{format:S.format,kind:'face',method:'known',pdMm:63,faceWidthMm:140},created_at:stamp()}];responses=[{id:303,pair_id:201,issue:'코 눌림',created_at:stamp(),seen_at:null}];bookings=[{id:304,store:c.store,date:'2027-01-02',time:'14:00',name:c.name,customer_id:c.id,status:'예약 접수'}];seq=304}
   const requests=new Map();
   function save(kind,b,fn){const key=b.requestId,old=requests.get(key);check(typeof key==='string'&&key.length===36,'요청 ID 확인');if(old){check(old.kind===kind&&old.signature===JSON.stringify(b),'다른 요청입니다.');return old.value}const result=fn();requests.set(key,{kind,signature:JSON.stringify(b),value:result});return result}
   async function request(path,b){
@@ -128,6 +128,17 @@ const BVMobile=(()=>{
   function adjustStock(sku,size,delta,reason){check(staff,'직원 로그인 필요');const x=inventory.find(i=>i.sku===sku&&i.size===size);check(x&&[1,-1].includes(delta)&&['가상 입고','가상 재고 조정'].includes(reason)&&x.count+delta>=0,'재고 및 수량을 확인하세요.');x.count+=delta;stockLog.push({sku,size,delta,reason,created_at:stamp()});return {...x}}
   function crmUpdate(segment,next){check(staff,'직원 로그인 필요');check(['신규','상담 중','인도 고객','재방문 고객'].includes(segment)&&['방문 안내','착용 상태 확인','재피팅 안내','상담 완료'].includes(next),'고객 분류와 다음 관리를 선택하세요.');crm={segment,next,updated_at:stamp()};return {...crm}}
   function operations(){check(staff,'직원 로그인 필요');return {crm:{...crm},order:order?{...order}:null,cases:cases.map(x=>({...x})),stock:stock(),bookingCount:bookings.filter(x=>x.status==='예약 접수').length,caseCount:cases.filter(x=>x.status!=='완료').length}}
+  // A completed, entirely synthetic showcase; use the same transitions as the hands-on demo.
+  if(completed){
+   staff=true;customer=true;
+   favorite('DEMO-01');
+   advance(0,{confirmed:true});advance(1,{pd:64,width:142});advance(2,{confirmed:true});
+   advance(3,{sku:'DEMO-01',size:'M',lens:'단초점'});advance(4,{fit:'피팅 완료'});
+   advance(5,{confirmed:true});advance(6,{confirmed:true});
+   const pair=pairs[pairs.length-1],issue={id:++seq,pair_id:pair.id,issue:'코 눌림',created_at:stamp(),seen_at:null};responses.push(issue);
+   const cs=createCase(pair.id,'피팅 조정');nextCase(cs.id);nextCase(cs.id);
+   staff=false;customer=false;
+  }
   return {request,advance,favorite,checkin,finishBooking,cancelBooking,createCase,nextCase,settings,stock,adjustStock,crmUpdate,operations};
  }
  // A lost response must be reconciled with the same request ID before starting a changed draft.

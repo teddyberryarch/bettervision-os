@@ -230,6 +230,23 @@ try:
         page.get_by_text('상담 완료',exact=False).wait_for()
         assert not errors, errors
         page.close()
+        # Showcase is opt-in, automatically enters only the in-memory mock, and shares its completed record between roles.
+        page=browser.new_page(viewport={"width":390,"height":844});api_requests=[]
+        page.on("request",lambda r: api_requests.append(r.url) if "/api/" in r.url else None)
+        page.goto(base+"customer&lab=1&sample=completed")
+        page.get_by_role("heading",name="가상 고객님, 안녕하세요.").wait_for()
+        page.get_by_text("완료된 고객 여정 · 합성 예시",exact=True).wait_for()
+        page.get_by_text("인도 완료",exact=True).first.wait_for()
+        page.get_by_role("button",name="내 안경",exact=True).click()
+        page.get_by_role("heading",name="가상 클래식 프레임",exact=True).wait_for()
+        page.get_by_role("button",name="A/S 및 상담",exact=True).click()
+        page.get_by_text("피팅 조정 · 방문 안내",exact=True).wait_for()
+        page.get_by_role("button",name="매장 앱 PRO",exact=True).click()
+        page.get_by_role("button",name="고객",exact=True).click()
+        page.get_by_role("button",name="가상 고객",exact=False).click()
+        page.get_by_text("7 / 7 완료",exact=True).wait_for()
+        assert not api_requests,api_requests
+        page.close()
         browser.close()
     print("mobile browser: consumer and store passed at 390 & 1024 px")
 finally:

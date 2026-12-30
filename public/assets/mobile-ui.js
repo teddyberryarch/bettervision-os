@@ -2,7 +2,8 @@
 (()=>{
  const M=BVMobile,P=BVPrevisit,S=BVSelfEvidence,$=id=>document.getElementById(id);
  const cfg=window.BV_APP_CONFIG||{},q=new URLSearchParams(location.search),demo=!!cfg.demo||q.get('demo')==='1',combined=demo&&(cfg.switchRoles===true||q.get('lab')==='1');let role=M.role(cfg.role||q.get('role'));
- const mock=demo?M.demo({seed:role==='store'}):null,request=M.transport({mock}),paths=M.paths;
+ const completedSample=combined&&q.get('sample')==='completed';
+ const mock=demo?M.demo({seed:role==='store',completed:completedSample}):null,request=M.transport({mock}),paths=M.paths;
  let customer=role==='customer';const tabSet=()=>customer?[['home','홈'],['catalog','제품'],['prepare','방문 준비'],['records','내 안경'],['account','계정']]:[['home','매장'],['customers','고객'],['workflow','업무'],['care','사후관리'],['account','계정']];
  const state={page:'home',profile:null,staff:null,catalog:null,selected:null,detail:null,inbox:[],bookings:[],liveCare:null,liveCRM:null,chart:null,pending:null,search:'',busy:false,customerLoading:false,syncProblem:false,staffBookingDate:null,bookingLoading:false,bookingDate:new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})};
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -71,7 +72,7 @@
   $('brand').textContent=customer?'BETTERVISION':'BETTERVISION PRO';
   $('mode').textContent=demo?'가상 데이터 · 오프라인 시연':signed()?(customer?state.profile.customer.store:state.staff.store)+' · 파일럿':'파일럿 · 로그인 전';
   $('tabs').innerHTML=tabSet().map(([key,label])=>'<button class="'+(state.page===key?'active':'')+'" data-action="tab:'+key+'" type="button">'+text(label)+'</button>').join('');
-  $('roleSwitch').hidden=!combined;$('roleSwitch').innerHTML=combined?'<span>통합 시연 · 실제 서버 미사용</span><div class="row">'+button('소비자 앱','switch:customer',customer?'':'secondary')+button('매장 앱 PRO','switch:store',customer?'secondary':'')+'</div>'+button('테스트 방법','tab:guide','secondary full'):'';
+  $('roleSwitch').hidden=!combined;$('roleSwitch').innerHTML=combined?'<span>'+text(completedSample?'완료된 고객 여정 · 합성 예시':'통합 시연 · 실제 서버 미사용')+'</span><div class="row">'+button('소비자 앱','switch:customer',customer?'':'secondary')+button('매장 앱 PRO','switch:store',customer?'secondary':'')+'</div>'+button('테스트 방법','tab:guide','secondary full'):'';
   $('screen').innerHTML=(demo?notice('합성 데이터만 사용합니다. 실제 고객·검안·예약·판매를 입력하지 마세요.'):notice('격리 파일럿 전용 · 자동 처방 및 실측 정확도 검증 전입니다.'))+(!demo&&state.syncProblem?notice(customer?'서버 연결이 끊겼습니다. 최근 확인한 기록만 표시하며, 변경 여부는 연결 복구 후 새로고침해 확인하세요.':'매장 권한 확인에 실패했습니다. 고객 업무 정보를 숨겼습니다. 계정에서 다시 확인하세요.'):'' )+(state.customerLoading&&customer?'<div role="status" class="hint">최신 고객 기록을 확인하는 중입니다.</div>':(customerRefreshControl()?button('기록 새로고침','refresh','secondary full'):'')+(demo&&state.page==='guide'?guide():customer?consumer():store()));restoreDrafts();
  }
  function guide(){return lead('데모 테스트 방법','개발자 계정 없이 하나의 화면에서 전체 고객 여정을 시험합니다.')+card('1. 소비자 앱',line('방문 준비','용도·기존 안경·불편 사항 선택 → 문진 보내기')+line('자가측정','방법 선택, 가상 PD 63mm·얼굴 폭 140mm 입력 → 참고 원본 보내기')+line('제품·예약','관심 상품 저장 → 매장 방문 예약 → 예약 신청')+button('소비자 앱 시작','switch:customer','full'))+card('2. 매장 앱 PRO',line('예약 및 고객','예약 확인 → 방문 확인 → 고객 선택')+line('업무','사전 문진 확인 → 현재 단계 열기 → 7단계 완료')+line('운영','매장 홈 → 운영 관리 → 주문/재고/CRM 확인')+button('매장 앱 시작','switch:store','full'))+card('3. 인도 후 확인',line('소비자 앱','내 안경 → 새 안경 표시 → 착용 후기 및 A/S 접수')+line('매장 앱','사후관리 → 상담 확인/방문 안내/처리 완료')+line('소비자 앱','A/S 상태 및 알림 내역 확인'))+notice('화면 위 두 앱 버튼으로 전환하면 입력한 가상 데이터가 유지됩니다. 새로고침하면 모두 초기화됩니다. 실제 안경 처방이나 거래를 입력하지 마세요.');}
@@ -314,5 +315,5 @@
  window.BVNativeHome=()=>{if(state.busy||state.customerLoading){status('현재 작업을 처리 중입니다. 완료 후 홈으로 이동하세요.');return false}if(state.pending||$('chartDialog').open){status('시표 확인을 마친 뒤 홈으로 이동하세요.');return false}goto('home');return true};
  window.addEventListener('pagehide',e=>{if(!demo&&!customer&&e.persisted){clearStaffView(true);render()}});
  window.addEventListener('pageshow',e=>{if(!demo&&e.persisted){if(customer&&liveCustomerPage()){loadPage();return}if(!customer)clearResume();if(!customer&&['workflow','invite'].includes(state.page)){loadPage();return}pull().then(()=>{render();return loadPage()}).catch(e=>status(e.message))}});
- render();pull().then(async()=>{if(await resumeOnEntry())return;render();if(!customer&&signed())return pro.load()}).catch(e=>status(e.message));
+ render();(completedSample?request(customer?paths.login:paths.staffLogin,{}).then(pull):pull()).then(async()=>{if(await resumeOnEntry())return;render();if(!customer&&signed())return pro.load()}).catch(e=>status(e.message));
 })();
