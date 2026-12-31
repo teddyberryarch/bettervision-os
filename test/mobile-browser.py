@@ -281,6 +281,7 @@ try:
         page.get_by_role("heading",name="검안실",exact=True).wait_for()
         assert page.locator("#brand").inner_text()=="BETTERVISION EXAM"
         page.get_by_role("button",name="검사할 고객 선택").click()
+        assert page.get_by_role("button",name="고객 CRM",exact=True).count()==0
         page.get_by_role("button",name="가상 고객",exact=False).click()
         page.get_by_role("button",name="검안 화면 열기").wait_for()
         with page.context.expect_page() as opened:
@@ -301,6 +302,21 @@ try:
         patient.wait_for_load_state()
         assert "chart-display.html?" in patient.url and "station=1&demo=1" in patient.url
         chart.get_by_text("환자 화면 연결됨",exact=False).wait_for()
+        # Fullscreen mode must be established before calibration and leaving it invalidates the run.
+        patient.locator("#displayFullscreen").click()
+        if patient.evaluate("document.fullscreenEnabled"):
+            patient.wait_for_function("!!document.fullscreenElement")
+            chart.get_by_text("전체화면 · 팝업의 사각형",exact=False).wait_for()
+            for field,value in [("widthMm","52.9"),("heightMm","52.9"),("distanceCm","400")]:
+                chart.locator("#"+field).fill(value)
+            chart.locator("#calibrate").click()
+            chart.locator("#present").wait_for()
+            chart.locator("#present").click()
+            patient.locator("#displayTarget").wait_for()
+            patient.evaluate("document.exitFullscreen()")
+            chart.get_by_text("화면 변경으로 중단",exact=False).wait_for()
+            assert patient.locator("#displayTarget").is_hidden()
+            assert chart.locator("#run").is_hidden()
         assert not api_requests,api_requests
         patient.close();chart.close();exam.close();context.close()
         # A fresh numeric-only camera handoff cannot fabricate a temple measurement.
@@ -315,6 +331,30 @@ try:
         assert page.locator("input[name=temple]").input_value()==""
         assert page.evaluate("sessionStorage.getItem('bv.mobile.photoCandidate.v1')") is None
         page.close()
+        # Three distinct install IDs, icons and entry URLs; only live pages advertise a manifest.
+        origin=f"http://127.0.0.1:{server.server_port}"
+        context=browser.new_context()
+        context.route("**/api/**",lambda route:route.fulfill(status=401,content_type="application/json",body='{"ok":false}'))
+        import struct
+        ids=set()
+        for role in ("customer","store","exam"):
+            p=context.new_page();p.goto(origin+"/mobile.html?role="+role)
+            manifest=p.locator('link[rel=manifest]')
+            assert manifest.get_attribute("href")=="/apps/"+role+".webmanifest"
+            r=context.request.get(origin+manifest.get_attribute("href"));assert r.ok
+            data=r.json();assert data["display"]=="standalone" and data["start_url"]=="/mobile.html?role="+role
+            ids.add(data["id"])
+            for icon in data["icons"]:
+                raw=context.request.get(origin+icon["src"]).body()
+                n=int(icon["sizes"].split("x")[0])
+                assert raw[:8]==bytes.fromhex("89504e470d0a1a0a") and struct.unpack(">II",raw[16:24])==(n,n)
+            assert p.locator("#roleSwitch").is_hidden()
+            p.get_by_role("button",name="계정",exact=True).click()
+            p.get_by_role("button",name="이 기기에 앱 설치",exact=True).wait_for()
+            p.close()
+        assert len(ids)==3
+        p=context.new_page();p.goto(base+"exam&lab=1&sample=completed");assert p.locator('link[rel=manifest]').count()==0
+        context.close()
         browser.close()
     print("mobile browser: consumer and store passed at 390 & 1024 px")
 finally:

@@ -97,6 +97,28 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             own_list=call(staff,pro_list)['customers'];assert any(x=={'id':cid,'name':name,'tail':'0000'} for x in own_list);assert not any(x['id'] in (cid2,no_consent) for x in own_list)
             assert any(x['id']==cid2 for x in call(other,pro_list)['customers']);assert not any(x['id']==cid for x in call(other,pro_list)['customers'])
             call(ops,pro_list,expected=403);call(admin,pro_list,expected=403);call(consumer,pro_list,expected=401)
+            # Independent examination workstation uses the same authenticated customer record.
+            station=staff.new_page();r=station.goto(base+'/mobile.html?role=exam&customer='+str(cid));assert r.status==200
+            station.get_by_role('heading',name=name+'님',exact=True).wait_for()
+            assert station.locator('link[rel=manifest]').get_attribute('href')=='/apps/exam.webmanifest'
+            r=staff.request.get(base+'/apps/exam.webmanifest');assert r.ok and 'application/manifest+json' in r.headers['content-type']
+            assert r.json()['start_url']=='/mobile.html?role=exam'
+            assert station.locator('#roleSwitch').is_hidden()
+            station.get_by_role('button',name='검안 화면 열기',exact=True).click()
+            station.locator('#basicCustomer').wait_for()
+            assert 'station=1' in station.url and station.locator('#basicCustomer').input_value()==str(cid)
+            station.close()
+            restricted=ops.new_page();restricted.goto(base+'/mobile.html?role=exam')
+            restricted.get_by_role('heading',name='검안실 접근 제한',exact=True).wait_for()
+            assert restricted.get_by_role('button',name='검안 화면 열기',exact=True).count()==0
+            restricted.close()
+            # Preview access is intentionally read-only; regular unauthenticated exam stays gated.
+            isolated=browser.new_context()
+            for path in ('/exam.html','/chart.html','/chart-display.html'):
+                r=isolated.request.get(base+path+'?station=1',max_redirects=0);assert r.status==302
+                r=isolated.request.get(base+path+'?station=1&demo=1');assert r.status==200
+                assert "connect-src 'none'" in r.headers['content-security-policy'] and 'no-store' in r.headers['cache-control']
+            isolated.close()
             inv=post(staff,'/api/identity/invite-customer',{'customerId':cid},201);inv2=post(other,'/api/identity/invite-customer',{'customerId':cid2},201)
             activate(other_customer,inv2);post(other_customer,'/api/identity/customer/login',{'username':inv2['username'],'password':password})
             c=consumer.new_page();c.on('pageerror',lambda e:errors.append(str(e)));r=c.goto(base+'/mobile.html?role=customer');assert r.status==200

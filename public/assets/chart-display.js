@@ -2,16 +2,19 @@
 (()=>{
  const C=BVChart,$=id=>document.getElementById(id),token=new URLSearchParams(location.search).get('token'),peer=opener;
  const linked=peer&&/^[a-f0-9-]{36}$/i.test(token||'');
- let active=false,cal=null,signature=null,session=null,lastSeen=Date.now(),seq=0;
- const sig=()=>JSON.stringify([innerWidth,innerHeight,devicePixelRatio,visualViewport?.width,visualViewport?.height,visualViewport?.scale,screen.width,screen.height,screen.availLeft,screen.availTop]);
- const metadata=()=>({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,screenWidth:screen.width,screenHeight:screen.height});
+ let active=false,cal=null,signature=null,referenceSignature=null,session=null,lastSeen=Date.now(),seq=0;
+ const sig=()=>JSON.stringify([innerWidth,innerHeight,devicePixelRatio,visualViewport?.width,visualViewport?.height,visualViewport?.scale,screen.width,screen.height,screen.availLeft,screen.availTop,screenX,screenY,!!document.fullscreenElement]);
+ const metadata=()=>({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,screenWidth:screen.width,screenHeight:screen.height,x:screenX,y:screenY,viewportWidth:visualViewport?.width??innerWidth,viewportHeight:visualViewport?.height??innerHeight,scale:visualViewport?.scale??1,fullscreen:!!document.fullscreenElement});
  function send(type,extra={}){if(linked&&!peer.closed)peer.postMessage({type,token,...extra},location.origin)}
  function blank(){ $('displayTarget').hidden=true }
- function reference(){blank();$('displayReference').hidden=false;$('displayState').hidden=false;$('displayState').textContent='실제 환자 화면을 보정하세요.'}
+ function fullscreenLabel(){$('displayFullscreen').textContent=document.fullscreenElement?'전체화면 종료':'환자 화면 전체화면'}
+ function reference(){blank();fullscreenLabel();referenceSignature=sig();$('displayReference').hidden=false;$('displayState').hidden=false;$('displayState').textContent='실제 환자 화면을 보정하세요.'}
  function invalidate(){if(!active)return;active=false;blank();$('displayState').hidden=false;$('displayState').textContent='화면 보정이 변경되었습니다. 검사자에게 알려주세요.';send('DISPLAY_INVALID',{session});reference()}
  function verify(){if(active&&sig()!==signature){invalidate();return false}return active}
  if(!linked){$('displayReference').hidden=true;return}
  reference();send('DISPLAY_READY',{meta:metadata()});
+ $('displayFullscreen').onclick=async()=>{if(active)return;try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.fullscreenEnabled&&document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else $('displayState').textContent='브라우저의 전체화면 기능을 사용한 뒤 다시 실측하세요.'}catch{$('displayState').textContent='전체화면 전환 실패 · 브라우저 전체화면 기능으로 전환한 뒤 다시 실측하세요.'}};
+ document.addEventListener('fullscreenchange',()=>{fullscreenLabel();if(active)invalidate();else {referenceSignature=sig();send('DISPLAY_READY',{meta:metadata()})}});
  window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.source!==peer||e.data?.token!==token)return;
   const m=e.data;lastSeen=Date.now();
@@ -29,7 +32,8 @@
    BVChartRender.draw($('displayTarget'),t,m.direction,m.chartType);seq=m.seq;send('DISPLAY_SHOWN',{session,seq});
   }catch{invalidate()}}
  });
- window.addEventListener('resize',()=>{if(active)verify();else send('DISPLAY_READY',{meta:metadata()})});visualViewport?.addEventListener('resize',()=>{if(active)verify();else send('DISPLAY_READY',{meta:metadata()})});
+ function viewportChanged(){if(active)verify();else if(sig()!==referenceSignature){referenceSignature=sig();send('DISPLAY_READY',{meta:metadata()})}}
+ window.addEventListener('resize',viewportChanged);visualViewport?.addEventListener('resize',viewportChanged);
  window.addEventListener('pagehide',()=>{blank();send('DISPLAY_INVALID',{session})});
- setInterval(()=>{if(active&&(peer.closed||Date.now()-lastSeen>3000))invalidate();else if(active)verify()},400);
+ setInterval(()=>{if(active&&(peer.closed||Date.now()-lastSeen>3000))invalidate();else if(active)verify();else if(sig()!==referenceSignature){referenceSignature=sig();send('DISPLAY_READY',{meta:metadata()})}},400);
 })();

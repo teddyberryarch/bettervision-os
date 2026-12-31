@@ -1,0 +1,25 @@
+{
+  "id": "/apps/store",
+  "start_url": "/mobile.html?role=store",
+  "scope": "/",
+  "name": "BETTERVISION PRO",
+  "short_name": "BV PRO",
+  "lang": "ko",
+  "display": "standalone",
+  "background_color": "#F2F4F6",
+  "theme_color": "#2C544B",
+  "icons": [
+    {
+      "src": "/apps/store-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/apps/store-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
