@@ -296,25 +296,64 @@ try:
         assert exam.locator("#basicSave").count()==0
         chart=page.context.new_page()
         chart.goto(f"http://127.0.0.1:{server.server_port}/chart.html?station=1&demo=1")
+        # Synthetic measurements must not survive a local resize, monitor switch or popup disconnect.
+        fields=[("widthMm","52.9"),("heightMm","52.9"),("distanceCm","400"),("luminance","120")]
+        for field,value in fields:
+            chart.locator("#"+field).fill(value)
+        chart.set_viewport_size({"width":1200,"height":880})
+        chart.get_by_text("화면 위치 또는 배율이 바뀌었습니다.",exact=False).wait_for()
+        assert all(chart.locator("#"+field).input_value()=="" for field,_ in fields)
+        for field,value in fields:
+            chart.locator("#"+field).fill(value)
         with page.context.expect_page() as opened:
             chart.locator("#openPatient").click()
         patient=opened.value
         patient.wait_for_load_state()
         assert "chart-display.html?" in patient.url and "station=1&demo=1" in patient.url
         chart.get_by_text("환자 화면 연결됨",exact=False).wait_for()
+        assert all(chart.locator("#"+field).input_value()=="" for field,_ in fields)
+        for field,value in fields:
+            chart.locator("#"+field).fill(value)
+        patient.close()
+        chart.get_by_text("이 화면에서 보정·제시합니다.",exact=True).wait_for()
+        assert all(chart.locator("#"+field).input_value()=="" for field,_ in fields)
+        with page.context.expect_page() as opened:
+            chart.locator("#openPatient").click()
+        patient=opened.value
+        patient.wait_for_load_state()
+        chart.get_by_text("환자 화면 연결됨",exact=False).wait_for()
+        for field,value in fields:
+            chart.locator("#"+field).fill(value)
         # Fullscreen mode must be established before calibration and leaving it invalidates the run.
         patient.locator("#displayFullscreen").click()
         if patient.evaluate("document.fullscreenEnabled"):
             patient.wait_for_function("!!document.fullscreenElement")
             chart.get_by_text("전체화면 · 팝업의 사각형",exact=False).wait_for()
-            for field,value in [("widthMm","52.9"),("heightMm","52.9"),("distanceCm","400")]:
+            assert all(chart.locator("#"+field).input_value()=="" for field,_ in fields)
+            for field,value in fields:
                 chart.locator("#"+field).fill(value)
             chart.locator("#calibrate").click()
-            chart.locator("#present").wait_for()
-            chart.locator("#present").click()
+            chart.wait_for_function("!document.querySelector('#present').disabled")
+            chart.get_by_text("키보드: P 제시",exact=False).wait_for()
+            # Keyboard input inside select controls must not present a chart.
+            chart.locator("#level").focus()
+            chart.keyboard.press("p")
+            assert patient.locator("#displayTarget").is_hidden()
+            chart.locator("#level").evaluate("(el) => el.blur()")
+            chart.keyboard.press("p")
+            patient.locator("#displayTarget").wait_for()
+            chart.wait_for_function("!document.querySelector('[data-response=unsure]').disabled")
+            chart.keyboard.press("u")
+            chart.locator("#results").get_by_text("불확실 1",exact=False).wait_for()
+            chart.keyboard.press("u") # No pending chart: no duplicate response.
+            chart.keyboard.press("p")
+            patient.locator("#displayTarget").wait_for()
+            chart.keyboard.press("x")
+            patient.locator("#displayTarget").wait_for(state="hidden")
+            chart.keyboard.press("p")
             patient.locator("#displayTarget").wait_for()
             patient.evaluate("document.exitFullscreen()")
-            chart.get_by_text("화면 변경으로 중단",exact=False).wait_for()
+            chart.get_by_text("1개 응답 · 화면 변경으로 중단",exact=False).wait_for()
             assert patient.locator("#displayTarget").is_hidden()
             assert chart.locator("#run").is_hidden()
         assert not api_requests,api_requests
