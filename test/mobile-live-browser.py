@@ -257,7 +257,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             exact.get_by_text('SPH -1 D · CYL -0.5 D · AX 90°',exact=True).wait_for()
             # PRO was left on the same customer on a different device/account. Read the saved record, no re-entry.
             pro.get_by_role('button',name='업무 정보 새로고침',exact=True).click()
-            pro.get_by_text('확정 기록 #'+str(rx['receipt']['id']),exact=True).wait_for()
+            pro.locator('section.card').filter(has=pro.get_by_role('heading',name='실제 매장 검안',exact=True)).get_by_text('확정 기록 #'+str(rx['receipt']['id']),exact=True).wait_for()
             exact=pro.locator('details[data-exam-visit="'+str(rx['receipt']['id'])+'"]');exact.locator('summary').click()
             exact.get_by_text('SPH -2 D · CYL 0 D · AX —',exact=True).wait_for()
             assert pro.locator('#journeyOrder').input_value()=='new'
@@ -272,7 +272,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             assert exam_ui.get_by_text('확정 기록 #'+str(rx['receipt']['id']),exact=True).count()==0
             pro.get_by_role('button',name='업무 정보 새로고침',exact=True).click()
             pro.get_by_text('검사 기록 #'+str(review['id'])+' · 미확정',exact=True).wait_for()
-            pro.get_by_text('확정 기록 #'+str(rx['receipt']['id']),exact=True).wait_for()
+            pro.locator('section.card').filter(has=pro.get_by_role('heading',name='실제 매장 검안',exact=True)).get_by_text('확정 기록 #'+str(rx['receipt']['id']),exact=True).wait_for()
             assert pro.locator('details[data-exam-visit="'+str(review['id'])+'"]').count()==0
             assert len(call(staff,visit)['visits'])==2
             assert call(staff,visit)['previousFinal']['pair']==fixture['subjective']['pair']
