@@ -77,10 +77,20 @@ const BVBasicUI=(()=>{
   const target=new URLSearchParams(location.search).get('customer')||String(window.BVRecord?.load()?.customerId||'');if(customers.some(c=>String(c.id)===target))s.value=target;
   const msg=make('output');const b=button('손님 확인',async()=>{
    const id=Number(s.value),n=++generation;if(!id)return;s.disabled=b.disabled=true;msg.textContent='지점과 기록 동의를 확인 중입니다.';
-   try{const j=await api('/'+id);if(n!==generation||S.sample||cur()!=='intake')return;if(!confirm(j.customer.name+' · '+j.customer.store+' · #'+id+' 본인 고객의 검사입니까?')){msg.textContent='고객 선택을 취소했습니다.';return}person=j;const pre=j.previsit;
-    if(pre?.fresh&&!pre.consumed){const f=BVPrevisit.normalize(pre.form);S.intakeRef=pre.id;S.intakeForm=f;S.intakeDate=pre.created_at;S.mode=j.previousFinal||j.visits?.length?'re':'new';S.age=f.age??'';S.use=f.use;S.hasGlasses=f.glasses?'yes':'no';S.risk=[...f.risk];render()}else renderBinding()}
+   try{const j=await api('/'+id);if(n!==generation||S.sample||cur()!=='intake')return;if(!confirm(j.customer.name+' · '+j.customer.store+' · #'+id+' 본인 고객의 검사입니까?')){msg.textContent='고객 선택을 취소했습니다.';return}person=j;const pre=j.previsit;S.mode=j.previousFinal||j.visits?.length?'re':'new';
+    if(pre?.fresh&&!pre.consumed){const f=BVPrevisit.normalize(pre.form);S.intakeRef=pre.id;S.intakeForm=f;S.intakeDate=pre.created_at;S.age=f.age??'';S.use=f.use;S.hasGlasses=f.glasses?'yes':'no';S.risk=[...f.risk];render()}else {if(by('i_mode'))by('i_mode').value=S.mode;renderBinding()}}
    catch(e){if(n===generation)msg.textContent=e.message}finally{s.disabled=b.disabled=false}
   });box.append(make('strong','검사할 손님'),s,b,msg);
+ }
+ function receiptActions(root){
+  if(!receipt||!person)return;
+  const link=(label,href)=>{const a=make('a',label);a.className='btn small';a.href=href;return a};
+  if(window.BV_EXAM_STATION){
+   root.append(make('p',receipt.exam_id?'같은 고객의 확정 기록을 매장 PRO에서 확인할 수 있습니다.':'검사 기록만 공유합니다. 최종 도수 또는 기존 처방은 변경하지 않았습니다.'));
+   const actions=make('div');actions.className='basic-chart-tools';
+   actions.append(link('저장한 고객 검안 기록 확인','/mobile.html?role=exam&customer='+person.customer.id),link('다음 검사 고객 선택','/mobile.html?role=exam&queue=1'));
+   root.append(actions);
+  }else if(receipt.exam_id)root.append(link('이 손님의 테 판정·가공으로','master-order.html?customer='+person.customer.id+'&visit='+receipt.id));
  }
  function renderResult(root,s){
   root.replaceChildren();let v;try{v=fromState(s)}catch(e){root.append(make('p','입력값 재확인: '+e.message));return}
@@ -100,7 +110,7 @@ const BVBasicUI=(()=>{
   if(window.BV_EXAM_PREVIEW||s.sample||!person||!available){root.append(make('p',s.sample?'가상 예시입니다. 실제 기록은 저장되지 않습니다.':'저장하려면 문진에서 실제 손님을 확인해야 합니다.'));return}
   root.append(make('p',bindText()));
   if(person.previousFinal){const q=person.previousFinal;root.append(make('p','지난 확정 도수 ('+q.date+'): 우안 '+q.pair.R.S+' / '+q.pair.R.C+' / '+(q.pair.R.A??'—')+' · 좌안 '+q.pair.L.S+' / '+q.pair.L.C+' / '+(q.pair.L.A??'—')));diff(q.pair,subjective,'지난 도수 대비 자각 변화 · 검사자 확인용')}
-  if(receipt){root.append(make('p','저장 완료 · 기록 #'+receipt.id+(receipt.exam_id?' · 최종 도수 반영':' · 검사 기록만 저장')));return}
+  if(receipt){root.append(make('p','저장 완료 · 기록 #'+receipt.id+(receipt.exam_id?' · 최종 도수 반영':' · 검사 기록만 저장')));receiptActions(root);return}
   const confirmBox=make('input');confirmBox.type='checkbox';confirmBox.id='basicVerify';const label=make('label');label.className='chk';label.append(confirmBox,make('span','손님, 좌우 및 입력 수치를 실제 검사 결과와 대조했습니다.'));
   const finalBox=make('input');finalBox.type='checkbox';finalBox.id='basicFinal';finalBox.disabled=!check.ready;const cl=make('label');cl.className='chk';cl.append(finalBox,make('span','확인한 자각값을 최종 도수로 확정합니다. (미선택 시 검사 기록만 저장)'));
   const msg=make('output');msg.id='basicSaveMsg';const save=button('검안 기록 저장',async()=>{
@@ -115,12 +125,12 @@ const BVBasicUI=(()=>{
     const r=await api('/'+person.customer.id,{method:'POST',headers:{'Content-Type':'application/json','X-BV-Visit':'1'},body:JSON.stringify(request)});
     receipt=r.receipt;if(!receipt)throw Error('저장 결과를 확인하지 못했습니다.');
     msg.textContent='저장 완료 · 기록 #'+receipt.id+(receipt.exam_id?' · 최종 도수 반영':' · 기존 도수 유지');
-    if(receipt.exam_id){const a=make('a','이 손님의 테 판정·가공으로');a.className='btn small';a.href='master-order.html?customer='+person.customer.id+'&visit='+receipt.id;root.append(a)}
+    receiptActions(root);
     document.querySelectorAll('#nextBtn,.ex-presets button').forEach(x=>x.disabled=false);
    }catch(e){msg.textContent=e.message+(attempted?' 동일 요청으로만 다시 시도하거나 고객 이력을 확인하세요.':'');save.disabled=false}
    finally{saving=false}
   });save.id='basicSave';save.disabled=true;confirmBox.onchange=()=>save.disabled=!confirmBox.checked;root.append(label,cl,save,msg)
  }
- function nextUrl(){if(receipt?.exam_id&&person)return 'master-order.html?customer='+person.customer.id+'&visit='+receipt.id;return null}
+ function nextUrl(){if(receipt&&person&&window.BV_EXAM_STATION)return '/mobile.html?role=exam&customer='+person.customer.id;if(receipt?.exam_id&&person)return 'master-order.html?customer='+person.customer.id+'&visit='+receipt.id;return null}
  return {init,reset,canReset,renderBinding,fromState,renderResult,nextUrl,mountChart}
 })();

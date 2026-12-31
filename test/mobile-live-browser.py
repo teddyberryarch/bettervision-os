@@ -81,12 +81,12 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
                 page.get_by_role('button',name='계정',exact=True).click()
                 f=page.locator('form[data-form=login]');f.locator('input[name=username]').fill(name);f.locator('input[name=password]').fill(password);f.get_by_role('button',name='로그인',exact=True).click()
             admin=browser.new_context();login_staff(admin,env['PILOT_ADMIN_USER'])
-            staff=browser.new_context(viewport={'width':1024,'height':768});other=browser.new_context();consumer=browser.new_context(viewport={'width':390,'height':844});other_customer=browser.new_context();ops=browser.new_context(viewport={'width':390,'height':844})
-            for ctx,name,store,perm in [(staff,'mobile-optical','성수점','optical'),(other,'mobile-other','홍대점','optical'),(ops,'mobile-ops','성수점','operations')]:
+            staff=browser.new_context(viewport={'width':1024,'height':768});other=browser.new_context();consumer=browser.new_context(viewport={'width':390,'height':844});other_customer=browser.new_context();ops=browser.new_context(viewport={'width':390,'height':844});exam_staff=browser.new_context(viewport={'width':1280,'height':900})
+            for ctx,name,store,perm in [(staff,'mobile-optical','성수점','optical'),(exam_staff,'mobile-exam','성수점','optical'),(other,'mobile-other','홍대점','optical'),(ops,'mobile-ops','성수점','operations')]:
                 inv=post(admin,'/api/identity/staff/invite',{'username':name,'role':'store','permission':perm,'store':store},201);activate(ctx,inv)
             errors=[]
             pro=staff.new_page();pro.on('pageerror',lambda e: errors.append(str(e)));account_login(pro,'store','mobile-optical');pro.get_by_role('heading',name='오늘의 매장').wait_for()
-            login_staff(other,'mobile-other');login_staff(ops,'mobile-ops')
+            login_staff(other,'mobile-other');login_staff(ops,'mobile-ops');login_staff(exam_staff,'mobile-exam')
             name='Synthetic Mobile Customer'
             cid=post(staff,'/api/customers',{'name':name,'phone':'00000000000'},201)['id']
             consent=post(staff,'/api/consent',{'customer_id':cid,'required':True,'marketing':False},201)['consent']['id']
@@ -189,14 +189,95 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             pro.goto(base+'/mobile.html?role=store&resume=1');pro.get_by_role('heading',name=name+'님').wait_for();pro.get_by_text('방문 예약 #'+str(b['id']),exact=True).wait_for()
             assert pro.get_by_text('최근 확인 결과 · 붙여넣기',exact=True).count()==0
             pro.locator('button[data-action^="open:/exam.html?customer="]').click();pro.locator('#basicCustomer').wait_for();assert pro.locator('#basicCustomer').input_value()==str(cid);pro.once('dialog',lambda d:d.accept());pro.get_by_role('button',name='손님 확인',exact=True).click();pro.get_by_text('손님 앱에서 입력한 문진 · 다시 질문하지 않음').wait_for();assert pro.locator('#i_age').input_value()=='28';assert pro.locator('#i_use').input_value()=='far'
-            # Use the OS's existing synthetic professional fixture, not a fabricated clinical algorithm.
+            # PRO's existing OS route still returns to the exact reservation and customer.
+            pro.goto(base+'/mobile.html?role=store&resume=1');pro.get_by_role('heading',name=name+'님').wait_for();pro.get_by_text('방문 예약 #'+str(b['id']),exact=True).wait_for()
+            assert pro.evaluate("sessionStorage.getItem('bv-mobile-return-v1')") is None and 'resume=' not in pro.url
+            assert pro.locator('#journeyOrder').input_value()=='new'
+            # Separate EXAM user/browser: fill the actual wizard using the existing synthetic fixture.
+            # No clinical patient data, no real measurement or prescription calculation.
             sess=post(staff,'/api/measure/sessions',{'customer_id':cid,'device':'ipad'},201)['session']['id']
             post(staff,'/api/measure/sessions/'+str(sess)+'/result',{'pd':64,'face_width':140,'ear_depth':110,'method':'manual','confidence':1},201)
-            raw=subprocess.check_output(['node','-e',"const B=require('./public/assets/basic-exam-core'),F=require('./test/fixtures/basic-exam'); const b=B.normalize({...F.fixture(),intakeRef:Number(process.argv[1]),selfRefs:[Number(process.argv[2])]});process.stdout.write(JSON.stringify(F.record(b)))",str(pre),str(evidence)],cwd=ROOT,text=True)
-            rx=post(staff,visit,{'requestId':uid(),'consentId':consent,'reviewed':True,'record':json.loads(raw)},201);assert rx['previsit']['consumed'] and rx['visits'][0]['record']['basic']['selfRefs']==[evidence]
-            assert call(consumer,'/api/identity/customer/me')['selfEvidence'][0]['evidence']['pdMm']==63.5
-            # A native return can reload the app, not merely use browser history. Recheck the saved exam from the same customer.
-            pro.goto(base+'/mobile.html?role=store&resume=1');pro.get_by_role('heading',name=name+'님').wait_for();pro.get_by_text('확정 기록 #'+str(rx['receipt']['id']),exact=False).first.wait_for();assert pro.evaluate("sessionStorage.getItem('bv-mobile-return-v1')") is None;assert 'resume=' not in pro.url;pro.get_by_text('방문 예약 #'+str(b['id']),exact=True).wait_for();assert pro.locator('#journeyOrder').input_value()=='new'
+            raw=subprocess.check_output(['node','-e',"const F=require('./test/fixtures/basic-exam'); process.stdout.write(JSON.stringify(F.fixture()))"],cwd=ROOT,text=True)
+            fixture=json.loads(raw)
+            exam_ui=exam_staff.new_page();exam_ui.on('pageerror',lambda e:errors.append(str(e)))
+            exam_ui.goto(base+'/mobile.html?role=exam&customer='+str(cid));exam_ui.get_by_role('heading',name=name+'님',exact=True).wait_for()
+            def enter_exam(fresh):
+                exam_ui.get_by_role('button',name='검안 화면 열기',exact=True).click()
+                exam_ui.locator('#basicCustomer').wait_for();assert exam_ui.locator('#basicCustomer').input_value()==str(cid)
+                exam_ui.once('dialog',lambda d:d.accept());exam_ui.get_by_role('button',name='손님 확인',exact=True).click()
+                exam_ui.locator('#examBinding').get_by_text(name,exact=False).wait_for()
+                if fresh:
+                    exam_ui.get_by_text('손님 앱에서 입력한 문진 · 다시 질문하지 않음').wait_for()
+                    assert exam_ui.locator('#i_age').input_value()=='28' and exam_ui.locator('#i_use').input_value()=='far'
+                else:
+                    assert exam_ui.locator('#i_mode').input_value()=='re'
+                    exam_ui.locator('#i_age').fill(str(fixture['intake']['age']))
+                exam_ui.locator('#nextBtn').click()
+                for k,v in fixture['unaided'].items():exam_ui.locator('#va_'+k).fill(str(v))
+                exam_ui.locator('#nextBtn').click();exam_ui.locator('#objectiveMethod').select_option(fixture['objective']['method'])
+                for prefix,group in [('obj','objective'),('subj','subjective')]:
+                    for eye,values in fixture[group]['pair'].items():
+                        for field,value in values.items():
+                            exam_ui.locator('#'+prefix+'_'+eye+'_'+field).fill('' if value is None else str(value))
+                    if prefix=='obj':
+                        exam_ui.locator('#nextBtn').click()
+                    else:
+                        for field in ('sphere','jcc','color'):exam_ui.locator('#check_'+field).select_option(fixture['checks'][field])
+                        for k,v in fixture['corrected'].items():exam_ui.locator('#corrected_'+k).fill(str(v))
+                exam_ui.locator('#nextBtn').click()
+                exam_ui.locator('#check_balance').select_option(fixture['checks']['balance'])
+                exam_ui.locator('#b_status').select_option(fixture['binocular']['status'])
+                exam_ui.locator('#nextBtn').click()
+                exam_ui.locator('#basicVerify').check()
+                assert exam_ui.locator('#basicFinal').is_enabled()
+            enter_exam(True)
+            # Server accepts the real wizard save but its response is lost. Replay must keep the same ID and record.
+            exam_ui.locator('#basicFinal').check()
+            accepted_exam=[]
+            def lost_exam(route):
+                assert route.request.method=='POST'
+                payload=route.request.post_data_json
+                res=route.fetch();assert res.status==201
+                accepted_exam.append((payload,res.json()))
+                route.abort()
+            exam_ui.route('**'+visit,lost_exam)
+            exam_ui.get_by_role('button',name='검안 기록 저장',exact=True).click()
+            exam_ui.get_by_text('동일 요청으로만 다시 시도하거나 고객 이력을 확인하세요.',exact=False).wait_for()
+            exam_ui.unroute('**'+visit);assert len(accepted_exam)==1
+            with exam_ui.expect_response(lambda r:r.url.endswith(visit) and r.request.method=='POST') as retried:
+                exam_ui.get_by_role('button',name='검안 기록 저장',exact=True).click()
+            assert retried.value.ok and retried.value.request.post_data_json==accepted_exam[0][0]
+            rx=retried.value.json()
+            assert rx['receipt']['id']==accepted_exam[0][1]['receipt']['id']
+            assert rx['receipt']['exam_id'] and rx['previsit']['consumed'] and rx['visits'][0]['record']['basic']['selfRefs']==[evidence]
+            assert len(call(staff,visit)['visits'])==1 and call(consumer,'/api/identity/customer/me')['selfEvidence'][0]['evidence']['pdMm']==63.5
+            exam_ui.get_by_role('link',name='저장한 고객 검안 기록 확인').click()
+            exam_ui.get_by_text('확정 기록 #'+str(rx['receipt']['id']),exact=True).wait_for()
+            exact=exam_ui.locator('details[data-exam-visit="'+str(rx['receipt']['id'])+'"]');exact.locator('summary').click()
+            exact.get_by_text('SPH -1 D · CYL -0.5 D · AX 90°',exact=True).wait_for()
+            # PRO was left on the same customer on a different device/account. Read the saved record, no re-entry.
+            pro.get_by_role('button',name='업무 정보 새로고침',exact=True).click()
+            pro.get_by_text('확정 기록 #'+str(rx['receipt']['id']),exact=True).wait_for()
+            exact=pro.locator('details[data-exam-visit="'+str(rx['receipt']['id'])+'"]');exact.locator('summary').click()
+            exact.get_by_text('SPH -2 D · CYL 0 D · AX —',exact=True).wait_for()
+            assert pro.locator('#journeyOrder').input_value()=='new'
+            # A later review-only visit must not promote a new prescription or hide the established final.
+            enter_exam(False)
+            with exam_ui.expect_response(lambda r:r.url.endswith(visit) and r.request.method=='POST') as review_response:
+                exam_ui.get_by_role('button',name='검안 기록 저장',exact=True).click()
+            assert review_response.value.status==201
+            review=review_response.value.json()['receipt'];assert not review['exam_id'] and review['id']!=rx['receipt']['id']
+            exam_ui.get_by_role('link',name='다음 검사 고객 선택').click()
+            exam_ui.get_by_role('heading',name='고객 선택',exact=True).wait_for()
+            assert exam_ui.get_by_text('확정 기록 #'+str(rx['receipt']['id']),exact=True).count()==0
+            pro.get_by_role('button',name='업무 정보 새로고침',exact=True).click()
+            pro.get_by_text('검사 기록 #'+str(review['id'])+' · 미확정',exact=True).wait_for()
+            pro.get_by_text('확정 기록 #'+str(rx['receipt']['id']),exact=True).wait_for()
+            assert pro.locator('details[data-exam-visit="'+str(review['id'])+'"]').count()==0
+            assert len(call(staff,visit)['visits'])==2
+            assert call(staff,visit)['previousFinal']['pair']==fixture['subjective']['pair']
+            call(other,visit,expected=403);call(ops,visit,expected=403);call(consumer,visit,expected=401)
+            exam_ui.close();exam_staff.close()
             order=post(staff,'/api/workorders',{'customer_id':cid,'sku':'CL-M','lens':'단초점'},201)['workorder']
             def assert_progress(status):
                 cust=next(x for x in call(consumer,'/api/identity/customer/me')['orders'] if x['id']==order['id'])
