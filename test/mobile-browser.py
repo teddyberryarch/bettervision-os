@@ -305,6 +305,7 @@ try:
         assert exam.locator("#examProgressCount").inner_text()=="현재 1 / 6단계"
         assert exam.locator("#examRecordState").inner_text()=="가상 시연 · 저장 없음"
         exam.locator("#i_glass").select_option("yes")
+        exam.locator("#nearScope summary").click()
         exam.locator("#i_presby").check()
         assert exam.locator("#examProgressCount").inner_text()=="현재 1 / 8단계"
         assert "근용" in exam.locator("#prog").inner_text()
