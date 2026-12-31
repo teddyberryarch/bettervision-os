@@ -110,7 +110,16 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             assert station.locator('#roleSwitch').is_hidden()
             station.get_by_role('button',name='검안 화면 열기',exact=True).click()
             station.locator('#basicCustomer').wait_for()
-            assert 'station=1' in station.url and station.locator('#basicCustomer').input_value()==str(cid)
+            assert '/apps/exam/exam.html?station=1' in station.url and station.locator('#basicCustomer').input_value()==str(cid)
+            station.locator('#examStationBack').click()
+            station.get_by_role('heading',name=name+'님',exact=True).wait_for()
+            assert '/apps/exam/' in station.url
+            station.get_by_role('button',name='디지털 시표 · 환자 화면',exact=True).click()
+            station.locator('#openPatient').wait_for();assert '/apps/exam/chart.html?station=1' in station.url
+            with station.expect_popup() as opened: station.locator('#openPatient').click()
+            patient=opened.value;patient.wait_for_load_state();assert '/apps/exam/chart-display.html?' in patient.url and 'station=1' in patient.url
+            station.get_by_text('환자 화면 연결됨',exact=False).wait_for()
+            station.get_by_role('button',name='검안실 홈',exact=True).click();station.get_by_role('heading',name=name+'님',exact=True).wait_for()
             station.close()
             restricted=ops.new_page();restricted.goto(base+'/mobile.html?role=exam')
             restricted.get_by_role('heading',name='검안실 접근 제한',exact=True).wait_for()
@@ -122,6 +131,12 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
                 r=isolated.request.get(base+path+'?station=1',max_redirects=0);assert r.status==302
                 r=isolated.request.get(base+path+'?station=1&demo=1');assert r.status==200
                 assert "connect-src 'none'" in r.headers['content-security-policy'] and 'no-store' in r.headers['cache-control']
+            for path in ('exam.html','chart.html','chart-display.html'):
+                url=base+'/apps/exam/'+path
+                r=isolated.request.get(url+'?station=1',max_redirects=0);assert r.status==302 and r.headers['location']=='/apps/exam/'
+                r=ops.request.get(url+'?station=1',max_redirects=0);assert r.status==403
+                r=staff.request.get(url,max_redirects=0);assert r.status==403
+                r=isolated.request.get(url+'?station=1&demo=1');assert r.status==200 and "connect-src 'none'" in r.headers['content-security-policy']
             isolated.close()
             inv=post(staff,'/api/identity/invite-customer',{'customerId':cid},201);inv2=post(other,'/api/identity/invite-customer',{'customerId':cid2},201)
             activate(other_customer,inv2);post(other_customer,'/api/identity/customer/login',{'username':inv2['username'],'password':password})
@@ -204,7 +219,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             raw=subprocess.check_output(['node','-e',"const F=require('./test/fixtures/basic-exam'); process.stdout.write(JSON.stringify(F.fixture()))"],cwd=ROOT,text=True)
             fixture=json.loads(raw)
             exam_ui=exam_staff.new_page();exam_ui.on('pageerror',lambda e:errors.append(str(e)))
-            exam_ui.goto(base+'/mobile.html?role=exam&customer='+str(cid));exam_ui.get_by_role('heading',name=name+'님',exact=True).wait_for()
+            exam_ui.goto(base+'/apps/exam/?role=exam&customer='+str(cid));exam_ui.get_by_role('heading',name=name+'님',exact=True).wait_for()
             def enter_exam(fresh):
                 exam_ui.get_by_role('button',name='검안 화면 열기',exact=True).click()
                 exam_ui.locator('#basicCustomer').wait_for();assert exam_ui.locator('#basicCustomer').input_value()==str(cid)

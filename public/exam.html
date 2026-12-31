@@ -54,10 +54,12 @@
 </head>
 <body>
 <script>
+window.BV_EXAM_SCOPED=location.pathname==='/apps/exam/exam.html';
+window.BV_EXAM_HOME=window.BV_EXAM_SCOPED?'/apps/exam/?role=exam':'/mobile.html?role=exam';
 window.BV_EXAM_STATION=new URLSearchParams(location.search).get('station')==='1';
 window.BV_EXAM_PREVIEW=window.BV_EXAM_STATION&&new URLSearchParams(location.search).get('demo')==='1';
 if(!window.BV_EXAM_PREVIEW)fetch('/api/me').then(function(r){return r.json();}).then(function(j){
-  if(j&&j.authOn&&!j.user){ var pg=location.pathname.split('/').pop()||'index.html'; location.href='login.html?next='+encodeURIComponent(pg); }
+  if(j&&j.authOn&&!j.user){ var pg=location.pathname.split('/').pop()||'index.html'; location.href=window.BV_EXAM_SCOPED?'/apps/exam/':'/login.html?next='+encodeURIComponent(pg); }
 }).catch(function(){});
 </script>
 <div class="topbar"><div class="topbar-in">
@@ -81,7 +83,7 @@ if(!window.BV_EXAM_PREVIEW)fetch('/api/me').then(function(r){return r.json();}).
       <h2>검안 단계와 도수 기록</h2>
       <div class="sub">기존 검안 순서대로 진행하세요. 장비값 가져오기와 입력 보조 기능으로 반복 입력을 줄입니다. 최종 판단은 안경사가 확인합니다.</div>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn small ghost" href="refraction.html">TrueDepth · 굴절검사 기록</a></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn small ghost" href="/refraction.html">TrueDepth · 굴절검사 기록</a></div>
   </div>
 
   <div class="card pad">
@@ -129,8 +131,8 @@ if(!window.BV_EXAM_PREVIEW)fetch('/api/me').then(function(r){return r.json();}).
 <script src="/assets/basic-exam-ui.js"></script>
 <script>
 var S, idx;
-var EX_ASSIST_CHART='chart.html'+(window.BV_EXAM_PREVIEW?'?station=1&demo=1':''), EX_ASSIST_DETAIL='guided-exam.html?demo=1';
-if(window.BV_EXAM_STATION){document.querySelector('.topbar').style.display='none';document.querySelector('.lead .eyebrow').textContent='검안실 · 검사자 화면';document.getElementById('examStationHeader').hidden=false;document.getElementById('examStationMode').textContent=window.BV_EXAM_PREVIEW?'가상 검사 시연 · 실제 고객 수치 입력 금지 · 서버 저장 안 함':'검안 전용 단말 · 동일 OS의 고객 기록과 연동';if(window.BV_EXAM_PREVIEW){document.getElementById('examStationBack').href='/mobile.html?role=exam&demo=1&lab=1&sample=completed';document.querySelector('.lead a').style.display='none';let style=document.createElement('style');style.textContent='a[href*="guided-exam.html"]{display:none!important}';document.head.append(style);}}
+var EX_ASSIST_CHART='chart.html'+(window.BV_EXAM_STATION?'?station=1'+(window.BV_EXAM_PREVIEW?'&demo=1':''):''), EX_ASSIST_DETAIL='/guided-exam.html?demo=1';
+if(window.BV_EXAM_STATION){document.querySelector('.topbar').style.display='none';document.querySelector('.lead .eyebrow').textContent='검안실 · 검사자 화면';document.getElementById('examStationHeader').hidden=false;document.getElementById('examStationBack').href=window.BV_EXAM_HOME+'&resume=1';document.getElementById('examStationMode').textContent=window.BV_EXAM_PREVIEW?'가상 검사 시연 · 실제 고객 수치 입력 금지 · 서버 저장 안 함':'검안 전용 단말 · 동일 OS의 고객 기록과 연동';if(window.BV_EXAM_PREVIEW){document.getElementById('examStationBack').href=window.BV_EXAM_HOME+'&demo=1&lab=1&sample=completed';document.querySelector('.lead a').style.display='none';let style=document.createElement('style');style.textContent='a[href*="guided-exam.html"]{display:none!important}';document.head.append(style);}}
 function blankEye(){return {S:'',C:'',A:'',ADD:'',PD:''};}
 function resetAll(){
   if(S&&!BVBasicUI.canReset())return;

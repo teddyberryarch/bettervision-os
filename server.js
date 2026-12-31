@@ -474,6 +474,17 @@ async function serveStatic(req,res,url){
   if(p==='/')p='/index.html';
   // Dedicated web-app scopes share the existing shell, pilot gate and CSP.
   if(/^\/apps\/(customer|store|exam)\/$/.test(p))p='/mobile.html';
+  const scopedExam=p.match(/^\/apps\/exam\/(exam|chart|chart-display)\.html$/);
+  if(scopedExam){
+    if(process.env.PILOT_MODE!=='true'||!AUTH_ON||url.searchParams.get('station')!=='1'){res.writeHead(403,{'content-type':TYPES['.html'],'Cache-Control':'private, no-store'});return res.end('검안실 파일럿 전용입니다.');}
+    p='/'+scopedExam[1]+'.html';
+    if(url.searchParams.get('demo')!=='1'){
+      const u=await db.userByToken(getCookie(req,'bv_token'));
+      if(!u){res.writeHead(302,{location:'/apps/exam/','Cache-Control':'private, no-store'});return res.end();}
+      if(u.permission!=='optical'){res.writeHead(403,{'content-type':TYPES['.html'],'Cache-Control':'private, no-store'});return res.end('검안 담당 계정 전용입니다.');}
+      res.setHeader('Cache-Control','private, no-store');
+    }
+  }
   if(p==='/mobile.html'||p==='/mobile'){
     if((process.env.PILOT_MODE!=='true'||!AUTH_ON)&&url.searchParams.get('demo')!=='1'){res.writeHead(403,{'content-type':TYPES['.html'],'Cache-Control':'no-store'});return res.end('격리된 모바일 파일럿 환경에서만 이용할 수 있습니다.');}
     res.setHeader('Cache-Control','private, no-store');

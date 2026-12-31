@@ -357,7 +357,8 @@
     if(customer&&!demo&&!signed())throw Error('로그인 필요');
     if(demo&&cfg.demo){if(a==='face-camera'||a==='shop-scan'){goto('measurement');status('오프라인 앱에서는 사진 도구를 열 수 없습니다. 연결된 브라우저 시연에서 이용하세요.');return}status('브라우저 파일럿에서 검안 화면과 시표를 시연하세요.');return}
     if(a==='station-exam'&&!state.detail)throw Error('검사할 고객을 먼저 선택하세요.');
-    const url=a==='face-camera'||a==='shop-scan'?'/scan.html?from=mobile&role='+(customer?'customer':station?'exam':'store')+(demo?'&demo=1':''):a==='open-station'?'/mobile.html?role=exam'+(demo?'&demo=1&lab=1&sample=completed':state.detail?'&customer='+M.id(state.detail.customer.id):''):a==='station-chart'?'/chart.html?station=1'+(demo?'&demo=1':''):('/exam.html?station=1'+(demo?'&demo=1':'&customer='+M.id(state.detail.customer.id)));
+    const examScope=entryRole==='exam'?'/apps/exam/':'/';
+    const url=a==='face-camera'||a==='shop-scan'?'/scan.html?from=mobile&role='+(customer?'customer':station?'exam':'store')+(demo?'&demo=1':''):a==='open-station'?(entryRole==='store'?'/apps/exam/?role=exam':'/mobile.html?role=exam')+(demo?'&demo=1&lab=1&sample=completed':state.detail?'&customer='+M.id(state.detail.customer.id):''):a==='station-chart'?examScope+'chart.html?station=1'+(demo?'&demo=1':''):(examScope+'exam.html?station=1'+(demo?'&demo=1':'&customer='+M.id(state.detail.customer.id)));
     if(demo){window.open(url,'_blank','noopener');status('새 탭에서 도구를 엽니다. 팝업이 차단되면 브라우저에서 허용하세요.');return}
     rememberResume();location.assign(url);return;
    }

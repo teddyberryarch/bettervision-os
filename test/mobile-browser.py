@@ -13,6 +13,8 @@ class PilotStaticHandler(http.server.SimpleHTTPRequestHandler):
     def translate_path(self, path):
         if path.split("?",1)[0] in ("/apps/customer/","/apps/store/","/apps/exam/"):
             path="/mobile.html"
+        elif path.split("?",1)[0] in ("/apps/exam/exam.html","/apps/exam/chart.html","/apps/exam/chart-display.html"):
+            path=path.split("?",1)[0].removeprefix("/apps/exam")
         return super().translate_path(path)
 
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), partial(PilotStaticHandler, directory=str(root)))
@@ -283,7 +285,7 @@ try:
         # Separate examination entry reuses the actual optician wizard but must not reach API.
         context=browser.new_context(viewport={"width":1280,"height":900}); page=context.new_page(); api_requests=[]
         page.context.on("request",lambda r: api_requests.append(r.url) if "/api/" in r.url else None)
-        page.goto(base+"exam&lab=1&sample=completed")
+        page.goto(f"http://127.0.0.1:{server.server_port}/apps/exam/?demo=1&lab=1&sample=completed")
         page.get_by_role("heading",name="검안실",exact=True).wait_for()
         assert page.locator("#brand").inner_text()=="BETTERVISION EXAM"
         page.get_by_role("button",name="검사할 고객 선택").click()
@@ -296,12 +298,14 @@ try:
         exam.wait_for_load_state()
         exam.locator("#examStationHeader").wait_for()
         assert exam.evaluate("window.BV_EXAM_PREVIEW && S.sample")
+        assert "/apps/exam/exam.html?" in exam.url and exam.locator("#examStationBack").get_attribute("href").startswith("/apps/exam/")
         exam.locator("#nextBtn").click()
         exam.locator("#va_R").wait_for()
         assert exam.locator("#va_R").input_value()=="0.3"
         assert exam.locator("#basicSave").count()==0
         chart=page.context.new_page()
-        chart.goto(f"http://127.0.0.1:{server.server_port}/chart.html?station=1&demo=1")
+        chart.goto(f"http://127.0.0.1:{server.server_port}/apps/exam/chart.html?station=1&demo=1")
+        chart.get_by_role("button",name="검안실 홈",exact=True).wait_for()
         # Synthetic measurements must not survive a local resize, monitor switch or popup disconnect.
         fields=[("widthMm","52.9"),("heightMm","52.9"),("distanceCm","400"),("luminance","120")]
         for field,value in fields:
@@ -315,7 +319,7 @@ try:
             chart.locator("#openPatient").click()
         patient=opened.value
         patient.wait_for_load_state()
-        assert "chart-display.html?" in patient.url and "station=1&demo=1" in patient.url
+        assert "/apps/exam/chart-display.html?" in patient.url and "station=1&demo=1" in patient.url
         chart.get_by_text("환자 화면 연결됨",exact=False).wait_for()
         assert all(chart.locator("#"+field).input_value()=="" for field,_ in fields)
         for field,value in fields:

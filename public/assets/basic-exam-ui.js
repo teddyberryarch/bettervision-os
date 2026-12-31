@@ -44,11 +44,11 @@ const BVBasicUI=(()=>{
   const msg=make('output');msg.id='basicChartMsg';
   const b=button('디지털 시표 열기',()=>{
    if(S!==s||cur()!==stage||saving||attempted)return;
-   if(!s.sample&&!person){window.open('chart.html','_blank','noopener');msg.textContent='시표 실험실만 열었습니다. 실제 응답 저장은 문진에서 손님을 확인한 후 가능합니다.';return}
+   if(!s.sample&&!person){window.open('chart.html'+(window.BV_EXAM_STATION?'?station=1'+(window.BV_EXAM_PREVIEW?'&demo=1':''):''),'_blank','noopener');msg.textContent='시표 실험실만 열었습니다. 실제 응답 저장은 문진에서 손님을 확인한 후 가능합니다.';return}
    if((s.chartRuns||[]).length>=C.maxRuns){msg.textContent='한 방문의 시표 기록 한도에 도달했습니다.';return}
    const step=select.value;if(!options.includes(step))return;
    const token=crypto.randomUUID();chartContext={token,s,stage,step,person,generation,box,msg};
-   by('basicChartFrame').src='chart.html?step='+encodeURIComponent(step)+'&token='+token+(window.BV_EXAM_PREVIEW?'&station=1&demo=1':'');
+   by('basicChartFrame').src='chart.html?step='+encodeURIComponent(step)+'&token='+token+(window.BV_EXAM_STATION?'&station=1'+(window.BV_EXAM_PREVIEW?'&demo=1':''):'');
    by('basicChartDialog').showModal();
   });b.id='basicChartOpen';
   box.append(make('p','실제 화면·거리를 보정해 응답을 추가합니다. 실제 시력은 검사자가 기존 입력란에 직접 기록합니다.'),l,b,msg);
@@ -88,7 +88,7 @@ const BVBasicUI=(()=>{
   if(window.BV_EXAM_STATION){
    root.append(make('p',receipt.exam_id?'같은 고객의 확정 기록을 매장 PRO에서 확인할 수 있습니다.':'검사 기록만 공유합니다. 최종 도수 또는 기존 처방은 변경하지 않았습니다.'));
    const actions=make('div');actions.className='basic-chart-tools';
-   actions.append(link('저장한 고객 검안 기록 확인','/mobile.html?role=exam&customer='+person.customer.id),link('다음 검사 고객 선택','/mobile.html?role=exam&queue=1'));
+   actions.append(link('저장한 고객 검안 기록 확인',window.BV_EXAM_HOME+'&customer='+person.customer.id),link('다음 검사 고객 선택',window.BV_EXAM_HOME+'&queue=1'));
    root.append(actions);
   }else if(receipt.exam_id)root.append(link('이 손님의 테 판정·가공으로','master-order.html?customer='+person.customer.id+'&visit='+receipt.id));
  }
@@ -131,6 +131,6 @@ const BVBasicUI=(()=>{
    finally{saving=false}
   });save.id='basicSave';save.disabled=true;confirmBox.onchange=()=>save.disabled=!confirmBox.checked;root.append(label,cl,save,msg)
  }
- function nextUrl(){if(receipt&&person&&window.BV_EXAM_STATION)return '/mobile.html?role=exam&customer='+person.customer.id;if(receipt?.exam_id&&person)return 'master-order.html?customer='+person.customer.id+'&visit='+receipt.id;return null}
+ function nextUrl(){if(receipt&&person&&window.BV_EXAM_STATION)return window.BV_EXAM_HOME+'&customer='+person.customer.id;if(receipt?.exam_id&&person)return 'master-order.html?customer='+person.customer.id+'&visit='+receipt.id;return null}
  return {init,reset,canReset,renderBinding,fromState,renderResult,nextUrl,mountChart}
 })();
