@@ -474,6 +474,22 @@ async function serveStatic(req,res,url){
   if(p==='/')p='/index.html';
   // Dedicated web-app scopes share the existing shell, pilot gate and CSP.
   if(/^\/apps\/(customer|store|exam)\/$/.test(p))p='/mobile.html';
+  const scopedScan=p.match(/^\/apps\/(customer|store|exam)\/scan\.html$/);
+  if(scopedScan){
+    const role=scopedScan[1],preview=url.searchParams.get('demo')==='1';
+    if(process.env.PILOT_MODE!=='true'||!AUTH_ON){res.writeHead(403,{'content-type':TYPES['.html'],'Cache-Control':'private, no-store'});return res.end('모바일 파일럿 전용입니다.');}
+    if(role!=='customer'&&!preview){
+      const u=await db.userByToken(getCookie(req,'bv_token'));
+      if(!u){res.writeHead(302,{location:'/apps/'+role+'/','Cache-Control':'private, no-store'});return res.end();}
+      if(u.permission!=='optical'){res.writeHead(403,{'content-type':TYPES['.html'],'Cache-Control':'private, no-store'});return res.end('검안 담당 계정 전용입니다.');}
+    }
+    // Local-only photo workflow: allow existing model downloads, not the OS API or form submission.
+    res.setHeader('Cache-Control','private, no-store');
+    res.setHeader('Referrer-Policy','no-referrer');
+    res.setHeader('Permissions-Policy','camera=(self), microphone=()');
+    res.setHeader('Content-Security-Policy',"connect-src https://cdn.jsdelivr.net https://storage.googleapis.com; img-src 'self' blob: data:; form-action 'none'; object-src 'none'; frame-ancestors 'self'; base-uri 'none'");
+    p='/scan.html';
+  }
   const scopedExam=p.match(/^\/apps\/exam\/(exam|chart|chart-display)\.html$/);
   if(scopedExam){
     if(process.env.PILOT_MODE!=='true'||!AUTH_ON||url.searchParams.get('station')!=='1'){res.writeHead(403,{'content-type':TYPES['.html'],'Cache-Control':'private, no-store'});return res.end('검안실 파일럿 전용입니다.');}

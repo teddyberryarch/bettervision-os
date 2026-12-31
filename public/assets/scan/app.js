@@ -2,8 +2,16 @@
 const $=key=>document.getElementById(key);
 const video=$('video'),canvas=$('photo'),ctx=canvas.getContext('2d');
 let stream=null,frame=null,turn=0,modelPromise=null,taps=[],manual=false,view='home',timerId;
-const scanQuery=new URLSearchParams(location.search);if(scanQuery.get('from')==='mobile'){const back=document.getElementById('backToApp'),role=['customer','store','exam'].includes(scanQuery.get('role'))?scanQuery.get('role'):'customer';if(back){back.href='/mobile.html?role='+role+(scanQuery.get('demo')==='1'?'&demo=1&lab=1&sample=completed':'');back.textContent=role==='exam'?'검안실로':role==='store'?'매장 앱으로':'고객 앱으로';}}
-const scanTransfer=scanQuery.get('from')==='mobile'&&scanQuery.get('role')==='customer';
+const scanQuery=new URLSearchParams(location.search),scanScopedRole=location.pathname.match(/^\/apps\/(customer|store|exam)\/scan\.html$/)?.[1],scanFromMobile=!!scanScopedRole||scanQuery.get('from')==='mobile',scanRole=scanScopedRole||(['customer','store','exam'].includes(scanQuery.get('role'))?scanQuery.get('role'):'customer'),scanDemo=scanQuery.get('demo')==='1';
+function scanReturn(handoff=false){
+ const url=new URL(scanScopedRole?'/apps/'+scanRole+'/':'/mobile.html?role='+scanRole,location.origin);
+ if(scanDemo){url.searchParams.set('demo','1');if(!scanScopedRole)url.searchParams.set('lab','1');url.searchParams.set('sample','completed')}
+ else if(scanRole!=='customer')url.searchParams.set('resume','1');
+ if(handoff)url.searchParams.set('scan','1');
+ return url.pathname+url.search;
+}
+if(scanFromMobile){const back=document.getElementById('backToApp');if(back){back.href=scanReturn();back.textContent=scanRole==='exam'?'검안실로':scanRole==='store'?'매장 앱으로':'고객 앱으로';}}
+const scanTransfer=scanFromMobile&&scanRole==='customer'&&(!!scanScopedRole||scanQuery.get('role')==='customer');
 const scanTransferButton=document.createElement('button');scanTransferButton.type='button';scanTransferButton.className='file';scanTransferButton.textContent='이 얼굴 폭으로 테 후보 확인';scanTransferButton.hidden=true;
 if(scanTransfer)document.getElementById('result').append(scanTransferButton);
 const slots=['front','left','right'],labels=['정면','왼쪽','오른쪽'],photos=[null,null,null];
@@ -260,4 +268,4 @@ $('cancelMark').onclick=()=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(view==='live'||view==='opening'))reset()});
 choose(0);
 
-scanTransferButton.onclick=()=>{const ref=side===0?photo()?.mobileRef:null;if(!ref||scanTransferButton.hidden)return;try{sessionStorage.setItem('bv.mobile.photoCandidate.v1',JSON.stringify({...ref,at:Date.now()}));location.assign('/mobile.html?role=customer&scan=1'+(scanQuery.get('demo')==='1'?'&demo=1&lab=1&sample=completed':''));}catch{message('이 브라우저에서 임시 참고값을 전달하지 못했습니다. 숫자를 직접 입력하세요.',true);}};
+scanTransferButton.onclick=()=>{const ref=side===0?photo()?.mobileRef:null;if(!ref||scanTransferButton.hidden)return;try{sessionStorage.setItem('bv.mobile.photoCandidate.v1',JSON.stringify({...ref,at:Date.now(),...(scanScopedRole?{entry:'scoped',mode:scanDemo?'demo':'live'}:{})}));location.assign(scanReturn(true));}catch{message('이 브라우저에서 임시 참고값을 전달하지 못했습니다. 숫자를 직접 입력하세요.',true);}};

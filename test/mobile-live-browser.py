@@ -122,6 +122,12 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             r=staff.request.get(base+'/apps/exam.webmanifest');assert r.ok and 'application/manifest+json' in r.headers['content-type']
             assert r.json()['start_url']=='/apps/exam/' and r.json()['scope']=='/apps/exam/'
             assert station.locator('#roleSwitch').is_hidden()
+            station.locator('button[data-action="face-camera"]').click()
+            station.locator('#backToApp').wait_for()
+            assert '/apps/exam/scan.html?' in station.url
+            assert station.locator('#backToApp').get_attribute('href')=='/apps/exam/?resume=1'
+            station.locator('#backToApp').click()
+            station.get_by_role('heading',name=name+'님',exact=True).wait_for()
             station.get_by_role('button',name='검안 화면 열기',exact=True).click()
             station.locator('#basicCustomer').wait_for()
             assert '/apps/exam/exam.html?station=1' in station.url and station.locator('#basicCustomer').input_value()==str(cid)
@@ -151,6 +157,15 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
                 r=ops.request.get(url+'?station=1',max_redirects=0);assert r.status==403
                 r=staff.request.get(url,max_redirects=0);assert r.status==403
                 r=isolated.request.get(url+'?station=1&demo=1');assert r.status==200 and "connect-src 'none'" in r.headers['content-security-policy']
+            for role in ('customer','store','exam'):
+                path=base+'/apps/'+role+'/scan.html'
+                r=isolated.request.get(path+'?demo=1');assert r.ok and 'no-store' in r.headers['cache-control']
+                assert "connect-src https://cdn.jsdelivr.net https://storage.googleapis.com" in r.headers['content-security-policy']
+                assert "form-action 'none'" in r.headers['content-security-policy'] and r.headers['permissions-policy']=='camera=(self), microphone=()'
+                if role!='customer':
+                    r=isolated.request.get(path,max_redirects=0);assert r.status==302 and r.headers['location']=='/apps/'+role+'/'
+                    r=ops.request.get(path,max_redirects=0);assert r.status==403
+                    assert staff.request.get(path).ok
             isolated.close()
             inv=post(staff,'/api/identity/invite-customer',{'customerId':cid},201);inv2=post(other,'/api/identity/invite-customer',{'customerId':cid2},201)
             activate(other_customer,inv2);post(other_customer,'/api/identity/customer/login',{'username':inv2['username'],'password':password})

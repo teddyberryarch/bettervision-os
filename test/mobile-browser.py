@@ -15,6 +15,8 @@ class PilotStaticHandler(http.server.SimpleHTTPRequestHandler):
             path="/mobile.html"
         elif path.split("?",1)[0] in ("/apps/exam/exam.html","/apps/exam/chart.html","/apps/exam/chart-display.html"):
             path=path.split("?",1)[0].removeprefix("/apps/exam")
+        elif path.split("?",1)[0] in ("/apps/customer/scan.html","/apps/store/scan.html","/apps/exam/scan.html"):
+            path="/scan.html"
         return super().translate_path(path)
 
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), partial(PilotStaticHandler, directory=str(root)))
@@ -381,6 +383,65 @@ try:
         assert page.locator("input[name=temple]").input_value()==""
         assert page.evaluate("sessionStorage.getItem('bv.mobile.photoCandidate.v1')") is None
         page.close()
+        # Scoped photo tool: use a generated blank PNG and synthetic point geometry, never a real face.
+        # Block CDN downloads to exercise the existing manual fallback deterministically.
+        import struct,zlib
+        def png_chunk(kind,data):
+            return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data)&0xffffffff)
+        raw_png=b"\x89PNG\r\n\x1a\n"+png_chunk(b"IHDR",struct.pack(">2I5B",400,400,8,2,0,0,0))+png_chunk(b"IDAT",zlib.compress((b"\0"+bytes([212,212,212])*400)*400))+png_chunk(b"IEND",b"")
+        origin=f"http://127.0.0.1:{server.server_port}"
+        scan=browser.new_context(viewport={"width":1024,"height":900})
+        scan.route("https://cdn.jsdelivr.net/**",lambda r:r.abort())
+        scan.route("https://storage.googleapis.com/**",lambda r:r.abort())
+        scan_page=scan.new_page();scan_requests=[]
+        scan_page.on("request",lambda r:scan_requests.append(r.url) if "/api/" in r.url else None)
+        scan_page.goto(origin+"/apps/customer/?demo=1&sample=completed")
+        scan_page.get_by_role("heading",name="가상 고객님, 안녕하세요.").wait_for()
+        scan_page.locator('button[data-action="face-camera"]').first.click()
+        scan_page.locator("#picker").wait_for(state="attached")
+        assert "/apps/customer/scan.html?" in scan_page.url
+        assert scan_page.locator("#backToApp").get_attribute("href")=="/apps/customer/?demo=1&sample=completed"
+        scan_page.locator("#picker").set_input_files({"name":"synthetic-geometry.png","mimeType":"image/png","buffer":raw_png})
+        scan_page.locator("#mark").wait_for()
+        scan_page.locator("#mark").click()
+        photo=scan_page.locator("#photo")
+        def tap(x,y):
+            b=photo.bounding_box();w=photo.evaluate("(el)=>el.width");h=photo.evaluate("(el)=>el.height")
+            k=min(b["width"]/w,b["height"]/h)
+            photo.click(position={"x":b["width"]/2+(x-w/2)*k,"y":b["height"]/2+(y-h/2)*k})
+        for x in (148,164,234,250):tap(x,180)
+        scan_page.locator("#widthMark").click()
+        tap(104,180);tap(296,180)
+        scan_page.locator("#ruler").click()
+        scan_page.locator("#mm").fill("50")
+        tap(100,300);tap(168,300)
+        scan_page.get_by_role("button",name="이 얼굴 폭으로 테 후보 확인").click()
+        scan_page.get_by_text("사진으로 확인한 전면 규격",exact=True).wait_for()
+        assert "/apps/customer/" in scan_page.url and "scan.html" not in scan_page.url and "lab=1" not in scan_page.url
+        scan_page.get_by_role("button",name="사진 참고값 가져오기").click()
+        assert abs(float(scan_page.locator("input[name=face]").input_value())-141.2)<2
+        assert abs(float(scan_page.locator("input[name=pd]").input_value())-63.2)<1.5
+        assert scan_page.locator("input[name=temple]").input_value()==""
+        assert scan_page.evaluate("sessionStorage.getItem('bv.mobile.photoCandidate.v1')") is None
+        assert not scan_requests,scan_requests
+        # A candidate from the opposite environment must never appear on a scoped demo.
+        scan_page.evaluate("sessionStorage.setItem('bv.mobile.photoCandidate.v1',JSON.stringify({face:142,pd:63,method:'ruler',at:Date.now(),entry:'scoped',mode:'live'}))")
+        scan_page.goto(origin+"/apps/customer/?demo=1&sample=completed&scan=1")
+        scan_page.get_by_role("heading",name="가상 고객님, 안녕하세요.").wait_for()
+        assert scan_page.get_by_text("사진으로 확인한 전면 규격",exact=True).count()==0
+        assert scan_page.evaluate("sessionStorage.getItem('bv.mobile.photoCandidate.v1')") is None
+        for role,heading,back in (("store","오늘의 매장","매장 앱으로"),("exam","검안실","검안실로")):
+            scan_page.goto(origin+"/apps/"+role+"/?demo=1&sample=completed")
+            scan_page.get_by_role("heading",name=heading,exact=True).wait_for()
+            scan_page.locator('button[data-action="face-camera"]').first.click()
+            scan_page.locator("#backToApp").wait_for()
+            assert "/apps/"+role+"/scan.html?" in scan_page.url
+            assert scan_page.locator("#backToApp").inner_text()==back
+            assert scan_page.get_by_role("button",name="이 얼굴 폭으로 테 후보 확인").count()==0
+            scan_page.locator("#backToApp").click()
+            scan_page.get_by_role("heading",name=heading,exact=True).wait_for()
+        assert not scan_requests,scan_requests
+        scan.close()
         # Three distinct install IDs, icons and entry URLs; only live pages advertise a manifest.
         origin=f"http://127.0.0.1:{server.server_port}"
         context=browser.new_context()

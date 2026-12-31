@@ -211,10 +211,9 @@ function purge(){
  img.width=img.height=1;
 }
 const back=by('backToApp');
-if(new URLSearchParams(location.search).get('from')==='mobile'){const q=new URLSearchParams(location.search),role=['customer','store','exam'].includes(q.get('role'))?q.get('role'):'customer';back.href='/mobile.html?role='+role+(q.get('demo')==='1'?'&demo=1&lab=1&sample=completed':'');back.textContent=role==='exam'?'검안실로':role==='store'?'매장 앱으로':'고객 앱으로';}
 const shared=location.hash==='#store';
 if(shared)back.hidden=true;
-else back.onclick=()=>!(photos.some(Boolean)||items.size||records.size||by('nativeOut').textContent||by('cloudNotes').textContent)||window.confirm('측정 기록을 지우고 손님 앱으로 돌아갈까요?');
+else back.onclick=()=>!(photos.some(Boolean)||items.size||records.size||by('nativeOut').textContent||by('cloudNotes').textContent)||window.confirm('측정 기록을 지우고 앱으로 돌아갈까요?');
 on('endVisit',()=>{if(window.confirm('이번 측정의 사진과 기록을 모두 지울까요? 내려받은 파일은 남습니다.')){purge();wipe();location.reload()}});
 window.addEventListener('pagehide',purge);
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
