@@ -9,7 +9,13 @@ from functools import partial
 from playwright.sync_api import sync_playwright
 
 root = pathlib.Path(__file__).resolve().parents[1] / "public"
-server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), partial(http.server.SimpleHTTPRequestHandler, directory=str(root)))
+class PilotStaticHandler(http.server.SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        if path.split("?",1)[0] in ("/apps/customer/","/apps/store/","/apps/exam/"):
+            path="/mobile.html"
+        return super().translate_path(path)
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), partial(PilotStaticHandler, directory=str(root)))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{server.server_port}/mobile.html?demo=1&role="
 portable = tempfile.TemporaryDirectory()
@@ -376,12 +382,22 @@ try:
         context.route("**/api/**",lambda route:route.fulfill(status=401,content_type="application/json",body='{"ok":false}'))
         import struct
         ids=set()
+        scopes=set()
+        names={"customer":"BETTERVISION","store":"BETTERVISION PRO","exam":"BETTERVISION EXAM"}
         for role in ("customer","store","exam"):
             p=context.new_page();p.goto(origin+"/mobile.html?role="+role)
+            assert p.locator('link[rel=manifest]').count()==0
+            p.get_by_role("button",name="계정",exact=True).click()
+            assert p.get_by_role("link",name="설치용 파일럿 화면 열기").get_attribute("href")=="/apps/"+role+"/"
+            # Conflicting legacy role query cannot override a role-specific install entry.
+            p.goto(origin+"/apps/"+role+"/?role="+("store" if role=="customer" else "customer"))
+            assert p.title()==names[role]
             manifest=p.locator('link[rel=manifest]')
             assert manifest.get_attribute("href")=="/apps/"+role+".webmanifest"
             r=context.request.get(origin+manifest.get_attribute("href"));assert r.ok
-            data=r.json();assert data["display"]=="standalone" and data["start_url"]=="/mobile.html?role="+role
+            data=r.json();assert data["display"]=="standalone" and data["start_url"]=="/apps/"+role+"/"
+            assert data["scope"]==data["start_url"] and data["id"]=="/apps/"+role
+            scopes.add(data["scope"])
             ids.add(data["id"])
             for icon in data["icons"]:
                 raw=context.request.get(origin+icon["src"]).body()
@@ -391,7 +407,8 @@ try:
             p.get_by_role("button",name="계정",exact=True).click()
             p.get_by_role("button",name="이 기기에 앱 설치",exact=True).wait_for()
             p.close()
-        assert len(ids)==3
+        assert len(ids)==3 and len(scopes)==3
+        assert all(not a.startswith(b) for a in scopes for b in scopes if a!=b)
         p=context.new_page();p.goto(base+"exam&lab=1&sample=completed");assert p.locator('link[rel=manifest]').count()==0
         context.close()
         browser.close()

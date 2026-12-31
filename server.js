@@ -472,6 +472,8 @@ async function pageGate(req,res,p){
 async function serveStatic(req,res,url){
   let p; try{ p=decodeURIComponent(url.pathname); }catch(e){ res.writeHead(400); return res.end('bad request'); }
   if(p==='/')p='/index.html';
+  // Dedicated web-app scopes share the existing shell, pilot gate and CSP.
+  if(/^\/apps\/(customer|store|exam)\/$/.test(p))p='/mobile.html';
   if(p==='/mobile.html'||p==='/mobile'){
     if((process.env.PILOT_MODE!=='true'||!AUTH_ON)&&url.searchParams.get('demo')!=='1'){res.writeHead(403,{'content-type':TYPES['.html'],'Cache-Control':'no-store'});return res.end('격리된 모바일 파일럿 환경에서만 이용할 수 있습니다.');}
     res.setHeader('Cache-Control','private, no-store');

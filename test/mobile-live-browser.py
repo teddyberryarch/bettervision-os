@@ -100,9 +100,13 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             # Independent examination workstation uses the same authenticated customer record.
             station=staff.new_page();r=station.goto(base+'/mobile.html?role=exam&customer='+str(cid));assert r.status==200
             station.get_by_role('heading',name=name+'님',exact=True).wait_for()
+            assert station.locator('link[rel=manifest]').count()==0
+            # The disjoint install route must preserve auth and customer context.
+            r=station.goto(base+'/apps/exam/?customer='+str(cid)+'&role=customer');assert r.status==200
+            assert 'Content-Security-Policy'.lower() in r.headers and 'no-store' in r.headers['cache-control']
             assert station.locator('link[rel=manifest]').get_attribute('href')=='/apps/exam.webmanifest'
             r=staff.request.get(base+'/apps/exam.webmanifest');assert r.ok and 'application/manifest+json' in r.headers['content-type']
-            assert r.json()['start_url']=='/mobile.html?role=exam'
+            assert r.json()['start_url']=='/apps/exam/' and r.json()['scope']=='/apps/exam/'
             assert station.locator('#roleSwitch').is_hidden()
             station.get_by_role('button',name='검안 화면 열기',exact=True).click()
             station.locator('#basicCustomer').wait_for()

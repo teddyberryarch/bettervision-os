@@ -1,7 +1,7 @@
 {
   "id": "/apps/exam",
-  "start_url": "/mobile.html?role=exam",
-  "scope": "/",
+  "start_url": "/apps/exam/",
+  "scope": "/apps/exam/",
   "name": "BETTERVISION EXAM",
   "short_name": "BV EXAM",
   "lang": "ko",

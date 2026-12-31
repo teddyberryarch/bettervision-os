@@ -1,7 +1,7 @@
 {
   "id": "/apps/customer",
-  "start_url": "/mobile.html?role=customer",
-  "scope": "/",
+  "start_url": "/apps/customer/",
+  "scope": "/apps/customer/",
   "name": "BETTERVISION Consumer",
   "short_name": "BETTERVISION",
   "lang": "ko",

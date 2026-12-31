@@ -1,7 +1,7 @@
 {
   "id": "/apps/store",
-  "start_url": "/mobile.html?role=store",
-  "scope": "/",
+  "start_url": "/apps/store/",
+  "scope": "/apps/store/",
   "name": "BETTERVISION PRO",
   "short_name": "BV PRO",
   "lang": "ko",

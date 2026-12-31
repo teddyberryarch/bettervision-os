@@ -1,23 +1,23 @@
 'use strict';
 (()=>{
  const M=BVMobile,P=BVPrevisit,S=BVSelfEvidence,$=id=>document.getElementById(id);
- const cfg=window.BV_APP_CONFIG||{},q=new URLSearchParams(location.search),demo=!!cfg.demo||q.get('demo')==='1',combined=demo&&(cfg.switchRoles===true||q.get('lab')==='1');let station=(cfg.role||q.get('role'))==='exam',role=station?'store':M.role(cfg.role||q.get('role'));
+ const cfg=window.BV_APP_CONFIG||{},q=new URLSearchParams(location.search),demo=!!cfg.demo||q.get('demo')==='1',combined=demo&&(cfg.switchRoles===true||q.get('lab')==='1');const entryRole=location.pathname.match(/^\/apps\/(customer|store|exam)\/$/)?.[1],requestedRole=entryRole||cfg.role||q.get('role');let station=requestedRole==='exam',role=station?'store':M.role(requestedRole);
  const completedSample=combined&&q.get('sample')==='completed';
  const webInstall=!cfg.demo&&!window.ReactNativeWebView&&['http:','https:'].includes(location.protocol)&&window.isSecureContext;
  let installPrompt=null;
  const installRole=()=>station?'exam':customer?'customer':'store';
  function mountInstallManifest(){
-  if(!webInstall||demo)return;
+  if(!webInstall||demo||!entryRole)return;
   const link=document.createElement('link');link.rel='manifest';link.href='/apps/'+installRole()+'.webmanifest';document.head.append(link);
   const touch=document.createElement('link');touch.rel='apple-touch-icon';touch.href='/apps/'+installRole()+'-192.png';document.head.append(touch);
  }
- window.addEventListener('beforeinstallprompt',e=>{if(webInstall&&!demo){e.preventDefault();installPrompt=e}});
+ window.addEventListener('beforeinstallprompt',e=>{if(webInstall&&!demo&&entryRole){e.preventDefault();installPrompt=e}});
  window.addEventListener('appinstalled',()=>{installPrompt=null;status('기기 설치가 완료되었습니다. 앱 아이콘으로 실행하세요.')});
  function installed(){return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}
  function deviceCard(){
   if(!webInstall)return '';
-  const installText=installed()?'독립 앱 창으로 실행 중입니다.':'브라우저 설치 기능을 사용하면 역할별 앱 아이콘으로 바로 실행할 수 있습니다. 온라인 서버 연결이 필요합니다.';
-  const control=demo?'<a class="btn secondary full" href="/mobile.html?role='+installRole()+'" target="_blank" rel="noopener">설치용 파일럿 화면 열기</a>':installed()?'':button('이 기기에 앱 설치','install-app','secondary full');
+  const installText=entryRole&&installed()?'독립 앱 창으로 실행 중입니다.':'브라우저 설치 기능을 사용하면 역할별 앱 아이콘으로 바로 실행할 수 있습니다. 온라인 서버 연결이 필요합니다.';
+  const control=(demo||!entryRole)?'<a class="btn secondary full" href="/apps/'+installRole()+'/" target="_blank" rel="noopener">설치용 파일럿 화면 열기</a>':installed()?'':button('이 기기에 앱 설치','install-app','secondary full');
   return card('기기 설치',notice(installText)+control+(station?button('검안실 전체화면','station-fullscreen','secondary full'):''));
  }
  const mock=demo?M.demo({seed:role==='store',completed:completedSample}):null,request=M.transport({mock}),paths=M.paths;
@@ -328,7 +328,7 @@
  window.addEventListener('message',e=>{const c=state.pending;if(!c||e.source!==$('chartFrame').contentWindow||e.origin!==location.origin||e.data?.type!=='BV_CHART_RUN'||e.data.token!==c.token)return;try{const x=S.normalize({format:S.format,kind:'chart',run:e.data.run});if(x.run.step!==c.step)throw Error('시표 항목이 다릅니다.');state.chart=x;closeChart();render()}catch(err){closeChart();status(err.message)}});
  async function action(a){
   if(a==='install-app'){
-   if(!webInstall||demo)throw Error('설치용 파일럿 화면에서 실행하세요.');
+   if(!webInstall||demo||!entryRole)throw Error('설치용 파일럿 화면에서 실행하세요.');
    if(installed()){status('이미 독립 앱 창으로 실행 중입니다.');return}
    if(!installPrompt){status('Windows/Android: Chrome 또는 Edge/Brave의 메뉴 → 앱 설치(또는 사이트를 앱으로 설치). iPhone/iPad: Safari 공유 → 홈 화면에 추가. 브라우저에서 설치 메뉴를 확인하세요.');return}
    const prompt=installPrompt;installPrompt=null;await prompt.prompt();const choice=await prompt.userChoice;status(choice?.outcome==='accepted'?'설치 요청을 수락했습니다. 기기 앱 목록을 확인하세요.':'설치를 취소했습니다. 브라우저 메뉴에서 다시 설치할 수 있습니다.');return;
