@@ -10,7 +10,7 @@ function scanReturn(handoff=false){
  if(handoff)url.searchParams.set('scan','1');
  return url.pathname+url.search;
 }
-if(scanFromMobile){const back=document.getElementById('backToApp');if(back){back.href=scanReturn();back.textContent=scanRole==='exam'?'검안실로':scanRole==='store'?'매장 앱으로':'고객 앱으로';}}
+const scanBack=document.getElementById('backToApp');if(scanBack){if(scanFromMobile){scanBack.href=scanReturn();scanBack.textContent=scanRole==='exam'?'검안실로':scanRole==='store'?'매장 앱으로':'고객 앱으로';}scanBack.hidden=location.hash==='#store';}
 const scanTransfer=scanFromMobile&&scanRole==='customer'&&(!!scanScopedRole||scanQuery.get('role')==='customer');
 const scanTransferButton=document.createElement('button');scanTransferButton.type='button';scanTransferButton.className='file';scanTransferButton.textContent='이 얼굴 폭으로 테 후보 확인';scanTransferButton.hidden=true;
 if(scanTransfer)document.getElementById('result').append(scanTransferButton);

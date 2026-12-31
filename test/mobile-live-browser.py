@@ -125,7 +125,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             station.locator('button[data-action="face-camera"]').click()
             station.locator('#backToApp').wait_for()
             assert '/apps/exam/scan.html?' in station.url
-            assert station.locator('#backToApp').get_attribute('href')=='/apps/exam/?resume=1'
+            assert station.locator('#backToApp').get_attribute('href')=='/apps/exam/?resume=1',station.locator('#backToApp').get_attribute('href')
             station.locator('#backToApp').click()
             station.get_by_role('heading',name=name+'님',exact=True).wait_for()
             station.get_by_role('button',name='검안 화면 열기',exact=True).click()

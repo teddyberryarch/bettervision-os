@@ -400,6 +400,7 @@ try:
         scan_page.locator('button[data-action="face-camera"]').first.click()
         scan_page.locator("#picker").wait_for(state="attached")
         assert "/apps/customer/scan.html?" in scan_page.url
+        scan_page.locator("#backToApp").wait_for()
         assert scan_page.locator("#backToApp").get_attribute("href")=="/apps/customer/?demo=1&sample=completed"
         scan_page.locator("#picker").set_input_files({"name":"synthetic-geometry.png","mimeType":"image/png","buffer":raw_png})
         scan_page.locator("#mark").wait_for()
