@@ -14,10 +14,15 @@
 .ex-presets .chip{font-size:13px;font-weight:600;color:var(--ink);background:var(--surface);
   border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
 .ex-presets .chip:hover{border-color:var(--ink)}
-.prog{display:flex;gap:5px;margin:10px 0 16px}
-.prog .pb{flex:1;height:5px;border-radius:9999px;background:var(--line)}
-.prog .pb.on{background:var(--ink)}
-.prog .pb.done{background:var(--good)}
+.exam-progress{margin:12px 0 18px;border:1px solid var(--line);border-radius:12px;padding:12px}
+.exam-progress-meta{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:8px}
+#examProgressCount{font-size:1rem} #examRecordState{font-size:.8rem;font-weight:600}
+.prog{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:5px;list-style:none;padding:0;margin:10px 0}
+.prog .pb{min-width:0;border:1px solid var(--line);border-radius:8px;padding:7px 6px;display:flex;flex-direction:column;gap:3px;font-size:.76rem;line-height:1.3}
+.prog .pb small{font-size:.65rem;opacity:.8}
+.prog .pb.on{background:var(--ink);color:white;border-color:var(--ink)}
+.prog .pb.done{border-color:var(--good)}
+#examProgressHint{font-size:.73rem;margin:0;color:var(--muted)}
 .ex-step .eyebrow{margin-bottom:2px}
 .mmb{font-size:13px;font-weight:700;border-radius:8px;padding:6px 10px;margin-bottom:8px;display:inline-block}
 .mmb.auto{background:var(--surface);color:var(--muted);border:1px solid var(--line)}
@@ -96,7 +101,11 @@ if(!window.BV_EXAM_PREVIEW)fetch('/api/me').then(function(r){return r.json();}).
       <button class="chip" onclick="resetAll()">초기화</button>
       <button class="chip" id="mmchip" onclick="toggleMM()">기계 입력 예시</button>
     </div>
-    <div class="prog" id="prog"></div>
+    <section class="exam-progress" aria-label="검안 진행">
+      <div class="exam-progress-meta"><strong id="examProgressCount" role="status" aria-live="polite"></strong><span id="examRecordState" aria-live="polite"></span></div>
+      <ol class="prog" id="prog"></ol>
+      <p id="examProgressHint">단계 이동 기준 · 검사값 확인 및 저장은 별도입니다.</p>
+    </section>
     <div id="examBinding" class="exam-assist-row" style="margin-bottom:12px;flex-wrap:wrap"></div>
     <div id="mmsummary"></div>
     <div id="examAssist" hidden></div>
@@ -144,15 +153,25 @@ function resetAll(){
      bino:{pD:'',pN:''}, binoReview:null, add:'', machineMode:false };
   idx=0; BVBasicUI.reset();render();
 }
-function steps(){
+function planSteps(glasses,near){
   var a=['intake'];
-  if(S.hasGlasses==='yes') a.push('lensmeter');
+  if(glasses) a.push('lensmeter');
   a.push('va','objective','subjective','binocular');
-  if(S.presby) a.push('add');
+  if(near) a.push('add');
   a.push('result');
   return a;
 }
+function steps(){return planSteps(S.hasGlasses==='yes',S.presby);}
 function cur(){return steps()[idx];}
+function renderProgress(){
+  var st=cur()==='intake'&&document.getElementById('i_glass')?planSteps(g('i_glass')==='yes',gc('i_presby')):steps();
+  var labels={intake:'문진',lensmeter:'렌즈미터',va:'시력검사',objective:'타각검사',subjective:'자각·교정시력',binocular:'양안시',add:'근용',result:'결과 확인'};
+  document.getElementById('examProgressCount').textContent='현재 '+(idx+1)+' / '+st.length+'단계';
+  document.getElementById('examRecordState').textContent=BVBasicUI.progressStatus(S);
+  document.getElementById('prog').innerHTML=st.map(function(s,i){
+    return '<li class="pb '+(i<idx?'done':(i===idx?'on':''))+'"'+(i===idx?' aria-current="step"':'')+'><strong>'+(i+1)+'. '+labels[s]+'</strong><small>'+(i<idx?'지나온 단계':(i===idx?'현재':'예정'))+'</small></li>';
+  }).join('');
+}
 function num(v){var n=parseFloat(v);return isNaN(n)?null:n;}
 var MM_AUTO=['lensmeter','va','objective'], MM_JUDGE=['subjective','binocular','add'];
 function toggleMM(){ if(!BVBasicUI.canReset())return; if(!S.sample)resetAll();S.machineMode=!S.machineMode; if(S.machineMode) seedMachine(); render(); }
@@ -180,9 +199,7 @@ function mmSummary(){
 
 /* ---------- 렌더 ---------- */
 function render(){
-  var st=steps(), id=cur();
-  var prog=st.map(function(s,i){return '<div class="pb '+(i<idx?'done':(i===idx?'on':''))+'"></div>';}).join('');
-  document.getElementById('prog').innerHTML=prog;
+  var id=cur();
   var stage=document.getElementById('stage'), assist=document.getElementById('examAssist');
   if(assist.parentNode===stage)stage.before(assist);stage.innerHTML=mmBadge(id)+view(id);
   var desc=stage.querySelector('.sdesc');if(desc)desc.after(assist);
@@ -194,6 +211,8 @@ function render(){
   document.getElementById('nextBtn').textContent = (id==='result')?'처음으로 ↺':'다음 ›';
   BVBasicUI.renderBinding();
   if(id==='result') buildResult();
+  renderProgress();
+  if(id==='intake')for(const key of ['i_glass','i_presby'])document.getElementById(key).addEventListener('change',renderProgress);
 }
 function eyeInputs(pfx,obj,withAdd){
   function row(side,o){

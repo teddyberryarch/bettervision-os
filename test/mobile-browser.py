@@ -302,6 +302,20 @@ try:
         assert exam.evaluate("window.BV_EXAM_PREVIEW && S.sample")
         assert "/apps/exam/exam.html?" in exam.url and exam.locator("#examStationBack").get_attribute("href").startswith("/apps/exam/")
         assert "lab=1" not in exam.locator("#examStationBack").get_attribute("href")
+        assert exam.locator("#examProgressCount").inner_text()=="현재 1 / 6단계"
+        assert exam.locator("#examRecordState").inner_text()=="가상 시연 · 저장 없음"
+        exam.locator("#i_glass").select_option("yes")
+        exam.locator("#i_presby").check()
+        assert exam.locator("#examProgressCount").inner_text()=="현재 1 / 8단계"
+        assert "근용" in exam.locator("#prog").inner_text()
+        exam.locator("#i_glass").select_option("no")
+        exam.locator("#i_presby").uncheck()
+        assert exam.locator("#examProgressCount").inner_text()=="현재 1 / 6단계"
+        exam.locator("#nextBtn").click()
+        assert exam.locator("#examProgressCount").inner_text()=="현재 2 / 6단계"
+        assert "시력검사" in exam.locator("#prog [aria-current=step]").inner_text()
+        exam.locator("#backBtn").click()
+        assert exam.locator("#examProgressCount").inner_text()=="현재 1 / 6단계"
         exam.locator("#nextBtn").click()
         exam.locator("#va_R").wait_for()
         assert exam.locator("#va_R").input_value()=="0.3"

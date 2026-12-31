@@ -276,6 +276,8 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
                 exam_ui.locator('#check_balance').select_option(fixture['checks']['balance'])
                 exam_ui.locator('#b_status').select_option(fixture['binocular']['status'])
                 exam_ui.locator('#nextBtn').click()
+                assert exam_ui.locator('#examProgressCount').inner_text()=='현재 6 / 6단계'
+                assert exam_ui.locator('#examRecordState').inner_text()=='미저장'
                 exam_ui.locator('#basicVerify').check()
                 assert exam_ui.locator('#basicFinal').is_enabled()
             enter_exam(True)
@@ -291,6 +293,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             exam_ui.route('**'+visit,lost_exam)
             exam_ui.get_by_role('button',name='검안 기록 저장',exact=True).click()
             exam_ui.get_by_text('동일 요청으로만 다시 시도하거나 고객 이력을 확인하세요.',exact=False).wait_for()
+            exam_ui.locator('#examRecordState').filter(has_text='저장 결과 재확인 필요').wait_for()
             exam_ui.unroute('**'+visit);assert len(accepted_exam)==1
             with exam_ui.expect_response(lambda r:r.url.endswith(visit) and r.request.method=='POST') as retried:
                 exam_ui.get_by_role('button',name='검안 기록 저장',exact=True).click()
@@ -299,6 +302,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             assert rx['receipt']['id']==accepted_exam[0][1]['receipt']['id']
             assert rx['receipt']['exam_id'] and rx['previsit']['consumed'] and rx['visits'][0]['record']['basic']['selfRefs']==[evidence]
             assert len(call(staff,visit)['visits'])==1 and call(consumer,'/api/identity/customer/me')['selfEvidence'][0]['evidence']['pdMm']==63.5
+            exam_ui.locator('#examRecordState').filter(has_text='저장 완료 · 최종 도수 반영').wait_for()
             exam_ui.get_by_role('link',name='저장한 고객 검안 기록 확인').click()
             exam_ui.get_by_text('확정 기록 #'+str(rx['receipt']['id']),exact=True).wait_for()
             exact=exam_ui.locator('details[data-exam-visit="'+str(rx['receipt']['id'])+'"]');exact.locator('summary').click()
@@ -315,6 +319,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
                 exam_ui.get_by_role('button',name='검안 기록 저장',exact=True).click()
             assert review_response.value.status==201
             review=review_response.value.json()['receipt'];assert not review['exam_id'] and review['id']!=rx['receipt']['id']
+            exam_ui.locator('#examRecordState').filter(has_text='검사 기록 저장 · 기존 도수 유지').wait_for()
             exam_ui.get_by_role('link',name='다음 검사 고객 선택').click()
             exam_ui.get_by_role('heading',name='고객 선택',exact=True).wait_for()
             assert exam_ui.get_by_text('확정 기록 #'+str(rx['receipt']['id']),exact=True).count()==0

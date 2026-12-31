@@ -121,16 +121,23 @@ const BVBasicUI=(()=>{
      const record=V.normalize({depth:null,objective,source:objective?B.source(v):null,subjective,final,ADD:final?(v.intake.near?v.near.ADD:0):null,basic:v});
      request={requestId:crypto.randomUUID(),consentId:person.consentId,reviewed:true,record};
     }
-    saving=true;attempted=true;save.disabled=confirmBox.disabled=finalBox.disabled=true;document.querySelectorAll('#backBtn,#nextBtn,.ex-presets button,#resbox > label input').forEach(x=>x.disabled=true);msg.textContent='저장 중입니다.';
+    saving=true;attempted=true;save.disabled=confirmBox.disabled=finalBox.disabled=true;document.querySelectorAll('#backBtn,#nextBtn,.ex-presets button,#resbox > label input').forEach(x=>x.disabled=true);msg.textContent='저장 중입니다.';renderProgress();
     const r=await api('/'+person.customer.id,{method:'POST',headers:{'Content-Type':'application/json','X-BV-Visit':'1'},body:JSON.stringify(request)});
     receipt=r.receipt;if(!receipt)throw Error('저장 결과를 확인하지 못했습니다.');
     msg.textContent='저장 완료 · 기록 #'+receipt.id+(receipt.exam_id?' · 최종 도수 반영':' · 기존 도수 유지');
     receiptActions(root);
     document.querySelectorAll('#nextBtn,.ex-presets button').forEach(x=>x.disabled=false);
    }catch(e){msg.textContent=e.message+(attempted?' 동일 요청으로만 다시 시도하거나 고객 이력을 확인하세요.':'');save.disabled=false}
-   finally{saving=false}
+   finally{saving=false;renderProgress()}
   });save.id='basicSave';save.disabled=true;confirmBox.onchange=()=>save.disabled=!confirmBox.checked;root.append(label,cl,save,msg)
  }
  function nextUrl(){if(receipt&&person&&window.BV_EXAM_STATION)return window.BV_EXAM_HOME+'&customer='+person.customer.id;if(receipt?.exam_id&&person)return 'master-order.html?customer='+person.customer.id+'&visit='+receipt.id;return null}
- return {init,reset,canReset,renderBinding,fromState,renderResult,nextUrl,mountChart}
+ function progressStatus(s){
+  if(s.sample||window.BV_EXAM_PREVIEW)return '가상 시연 · 저장 없음';
+  if(receipt)return receipt.exam_id?'저장 완료 · 최종 도수 반영':'검사 기록 저장 · 기존 도수 유지';
+  if(saving)return '저장 중';
+  if(attempted)return '저장 결과 재확인 필요';
+  return '미저장';
+ }
+ return {init,reset,canReset,renderBinding,fromState,renderResult,nextUrl,mountChart,progressStatus}
 })();
