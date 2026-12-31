@@ -97,6 +97,20 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             own_list=call(staff,pro_list)['customers'];assert any(x=={'id':cid,'name':name,'tail':'0000'} for x in own_list);assert not any(x['id'] in (cid2,no_consent) for x in own_list)
             assert any(x['id']==cid2 for x in call(other,pro_list)['customers']);assert not any(x['id']==cid for x in call(other,pro_list)['customers'])
             call(ops,pro_list,expected=403);call(admin,pro_list,expected=403);call(consumer,pro_list,expected=401)
+            # A canonical synthetic demo never uses live cookies/API, even in a signed-in staff context.
+            demo_page=staff.new_page();demo_api=[]
+            demo_page.on('request',lambda r:demo_api.append(r.url) if '/api/' in r.url else None)
+            demo_page.goto(base+'/apps/exam/?demo=1&sample=completed')
+            demo_page.get_by_role('heading',name='검안실',exact=True).wait_for()
+            assert demo_page.locator('#roleSwitch').is_hidden() and demo_page.locator('link[rel=manifest]').count()==0
+            demo_page.get_by_role('button',name='검사할 고객 선택',exact=True).click()
+            demo_page.get_by_role('button',name='가상 고객',exact=False).wait_for()
+            assert demo_page.get_by_text(name,exact=False).count()==0 and not demo_api,demo_api
+            demo_page.get_by_role('link',name='실제 파일럿 화면으로 돌아가기').click()
+            demo_page.get_by_role('heading',name='검안실',exact=True).wait_for()
+            demo_page.get_by_role('button',name='검사할 고객 선택',exact=True).click()
+            demo_page.get_by_role('button',name=name,exact=False).wait_for()
+            demo_page.close()
             # Independent examination workstation uses the same authenticated customer record.
             station=staff.new_page();r=station.goto(base+'/mobile.html?role=exam&customer='+str(cid));assert r.status==200
             station.get_by_role('heading',name=name+'님',exact=True).wait_for()

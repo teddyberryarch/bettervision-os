@@ -2,7 +2,7 @@
 (()=>{
  const M=BVMobile,P=BVPrevisit,S=BVSelfEvidence,$=id=>document.getElementById(id);
  const cfg=window.BV_APP_CONFIG||{},q=new URLSearchParams(location.search),demo=!!cfg.demo||q.get('demo')==='1',combined=demo&&(cfg.switchRoles===true||q.get('lab')==='1');const entryRole=location.pathname.match(/^\/apps\/(customer|store|exam)\/$/)?.[1],requestedRole=entryRole||cfg.role||q.get('role');let station=requestedRole==='exam',role=station?'store':M.role(requestedRole);
- const completedSample=combined&&q.get('sample')==='completed';
+ const completedSample=demo&&(combined||!!entryRole)&&q.get('sample')==='completed';
  const webInstall=!cfg.demo&&!window.ReactNativeWebView&&['http:','https:'].includes(location.protocol)&&window.isSecureContext;
  let installPrompt=null;
  const installRole=()=>station?'exam':customer?'customer':'store';
@@ -86,12 +86,19 @@
  const shop=BVConsumerUI({state,esc,lead,card,button,tile,line,notice,field,input,select,form,fmt,badge,signPrompt,favoritesOf,demo,request,paths,submit,pull,render,goto,status,getDraft:kind=>drafts.get(kind),clearDraft:kind=>drafts.clear(kind)});
  const pro=BVProUI({state,esc,lead,card,button,tile,line,notice,field,input,form,fmt,badge,demo,request,paths,bookingRows,render,goto,status,isStore:()=>!customer&&signed()});
  function goto(page){if(station&&!['home','customers','workflow','depth-review','account','guide'].includes(page))return;if(!tabSet().some(x=>x[0]===page)&&!['booking','bookings','invite','measurement','depth-review','chart','stage','guide','favorites','settings','updates','cases','ops','inventory','orders','crm','recommend','tryon','quotes','pickup','careinfo','desk','supply','finance','notices'].includes(page))return;state.proDepth=null;state.page=page;state.customerLoading=liveCustomerPage();if(!customer&&page==='bookings'){state.bookingLoading=true;state.bookings=[]}if(!customer&&page==='desk'){state.deskBookings=null;state.proOverview=null}if(!demo&&!customer){if(['workflow','invite','depth-review'].includes(page)){state.detail=null;state.journey=null;state.invite=null}if(page==='care'){state.liveCare=null;state.inbox=[]}if(page==='crm')state.liveCRM=null;if(page==='orders'){state.liveOrders=null;state.livePickups=null}}status('');render();window.scrollTo(0,0);return loadPage()}
+ function previewLink(){
+  if(!webInstall||!entryRole)return '';
+  const home='/apps/'+entryRole+'/';
+  if(demo)return '<a class="btn secondary full" href="'+home+'">실제 파일럿 화면으로 돌아가기</a>';
+  if(signed()||!['home','account'].includes(state.page))return '';
+  return '<a class="btn secondary full" href="'+home+'?demo=1&amp;sample=completed">로그인 없이 가상 시연</a>';
+ }
  function render(){
   $('brand').textContent=customer?'BETTERVISION':station?'BETTERVISION EXAM':'BETTERVISION PRO';document.title=$('brand').textContent;
   $('mode').textContent=demo?'가상 데이터 · 오프라인 시연':signed()?(customer?state.profile.customer.store:state.staff.store)+' · 파일럿':'파일럿 · 로그인 전';
   $('tabs').innerHTML=tabSet().map(([key,label])=>'<button class="'+(state.page===key?'active':'')+'" data-action="tab:'+key+'" type="button">'+text(label)+'</button>').join('');
   $('roleSwitch').hidden=!combined;$('roleSwitch').innerHTML=combined?'<span>'+text(completedSample?'완료된 고객 여정 · 합성 예시':'통합 시연 · 실제 서버 미사용')+'</span><div class="row">'+button('소비자 앱','switch:customer',customer?'':'secondary')+button('매장 앱 PRO','switch:store',customer||station?'secondary':'')+button('검안 앱 EXAM','switch:exam',station?'':'secondary')+'</div>'+button('테스트 방법','tab:guide','secondary full'):'';
-  $('screen').innerHTML=(demo?notice('합성 데이터만 사용합니다. 실제 고객·검안·예약·판매를 입력하지 마세요.'):notice('격리 파일럿 전용 · 자동 처방 및 실측 정확도 검증 전입니다.'))+(!demo&&state.syncProblem?notice(customer?'서버 연결이 끊겼습니다. 최근 확인한 기록만 표시하며, 변경 여부는 연결 복구 후 새로고침해 확인하세요.':'매장 권한 확인에 실패했습니다. 고객 업무 정보를 숨겼습니다. 계정에서 다시 확인하세요.'):'' )+(state.customerLoading&&customer?'<div role="status" class="hint">최신 고객 기록을 확인하는 중입니다.</div>':(customerRefreshControl()?button('기록 새로고침','refresh','secondary full'):'')+(demo&&state.page==='guide'?guide():customer?consumer():store()));restoreDrafts();
+  $('screen').innerHTML=(demo?notice('합성 데이터만 사용합니다. 실제 고객·검안·예약·판매를 입력하지 마세요.'):notice('격리 파일럿 전용 · 자동 처방 및 실측 정확도 검증 전입니다.'))+previewLink()+(!demo&&state.syncProblem?notice(customer?'서버 연결이 끊겼습니다. 최근 확인한 기록만 표시하며, 변경 여부는 연결 복구 후 새로고침해 확인하세요.':'매장 권한 확인에 실패했습니다. 고객 업무 정보를 숨겼습니다. 계정에서 다시 확인하세요.'):'' )+(state.customerLoading&&customer?'<div role="status" class="hint">최신 고객 기록을 확인하는 중입니다.</div>':(customerRefreshControl()?button('기록 새로고침','refresh','secondary full'):'')+(demo&&state.page==='guide'?guide():customer?consumer():store()));restoreDrafts();
  }
  function guide(){return lead('데모 테스트 방법','개발자 계정 없이 하나의 화면에서 전체 고객 여정을 시험합니다.')+card('1. 소비자 앱',line('방문 준비','용도·기존 안경·불편 사항 선택 → 문진 보내기')+line('자가측정','방법 선택, 가상 PD 63mm·얼굴 폭 140mm 입력 → 참고 원본 보내기')+line('제품·예약','관심 상품 저장 → 매장 방문 예약 → 예약 신청')+button('소비자 앱 시작','switch:customer','full'))+card('2. 매장 앱 PRO',line('예약 및 고객','예약 확인 → 방문 확인 → 고객 선택')+line('업무','사전 문진 확인 → 현재 단계 열기 → 7단계 완료')+line('운영','매장 홈 → 운영 관리 → 주문/재고/CRM 확인')+button('매장 앱 시작','switch:store','full'))+card('3. 검안 앱 EXAM',line('검사실','고객 선택 → 검안 화면 열기 → 시력·굴절 검사 입력 항목 확인')+line('시표','검안실 홈 → 디지털 시표 → 환자 화면 열기')+button('검안 앱 시작','switch:exam','full'))+card('4. 인도 후 확인',line('소비자 앱','내 안경 → 새 안경 표시 → 착용 후기 및 A/S 접수')+line('매장 앱','사후관리 → 상담 확인/방문 안내/처리 완료')+line('소비자 앱','A/S 상태 및 알림 내역 확인'))+notice('화면 위 앱 버튼으로 전환하면 입력한 가상 데이터가 유지됩니다. 새로고침하면 모두 초기화됩니다. 실제 안경 처방이나 거래를 입력하지 마세요.');}
  function signPrompt(){return card('계정 연결', '<p class="muted">매장에서 발급한 계정으로 로그인하세요.</p>'+button('로그인','tab:account','full'))}
@@ -358,7 +365,7 @@
     if(demo&&cfg.demo){if(a==='face-camera'||a==='shop-scan'){goto('measurement');status('오프라인 앱에서는 사진 도구를 열 수 없습니다. 연결된 브라우저 시연에서 이용하세요.');return}status('브라우저 파일럿에서 검안 화면과 시표를 시연하세요.');return}
     if(a==='station-exam'&&!state.detail)throw Error('검사할 고객을 먼저 선택하세요.');
     const examScope=entryRole==='exam'?'/apps/exam/':'/';
-    const url=a==='face-camera'||a==='shop-scan'?'/scan.html?from=mobile&role='+(customer?'customer':station?'exam':'store')+(demo?'&demo=1':''):a==='open-station'?(entryRole==='store'?'/apps/exam/?role=exam':'/mobile.html?role=exam')+(demo?'&demo=1&lab=1&sample=completed':state.detail?'&customer='+M.id(state.detail.customer.id):''):a==='station-chart'?examScope+'chart.html?station=1'+(demo?'&demo=1':''):(examScope+'exam.html?station=1'+(demo?'&demo=1':'&customer='+M.id(state.detail.customer.id)));
+    const url=a==='face-camera'||a==='shop-scan'?'/scan.html?from=mobile&role='+(customer?'customer':station?'exam':'store')+(demo?'&demo=1':''):a==='open-station'?(entryRole==='store'?'/apps/exam/?role=exam':'/mobile.html?role=exam')+(demo?'&demo=1'+(entryRole==='store'?'':'&lab=1')+'&sample=completed':state.detail?'&customer='+M.id(state.detail.customer.id):''):a==='station-chart'?examScope+'chart.html?station=1'+(demo?'&demo=1':''):(examScope+'exam.html?station=1'+(demo?'&demo=1':'&customer='+M.id(state.detail.customer.id)));
     if(demo){window.open(url,'_blank','noopener');status('새 탭에서 도구를 엽니다. 팝업이 차단되면 브라우저에서 허용하세요.');return}
     rememberResume();location.assign(url);return;
    }

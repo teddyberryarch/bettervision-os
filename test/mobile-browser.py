@@ -299,6 +299,7 @@ try:
         exam.locator("#examStationHeader").wait_for()
         assert exam.evaluate("window.BV_EXAM_PREVIEW && S.sample")
         assert "/apps/exam/exam.html?" in exam.url and exam.locator("#examStationBack").get_attribute("href").startswith("/apps/exam/")
+        assert "lab=1" not in exam.locator("#examStationBack").get_attribute("href")
         exam.locator("#nextBtn").click()
         exam.locator("#va_R").wait_for()
         assert exam.locator("#va_R").input_value()=="0.3"
@@ -410,6 +411,20 @@ try:
             assert p.locator("#roleSwitch").is_hidden()
             p.get_by_role("button",name="계정",exact=True).click()
             p.get_by_role("button",name="이 기기에 앱 설치",exact=True).wait_for()
+            preview=p.get_by_role("link",name="로그인 없이 가상 시연",exact=True)
+            assert preview.get_attribute("href")=="/apps/"+role+"/?demo=1&sample=completed"
+            demo_requests=[]
+            p.on("request",lambda r:demo_requests.append(r.url) if "/api/" in r.url else None)
+            preview.click()
+            p.get_by_role("heading",name={"customer":"가상 고객님, 안녕하세요.","store":"오늘의 매장","exam":"검안실"}[role],exact=True).wait_for()
+            assert p.title()==names[role] and p.locator("#roleSwitch").is_hidden()
+            assert p.locator('link[rel=manifest]').count()==0
+            assert p.locator("#mode").inner_text()=="가상 데이터 · 오프라인 시연"
+            assert not demo_requests,demo_requests
+            assert p.get_by_role("link",name="실제 파일럿 화면으로 돌아가기").get_attribute("href")=="/apps/"+role+"/"
+            p.get_by_role("link",name="실제 파일럿 화면으로 돌아가기").click()
+            p.get_by_role("link",name="로그인 없이 가상 시연",exact=True).wait_for()
+            assert "?demo=1" not in p.url
             p.close()
         assert len(ids)==3 and len(scopes)==3
         assert all(not a.startswith(b) for a in scopes for b in scopes if a!=b)

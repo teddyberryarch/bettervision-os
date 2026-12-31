@@ -52,7 +52,7 @@
  $('level').onchange=()=>{if(valid()&&!pending)refresh()};$('cancel').onclick=()=>{clearTarget();refresh()};$('finish').onclick=()=>{if(valid()&&trials.length)finish('completed')};$('stop').onclick=()=>{if(valid()&&trials.length)finish('operator-stop')};
  $('returnRun').onclick=()=>{if(embedded&&run){parent.postMessage({type:'BV_CHART_RUN',token:q.get('token'),run},location.origin);$('returnRun').disabled=true}};
  if(location.pathname==='/apps/exam/chart.html'&&!embedded){
-   const back=document.createElement('button');back.type='button';back.className='secondary';back.textContent='검안실 홈';back.onclick=()=>{if((active||run)&&!confirm('현재 시표 수집 기록은 저장되지 않습니다. 검안실로 돌아갈까요?'))return;if(remote&&!remote.closed)remote.close();location.assign('/apps/exam/?role=exam'+(q.get('demo')==='1'?'&demo=1&lab=1&sample=completed':'&resume=1'));};document.querySelector('header').append(back);
+   const back=document.createElement('button');back.type='button';back.className='secondary';back.textContent='검안실 홈';back.onclick=()=>{if((active||run)&&!confirm('현재 시표 수집 기록은 저장되지 않습니다. 검안실로 돌아갈까요?'))return;if(remote&&!remote.closed)remote.close();location.assign('/apps/exam/?role=exam'+(q.get('demo')==='1'?'&demo=1&sample=completed':'&resume=1'));};document.querySelector('header').append(back);
  }
  window.addEventListener('pagehide',()=>{if(remote&&!remote.closed)remote.close()});
  $('restart').onclick=()=>location.reload();window.addEventListener('resize',()=>active?valid():checkLocalReference());visualViewport?.addEventListener('resize',()=>active?valid():checkLocalReference());document.addEventListener('fullscreenchange',()=>active?valid():checkLocalReference());
