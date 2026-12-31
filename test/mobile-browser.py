@@ -321,9 +321,38 @@ try:
         exam.locator("#va_R").wait_for()
         assert exam.locator("#va_R").input_value()=="0.3"
         assert exam.locator("#basicSave").count()==0
+        # Rehearse all four predefined, synthetic patient flows without saving actual data.
+        for kind,total in (("myopia",6),("presby",8),("astig",6),("reorder",8)):
+            exam.locator('button[onclick="preset(\''+kind+'\')"]').click()
+            assert exam.locator("#examProgressCount").inner_text()==f"현재 1 / {total}단계"
+            assert exam.locator("#prog .pb.on strong").evaluate("(e)=>getComputedStyle(e).color")=="rgb(255, 255, 255)"
+            for n in range(2,total+1):
+                exam.locator("#nextBtn").click()
+                assert exam.locator("#examProgressCount").inner_text()==f"현재 {n} / {total}단계"
+                assert exam.locator("#navLocation").inner_text().startswith(f"{n} / {total} · ")
+                if exam.locator("#stage .stitle").count() and exam.locator("#navLocation").is_visible():
+                    assert exam.locator(".navbtns").evaluate("(e)=>getComputedStyle(e).position")=="sticky"
+                    assert exam.locator(".navbtns").evaluate("(e)=>e.getBoundingClientRect().bottom<=innerHeight+1")
+            assert exam.locator("#basicSave").count()==0
+            assert exam.locator("#basicReview").get_by_text("가상 예시입니다. 실제 기록은 저장되지 않습니다.",exact=True).count()==1
         chart=page.context.new_page()
         chart.goto(f"http://127.0.0.1:{server.server_port}/apps/exam/chart.html?station=1&demo=1")
         chart.get_by_role("button",name="검안실 홈",exact=True).wait_for()
+        # The standalone demo can rehearse a whole chart without falsely marking the values as measured.
+        chart.locator("#demoCalibration").click()
+        assert chart.locator("#widthMm").input_value()=="52.9" and chart.locator("#distanceCm").input_value()=="400"
+        assert chart.locator("#luminance").input_value()==""
+        chart.locator("#demoCalibrationStatus").filter(has_text="실제 사각형 크기·거리·휘도를 측정한 값이 아닙니다.").wait_for()
+        chart.locator("#calibrate").click()
+        chart.locator("#calInfo").filter(has_text="가상 시연").wait_for()
+        chart.locator("#present").click()
+        chart.locator("#target").wait_for()
+        chart.locator("[data-response=unsure]").click()
+        chart.locator("#finish").click()
+        chart.locator("#finalInfo").filter(has_text="가상 시연 · 1개 응답 · 수집 완료").wait_for()
+        chart.locator("#restart").click()
+        chart.locator("#demoCalibration").wait_for()
+        assert chart.locator("#widthMm").input_value()==""
         # Synthetic measurements must not survive a local resize, monitor switch or popup disconnect.
         fields=[("widthMm","52.9"),("heightMm","52.9"),("distanceCm","400"),("luminance","120")]
         for field,value in fields:
@@ -338,6 +367,7 @@ try:
         patient=opened.value
         patient.wait_for_load_state()
         assert "/apps/exam/chart-display.html?" in patient.url and "station=1&demo=1" in patient.url
+        patient.locator("#displayDemoNotice").wait_for()
         chart.get_by_text("환자 화면 연결됨",exact=False).wait_for()
         assert all(chart.locator("#"+field).input_value()=="" for field,_ in fields)
         for field,value in fields:

@@ -1,6 +1,8 @@
 'use strict';
 (()=>{
  const C=BVChart,$=id=>document.getElementById(id),token=new URLSearchParams(location.search).get('token'),peer=opener;
+ const q=new URLSearchParams(location.search);
+ if(q.get('station')==='1'&&q.get('demo')==='1')$('displayDemoNotice').hidden=false;
  const linked=peer&&/^[a-f0-9-]{36}$/i.test(token||'');
  let active=false,cal=null,signature=null,referenceSignature=null,session=null,lastSeen=Date.now(),seq=0;
  const sig=()=>JSON.stringify([innerWidth,innerHeight,devicePixelRatio,visualViewport?.width,visualViewport?.height,visualViewport?.scale,screen.width,screen.height,screen.availLeft,screen.availTop,screenX,screenY,!!document.fullscreenElement]);

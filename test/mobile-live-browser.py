@@ -136,8 +136,11 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             assert '/apps/exam/' in station.url
             station.get_by_role('button',name='디지털 시표 · 환자 화면',exact=True).click()
             station.locator('#openPatient').wait_for();assert '/apps/exam/chart.html?station=1' in station.url
+            assert station.locator('#demoCalibration').is_hidden() and station.locator('#chartDemoNotice').is_hidden()
+            assert station.locator('#widthMm').input_value()==''
             with station.expect_popup() as opened: station.locator('#openPatient').click()
             patient=opened.value;patient.wait_for_load_state();assert '/apps/exam/chart-display.html?' in patient.url and 'station=1' in patient.url
+            assert patient.locator('#displayDemoNotice').is_hidden()
             station.get_by_text('환자 화면 연결됨',exact=False).wait_for()
             station.get_by_role('button',name='검안실 홈',exact=True).click();station.get_by_role('heading',name=name+'님',exact=True).wait_for()
             station.close()

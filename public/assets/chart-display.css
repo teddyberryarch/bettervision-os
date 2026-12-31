@@ -1,1 +1,3 @@
 html,body{margin:0;background:#fff;width:100%;height:100%;overflow:hidden}#displayPanel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#fff;overflow:hidden}#displayReference{text-align:center}#displayReference #reference{margin:0 auto}#displayReference p{font-size:15px}#displayState{position:absolute;bottom:16px;left:16px;right:16px;text-align:center;font-size:14px}#displayTarget{flex:none;max-width:none;max-height:none}
+
+#displayDemoNotice{position:absolute;top:8px;left:12px;margin:0;padding:6px 10px;background:#fff4df;color:#8a3c08;border:1px solid #c38a42;border-radius:5px;font-size:14px;font-weight:600;z-index:2;pointer-events:none}
