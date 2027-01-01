@@ -40,6 +40,15 @@ test('EXAM today arrivals use only current same-store consent-listed customers a
  assert.deepEqual(M.stationArrivals(data,customers,'',store),[]);
  assert.deepEqual(M.stationArrivals(data,customers,day,'홍대점').map(x=>x.bookingId),[7]);
 });
+test('PRO today exam projection preserves exact original status, KST day, store and record identity',async()=>{
+ const store='성수점',date='2027-01-02',one={id:4,customer_id:7,name:'Synthetic',created_at:'2027-01-01T15:00:00.000Z',exam_id:null,record:{private:'omit'}},two={id:5,customer_id:7,name:'Synthetic',created_at:'2027-01-02T14:59:59.000Z',exam_id:9};
+ const p={ok:true,store,date,items:[two,one],truncated:false};
+ assert.deepEqual(M.examTodayRows(p,date,store).map(x=>[x.id,x.customerId,x.confirmed]),[[5,7,true],[4,7,false]]);
+ assert.equal(M.examTodayRows(p,date,store)[1].record,undefined);
+ for(const invalid of [{...p,store:'홍대점'},{...p,date:'2027-01-01'},{...p,truncated:null},{...p,items:[one,one]},{...p,items:[{...one,created_at:'2027-01-01T14:59:59Z'}]},{...p,items:[{...one,created_at:'2027-01-02T15:00:00Z'}]},{...p,items:[{...one,exam_id:'9'}]},{...p,items:[{...one,customer_id:0}]}])assert.equal(M.examTodayRows(invalid,date,store),null);
+ const hint=M.makeResume({scope:'staff',page:'workflow',customer:7,order:'new',followup:{kind:'exam',id:4}},100);assert.deepEqual(M.readResume(JSON.stringify(hint),'staff',101).followup,{kind:'exam',id:4});
+ const mock=M.demo({completed:true});await mock.request(M.paths.staffLogin,{});assert.deepEqual((await mock.request(M.paths.proExamToday)).items,[]);
+});
 test('native role entry and exact allowlist keep customer, PRO and EXAM scopes distinct',()=>{
  const origin='https://pilot.example.test',{pilotPath}=require('../mobile/pilot-connection');
  assert.equal(nativeHomePath('customer'),'/apps/customer/');assert.equal(nativeHomePath('store'),'/apps/store/');

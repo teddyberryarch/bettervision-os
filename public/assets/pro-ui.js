@@ -7,6 +7,10 @@ const BVProUI=({state,esc,lead,card,button,tile,line,notice,field,input,form,fmt
  const metric=(name,value,action)=>card(name,'<div class="itemnum">'+esc(value)+'</div>'+button('상세 보기',action,'secondary full'));
  const filters=()=>card('조회 기준',form('pro-date',field('기준 날짜',input('date','date',date(),'required')),'조회'));
  const loading=()=>notice('매장 기록을 불러오는 중입니다.');
+ const examDay=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'});
+ const examRows=()=>BVMobile.examTodayRows(state.proExamToday,examDay(),state.staff?.store);
+ function examTodayCard(){const rows=examRows();return card('오늘 저장된 검안 기록 · '+examDay(),notice('검안실에서 저장한 원본입니다. 미확정 기록은 기존 최종 도수를 변경하지 않습니다.')+(rows===null?'<p id="proExamTodayStatus" class="muted">'+(state.proExamError?'조회 실패 · 새로고침하세요.':'검안 기록 조회 중 또는 새로고침 필요')+'</p>':rows.length?'<div class="list">'+rows.map(x=>tile(x.name,(x.confirmed?'확정':'미확정')+' · '+fmt(x.created_at)+' · 검안 #'+x.id,'pro-exam:'+x.id+':'+x.customerId)).join('')+'</div>':'<p id="proExamTodayStatus" class="muted">오늘 저장된 연결 검안 기록이 없습니다.</p>')+(state.proExamToday?.truncated?notice('최신 100개 표시 · 더 이전 기록은 고객 이력에서 확인하세요.'): '')+button('검안 목록 새로고침','refresh-pro-exam','secondary full'));}
+ async function loadExamToday(){const staff=state.staff,page=state.page,day=examDay();if(!isStore()||staff?.permission!=='optical'||page!=='home')return false;const current=()=>isStore()&&state.staff===staff&&state.page===page&&examDay()===day;state.proExamToday=null;state.proExamError=false;render();try{const data=await request(paths.proExamToday);if(!current())return false;if(BVMobile.examTodayRows(data,day,staff.store)===null)throw Error('검안 원본 목록 확인 필요');state.proExamToday=data;render();return true}catch{if(current()){state.proExamError=true;render()}return false}}
  const open=(label,path)=>button(label,'open:'+path,'secondary full');
  function pickupRows(rows=[]){
   return listing(rows.map(x=>'<div class="line"><strong>'+esc(x.name||'고객')+' · '+esc(x.items||'상품 상담')+'</strong><div class="stamp">'+esc(x.date||'희망일 미기록')+' · '+esc(x.status)+' · #'+esc(x.id)+'</div>'+(x.mobile_pair_id?badge('이전 안경 #'+x.mobile_pair_id):'')+'</div>'+
@@ -45,10 +49,11 @@ const BVProUI=({state,esc,lead,card,button,tile,line,notice,field,input,form,fmt
   if(!isStore()||staff?.permission!=='optical')return;
   const current=()=>isStore()&&state.staff===staff&&state.page===page&&date()===selectedDate;
   if(page==='desk'){state.deskBookings=null;state.proOverview=null;render()}
-  const [o,b]=await Promise.all([request(paths.proOverview+'?date='+encodeURIComponent(selectedDate)),page==='desk'?request((demo?paths.booking+'?store='+encodeURIComponent(staff.store)+'&':paths.staffReservations+'?')+'date='+encodeURIComponent(selectedDate)):Promise.resolve(null)]);
+  const [o,b]=await Promise.all([request(paths.proOverview+'?date='+encodeURIComponent(selectedDate)),page==='desk'?request((demo?paths.booking+'?store='+encodeURIComponent(staff.store)+'&':paths.staffReservations+'?')+'date='+encodeURIComponent(selectedDate)):Promise.resolve(null),page==='home'?loadExamToday():Promise.resolve(false)]);
   if(!current())return;state.proOverview=o;
   if(page==='desk')state.deskBookings=b.bookings||[];
   render();
+
  }
  async function action(a){
   if(!a.startsWith('pro-pickup:'))return false;
@@ -60,5 +65,5 @@ const BVProUI=({state,esc,lead,card,button,tile,line,notice,field,input,form,fmt
   if(kind!=='pro-date')return false;
   state.proDate=String(d.get('date')||'');await load();return true;
  }
- return {home,page,pickupRows,load,action,handle};
+ return {home,page,pickupRows,load,action,handle,examTodayCard,loadExamToday,examRows};
 };

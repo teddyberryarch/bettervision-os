@@ -42,17 +42,29 @@ async function customers(q,store){
  WHERE c.store=$1 ORDER BY c.name,c.id`,[store]);
  return {ok:true,store,customers:rows};
 }
+// Same-day records for handoff from independent EXAM devices, scoped to the current consent.
+async function examToday(q,store,date=today()){
+ if(!reservations.dateOK(date))bad('조회 날짜를 확인하세요.');
+ const rows=await q(`SELECT v.id,v.customer_id,c.name,v.created_at,v.exam_id
+ FROM bv_optical_visits v JOIN customers c ON c.id=v.customer_id AND c.store=v.store
+ JOIN LATERAL(SELECT id,required FROM consents WHERE customer_id=c.id ORDER BY id DESC LIMIT 1) live ON live.required AND live.id=v.consent_id
+ WHERE v.store=$1 AND v.created_at>=($2::date::timestamp AT TIME ZONE 'Asia/Seoul')
+ AND v.created_at<(($2::date+1)::timestamp AT TIME ZONE 'Asia/Seoul')
+ ORDER BY v.created_at DESC,v.id DESC LIMIT 101`,[store,date]);
+ return {ok:true,store,date,items:rows.slice(0,100),truncated:rows.length>100};
+}
 // Resolve one explicit desk entry against the consent-verified customer, never a nearby order.
 async function entry(q,c,kind,id){
  if(!Number.isInteger(id)||id<1||id>2147483647)bad('업무 원본을 확인하세요.');
  const queries={
   booking:'SELECT id,date,time,purpose,status FROM bookings WHERE id=$1 AND customer_id=$2 AND store=$3',
   pickup:'SELECT id,date,items,status,mobile_pair_id FROM pickups WHERE id=$1 AND customer_id=$2 AND store=$3 AND mobile_request_id IS NOT NULL',
-  quote:'SELECT id,no,total,status,valid_until FROM quotes WHERE id=$1 AND customer_id=$2 AND store=$3'
+  quote:'SELECT id,no,total,status,valid_until FROM quotes WHERE id=$1 AND customer_id=$2 AND store=$3',
+  exam:'SELECT id,created_at,record,exam_id FROM bv_optical_visits WHERE id=$1 AND customer_id=$2 AND store=$3 AND consent_id=$4'
  };
  if(!Object.hasOwn(queries,kind))bad('업무 종류를 확인하세요.');
- const [record]=await q(queries[kind],[id,c.id,c.store]);
+ const [record]=await q(queries[kind],kind==='exam'?[id,c.id,c.store,c.consentId]:[id,c.id,c.store]);
  if(!record)throw Object.assign(Error('선택한 업무 원본을 확인할 수 없습니다.'),{status:403});
  return {ok:true,kind,customerId:c.id,record};
 }
-module.exports={overview,dates,workorders,customers,entry};
+module.exports={overview,dates,workorders,customers,entry,examToday};

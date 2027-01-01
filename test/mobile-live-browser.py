@@ -380,7 +380,28 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             assert len(call(staff,visit)['visits'])==2
             assert call(staff,visit)['previousFinal']['pair']==fixture['subjective']['pair']
             call(other,visit,expected=403);call(ops,visit,expected=403);call(consumer,visit,expected=401)
-            exam_ui.close();exam_staff.close()
+            # Independent PRO desk receives the two EXAM records without an extra search.
+            today_exam='/api/identity/pro/exam-today'
+            listed=call(staff,today_exam);assert listed['store']=='성수점' and listed['date']==today and not listed['truncated']
+            assert [(x['id'],x['exam_id']) for x in listed['items']]==[(review['id'],None),(rx['receipt']['id'],rx['receipt']['exam_id'])],listed
+            assert all(set(x)=={'id','customer_id','name','created_at','exam_id'} and x['customer_id']==cid for x in listed['items'])
+            assert call(other,today_exam)['items']==[];call(ops,today_exam,expected=403);call(admin,today_exam,expected=403);call(consumer,today_exam,expected=401)
+            exam_entry='/api/identity/pro/entry?kind=exam&id='+str(rx['receipt']['id'])+'&customerId='+str(cid)
+            assert call(staff,exam_entry)['record']['id']==rx['receipt']['id'];call(other,exam_entry,expected=403)
+            call(staff,exam_entry.replace('customerId='+str(cid),'customerId='+str(cid2)),expected=403)
+            return_desk=staff.new_page();return_desk.on('pageerror',lambda e:errors.append(str(e)));return_desk.goto(base+'/apps/store/')
+            review_sel='button[data-action="pro-exam:'+str(review['id'])+':'+str(cid)+'"]'
+            final_sel='button[data-action="pro-exam:'+str(rx['receipt']['id'])+':'+str(cid)+'"]'
+            return_desk.locator(review_sel).wait_for();assert '미확정' in return_desk.locator(review_sel).inner_text() and '확정' in return_desk.locator(final_sel).inner_text()
+            return_desk.locator(review_sel).click();return_desk.get_by_text('검안 원본 #'+str(review['id']),exact=True).wait_for()
+            assert return_desk.locator('#journeyOrder').input_value()=='new' and return_desk.locator('details[data-exam-visit="'+str(review['id'])+'"]').count()==0
+            assert return_desk.locator('section.card').filter(has=return_desk.get_by_role('heading',name='실제 매장 검안',exact=True)).get_by_text('검사 기록 #'+str(review['id'])+' · 미확정',exact=True).is_visible()
+            return_desk.goto(base+'/apps/store/');return_desk.locator(final_sel).wait_for();return_desk.locator(final_sel).click()
+            return_desk.get_by_text('검안 원본 #'+str(rx['receipt']['id']),exact=True).wait_for()
+            original=return_desk.locator('details[data-exam-visit="'+str(rx['receipt']['id'])+'"]')
+            original.locator('summary').click();original.get_by_text('SPH -2 D · CYL 0 D · AX —',exact=True).wait_for()
+            assert return_desk.locator('#journeyOrder').input_value()=='new'
+            return_desk.close();exam_ui.close();exam_staff.close()
             order=post(staff,'/api/workorders',{'customer_id':cid,'sku':'CL-M','lens':'단초점'},201)['workorder']
             def assert_progress(status):
                 cust=next(x for x in call(consumer,'/api/identity/customer/me')['orders'] if x['id']==order['id'])
@@ -491,10 +512,13 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             assert post(staff,complete_visit,{'id':b['id']})['booking']['status']=='방문 완료'
             complete_profile=call(consumer,'/api/identity/customer/me');assert any(x['id']==b['id'] and x['status']=='방문 완료' for x in complete_profile['bookings']);assert len(complete_profile['orders'])==1
             pro.get_by_role('button',name='고객',exact=True).click();pro.get_by_role('button',name=name,exact=False).click();pro.get_by_role('heading',name=name+'님').wait_for()
+            stale_desk=staff.new_page();stale_desk.goto(base+'/apps/store/');stale_desk.locator(final_sel).wait_for()
             post(staff,'/api/consent',{'customer_id':cid,'required':False,'marketing':False},201);call(consumer,'/api/identity/customer/me',expected=409);call(consumer,availability,expected=409);call(staff,visit,expected=409);call(staff,entry,expected=409);call(staff,qentry,expected=409);call(staff,pentry,expected=409);post(staff,complete_visit,{'id':b['id']},409);assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/reservations')['bookings'])
             pro.get_by_role('button',name='업무 정보 새로고침',exact=True).click();pro.get_by_role('heading',name='고객 업무',exact=True).wait_for();assert pro.get_by_role('heading',name=name+'님').count()==0;assert pro.get_by_text('PD 63.5 mm',exact=False).count()==0;pro.get_by_role('button',name='고객 선택',exact=True).wait_for()
             pro.route('**/api/me',lambda route:route.abort());pro.get_by_role('button',name='계정',exact=True).click();pro.get_by_role('button',name='새로고침',exact=True).click();pro.get_by_text('매장 권한 확인에 실패했습니다.',exact=False).wait_for();pro.get_by_role('heading',name='로그인',exact=True,level=1).wait_for();pro.unroute('**/api/me')
             c.get_by_role('button',name='내 안경',exact=True).click();c.get_by_text('매장에서 발급한 계정으로 로그인하세요.',exact=True).wait_for();assert c.get_by_text('인도 완료',exact=False).count()==0
+            assert not any(x['customer_id']==cid for x in call(staff,today_exam)['items']);call(staff,exam_entry,expected=409)
+            stale_desk.locator(final_sel).click();stale_desk.get_by_text('검안 원본 또는 동의가 변경됐습니다.',exact=False).wait_for();assert stale_desk.locator(final_sel).count()==0;stale_desk.close()
             assert not any(x['id']==cid for x in call(staff,pro_list)['customers']);assert any(x['id']==cid for x in call(staff,'/api/optical-visits')['customers'])
             assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/pro/workorders')['items']);assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/care')['cases']);assert not any(x['id']==cid for x in call(staff,'/api/identity/crm')['customers'])
             # Consent must be revalidated even while a local reference screen is open.

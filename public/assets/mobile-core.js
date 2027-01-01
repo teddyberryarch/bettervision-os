@@ -6,7 +6,7 @@ const BVMobile=(()=>{
  const Q=typeof module!=='undefined'?require('./consumer-catalog'):BVConsumer;
  const role=v=>v==='store'?'store':'customer';
  const customerPath='/api/identity/customer/';
- const paths={me:customerPath+'me',login:customerPath+'login',logout:customerPath+'logout',intake:customerPath+'previsit',evidence:customerPath+'self-evidence',feedback:customerPath+'feedback',reservations:customerPath+'reservations',availability:customerPath+'reservations/availability',cancelReservation:customerPath+'reservations/cancel',favorite:customerPath+'favorite',customerAS:customerPath+'as',aftercareResponse:customerPath+'aftercare/respond',care:'/api/identity/care',asProgress:'/api/identity/care/as/progress',careJudge:'/api/identity/care/aftercare/judge',crm:'/api/identity/crm',crmSegment:'/api/identity/crm/segment',crmContact:'/api/identity/crm/contact',activate:'/api/identity/activate',staffLogin:'/api/login',staffLogout:'/api/logout',staffMe:'/api/me',staffCustomers:'/api/optical-visits',staffCustomerList:'/api/identity/pro/customers',staffReservations:'/api/identity/reservations',checkInReservation:'/api/identity/reservations/check-in',completeReservation:'/api/identity/reservations/complete',inbox:'/api/identity/feedback',seen:'/api/identity/feedback/seen',invite:'/api/identity/invite-customer',catalog:'/api/catalog',booking:'/api/bookings',inventory:'/api/inventory',workorders:'/api/identity/pro/workorders',frameMatch:customerPath+'frame-match',pickups:customerPath+'pickups',cancelPickup:customerPath+'pickups/cancel',staffPickups:'/api/identity/pickups',progressPickup:'/api/identity/pickups/progress',proOverview:'/api/identity/pro/overview',proEntry:'/api/identity/pro/entry'};
+ const paths={me:customerPath+'me',login:customerPath+'login',logout:customerPath+'logout',intake:customerPath+'previsit',evidence:customerPath+'self-evidence',feedback:customerPath+'feedback',reservations:customerPath+'reservations',availability:customerPath+'reservations/availability',cancelReservation:customerPath+'reservations/cancel',favorite:customerPath+'favorite',customerAS:customerPath+'as',aftercareResponse:customerPath+'aftercare/respond',care:'/api/identity/care',asProgress:'/api/identity/care/as/progress',careJudge:'/api/identity/care/aftercare/judge',crm:'/api/identity/crm',crmSegment:'/api/identity/crm/segment',crmContact:'/api/identity/crm/contact',activate:'/api/identity/activate',staffLogin:'/api/login',staffLogout:'/api/logout',staffMe:'/api/me',staffCustomers:'/api/optical-visits',staffCustomerList:'/api/identity/pro/customers',staffReservations:'/api/identity/reservations',checkInReservation:'/api/identity/reservations/check-in',completeReservation:'/api/identity/reservations/complete',inbox:'/api/identity/feedback',seen:'/api/identity/feedback/seen',invite:'/api/identity/invite-customer',catalog:'/api/catalog',booking:'/api/bookings',inventory:'/api/inventory',workorders:'/api/identity/pro/workorders',frameMatch:customerPath+'frame-match',pickups:customerPath+'pickups',cancelPickup:customerPath+'pickups/cancel',staffPickups:'/api/identity/pickups',progressPickup:'/api/identity/pickups/progress',proOverview:'/api/identity/pro/overview',proExamToday:'/api/identity/pro/exam-today',proEntry:'/api/identity/pro/entry'};
  const check=(v,m)=>{if(!v)throw Error(m)};
  const id=v=>{const n=Number(v);check(Number.isInteger(n)&&n>0&&n<=2147483647,'고객 또는 기록을 선택하세요.');return n};
  // A single-use, short-lived navigation hint; never persist records or credentials.
@@ -17,6 +17,19 @@ const BVMobile=(()=>{
   const names=new Map(customers.filter(c=>c&&valid(c.id)&&typeof c.name==='string'&&c.name.trim()).map(c=>[c.id,c.name]));
   return bookings.filter(b=>b&&b.store===store&&b.date===date&&b.status==='매장 방문'&&valid(b.id)&&valid(b.customer_id)&&names.has(b.customer_id)&&typeof b.time==='string'&&/^(?:[01]\d|2[0-3]):(?:00|30)$/.test(b.time)).map(b=>({bookingId:b.id,customerId:b.customer_id,name:names.get(b.customer_id),date:b.date,time:b.time,purpose:typeof b.purpose==='string'?b.purpose:''})).sort((a,b)=>a.time.localeCompare(b.time)||a.bookingId-b.bookingId);
  }
+ // No clinical numbers in this projection; reject stale or malformed lists.
+ function examTodayRows(payload,date,store){
+  const valid=n=>Number.isInteger(n)&&n>0&&n<=2147483647;
+  if(!payload||payload.ok!==true||payload.date!==date||payload.store!==store||typeof payload.truncated!=='boolean'||!Array.isArray(payload.items)||payload.items.length>100)return null;
+  const ids=new Set(),rows=[];
+  for(const x of payload.items){
+   if(!x||!valid(x.id)||!valid(x.customer_id)||ids.has(x.id)||typeof x.name!=='string'||!x.name.trim()||!(x.exam_id===null||valid(x.exam_id))||typeof x.created_at!=='string')return null;
+   const stamp=new Date(x.created_at);
+   if(!Number.isFinite(stamp.getTime())||stamp.toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})!==date)return null;
+   ids.add(x.id);rows.push({id:x.id,customerId:x.customer_id,name:x.name,created_at:x.created_at,confirmed:x.exam_id!==null});
+  }
+  return rows;
+ }
  const resumeKey='bv-mobile-return-v1',resumeMaxAge=2*60*60*1000;
  const resumeKeyFor=station=>station?'bv-mobile-return-exam-v1':resumeKey;
  const resumePages=new Set(['home','customers','workflow','care','crm','bookings','orders','inventory','desk','supply','finance','notices','ops']);
@@ -26,7 +39,7 @@ const BVMobile=(()=>{
   const selected=page==='workflow'&&numeric(customer)?customer:null;
   if(page==='workflow'&&!selected)return null;
   const choice=selected?(order==='new'?'new':numeric(Number(order))?Number(order):null):null;
-  const focus=selected&&followup&&['pair','care','booking','pickup','quote'].includes(followup.kind)&&numeric(followup.id)?{kind:followup.kind,id:followup.id}:null;
+  const focus=selected&&followup&&['pair','care','booking','pickup','quote','exam'].includes(followup.kind)&&numeric(followup.id)?{kind:followup.kind,id:followup.id}:null;
   return {v:1,scope,page,customer:selected,order:choice,followup:focus,at:now};
  }
  function readResume(raw,scope,now=Date.now()){
@@ -136,6 +149,7 @@ const BVMobile=(()=>{
    if(p===paths.staffPickups)return out({pickups:demoPickups.map(x=>({...x}))});
    if(p===paths.progressPickup){const x=demoPickups.find(y=>y.id===b.id);check(x&&((x.status==='상담 접수'&&['상담 확인','취소'].includes(b.status))||(x.status==='상담 확인'&&['상담 완료','취소'].includes(b.status))||(x.status===b.status&&['상담 확인','상담 완료','취소'].includes(b.status))),'상담 진행 순서 확인');x.status=b.status;return out({pickup:{...x}})}
    if(p===paths.proOverview){const date=url.searchParams.get('date')||new Date().toISOString().slice(0,10);return out({store:c.store,date,from:date.slice(0,7)+'-01',sales:{total:309000,byCat:{'테':{qty:1,amt:189000},'렌즈':{qty:1,amt:120000}}},series:[{date,amount:309000,qty:2}],monthNet:309000,supply:[{id:1,sku:'X10',name:'안경 케이스',qty:8,status:'입고 대기'}],restock:[{sku:'X11',name:'안경 클리너 세트',stock:3,sold30:12,suggest:15}],notices:[{id:1,kind:'운영 안내',title:'파일럿 상품 재고 확인',body:'합성 예시: 실제 발주 또는 비용이 발생하지 않습니다.',created_at:stamp()}],pickups:demoPickups.map(x=>({...x})),quotes:[{id:1,no:'DEMO-Q01',name:c.name,customer_id:c.id,total:309000,status:'발행',valid_until:'2027-01-09'}]})}
+   if(p===paths.proExamToday)return out({ok:true,store:c.store,date:new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}),items:[],truncated:false});
    if(p===paths.staffCustomers||p===paths.staffCustomerList)return out({store:c.store,customers:[{id:c.id,name:c.name,tail:'0000'}],basicExamFormat:'BV-BASIC-5'});
    if(p===visitPath(c.id))return out({customer:c,consentId:1,previsit:pre,selfEvidence:[...self],visits:[],previousFinal:null,demoStage:stage,demoProfessional:professional.map(x=>({...x})),demoOrder:order?{...order}:null,demoHistory:[...history],demoFavorites:[...favorites],demoCRM:{...crm},demoCases:cases.map(x=>({...x}))});
    if(p===paths.inbox)return out({items:responses.map(x=>({...x,name:c.name,customer_id:c.id}))});
@@ -236,6 +250,6 @@ const BVMobile=(()=>{
    }finally{clearTimeout(timer)}
   }
  }
- return {role,paths,stationArrivals,resumeKey,resumeKeyFor,makeResume,readResume,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,depthReviewText,depthInputMax,staffLinks,demo,matchPrefill,formDrafts,submissionManager,transport};
+ return {role,paths,stationArrivals,examTodayRows,resumeKey,resumeKeyFor,makeResume,readResume,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,depthReviewText,depthInputMax,staffLinks,demo,matchPrefill,formDrafts,submissionManager,transport};
 })();
 if(typeof module!=='undefined')module.exports=BVMobile;
