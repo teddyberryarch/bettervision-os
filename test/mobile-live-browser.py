@@ -87,6 +87,47 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             errors=[]
             pro=staff.new_page();pro.on('pageerror',lambda e: errors.append(str(e)));account_login(pro,'store','mobile-optical');pro.get_by_role('heading',name='오늘의 매장').wait_for()
             login_staff(other,'mobile-other');login_staff(ops,'mobile-ops');login_staff(exam_staff,'mobile-exam')
+            # Each store and each browser station owns its own physical calibration profiles.
+            profile_path='/api/identity/pro/chart-profiles'
+            chart=exam_staff.new_page();chart.on('pageerror',lambda e:errors.append(str(e)));chart.goto(base+'/apps/exam/chart.html?station=1')
+            chart.locator('#profileContext').filter(has_text='성수점').wait_for();device=chart.evaluate("localStorage.getItem('bv-chart-device-v1')")
+            get_profiles=lambda ctx,d=device:call(ctx,profile_path+'?deviceId='+d)
+            assert get_profiles(exam_staff)['profiles']==[]
+            for k,v in [('widthMm','52.9'),('heightMm','53.1'),('distanceCm','400'),('luminance','120')]:chart.locator('#'+k).fill(v)
+            chart.locator('#profileName').fill('Synthetic room far');chart.locator('#profileConfirm').check();chart.locator('#profileSave').click()
+            chart.locator('#profileStatus').filter(has_text='설정을 이 매장·검안 PC에 저장했습니다.').wait_for()
+            far=get_profiles(exam_staff)['profiles'][0];assert far['calibration']['distanceCm']==400 and far['calibration']['luminance']==120
+            chart.locator('#distanceCm').fill('40');chart.locator('#luminance').fill('');chart.locator('#profileName').fill('Synthetic room near');chart.locator('#profileConfirm').check();chart.locator('#profileSave').click()
+            chart.locator('#profileStatus').filter(has_text='Synthetic room near').wait_for()
+            assert len(get_profiles(exam_staff)['profiles'])==2;assert {p['calibration']['distanceCm'] for p in get_profiles(exam_staff)['profiles']}=={400,40}
+            chart.reload();chart.locator('#profileContext').filter(has_text='성수점').wait_for()
+            assert chart.locator('#widthMm').input_value()=='';chart.locator('#profileSelect').select_option('Synthetic room far');chart.locator('#profileLoad').click()
+            chart.locator('#profileStatus').filter(has_text='불러오기 완료').wait_for();assert chart.locator('#distanceCm').input_value()=='400' and not chart.locator('#profileConfirm').is_checked()
+            chart.locator('#calibrate').click();chart.locator('#msg').filter(has_text='다시 확인한 뒤 시작하세요.').wait_for();assert chart.locator('#run').is_hidden()
+            chart.set_viewport_size({'width':1180,'height':900});chart.wait_for_function("document.getElementById('widthMm').value===''")
+            chart.locator('#profileLoad').click();chart.locator('#profileStatus').filter(has_text='화면 또는 배율이 다릅니다.').wait_for();assert not chart.locator('#profileConfirm').is_checked()
+            # Separate-window configuration is a different named setup, never reused on the operator screen.
+            with chart.expect_popup() as display_popup:chart.locator('#openPatient').click()
+            patient=display_popup.value;chart.locator('#patientStatus').filter(has_text='환자 화면 연결됨').wait_for()
+            for k,v in [('widthMm','53'),('heightMm','53'),('distanceCm','500'),('luminance','110')]:chart.locator('#'+k).fill(v)
+            chart.locator('#profileName').fill('Synthetic patient screen');chart.locator('#profileConfirm').check();chart.locator('#profileSave').click()
+            chart.locator('#profileStatus').filter(has_text='Synthetic patient screen').wait_for()
+            remote_profile=next(p for p in get_profiles(exam_staff)['profiles'] if p['name']=='Synthetic patient screen');assert remote_profile['display']['mode']=='separate-window'
+            chart.locator('#localDisplay').click();chart.locator('#profileSelect').select_option('Synthetic patient screen');chart.locator('#profileLoad').click();chart.locator('#profileStatus').filter(has_text='화면 또는 배율이 다릅니다.').wait_for()
+            assert chart.locator('#widthMm').input_value()==''
+            chart.close()
+            assert get_profiles(staff,uid())['profiles']==[] and get_profiles(other)['profiles']==[]
+            body={'deviceId':device,'expectedStore':'홍대점','expectedAccount':'mobile-other','name':far['name'],'display':far['display'],'calibration':{**far['calibration'],'distanceCm':600}}
+            post(staff,profile_path,body,409);post(other,profile_path,body);assert get_profiles(other)['profiles'][0]['calibration']['distanceCm']==600
+            assert next(x for x in get_profiles(exam_staff)['profiles'] if x['name']==far['name'])['calibration']['distanceCm']==400
+            post(other,profile_path,{**body,'calibration':{**body['calibration'],'widthMm':0}},400)
+            for ctx,code in [(ops,403),(admin,403),(consumer,401)]:
+                call(ctx,profile_path+'?deviceId='+device,expected=code);post(ctx,profile_path,body,code)
+            # Public demo must not touch or reveal the real store profiles despite active staff cookies.
+            chart_demo=staff.new_page();calls=[];chart_demo.on('request',lambda r:calls.append(r.url) if profile_path in r.url else None)
+            chart_demo.goto(base+'/apps/exam/chart.html?station=1&demo=1');chart_demo.locator('#profileContext').filter(has_text='가상 시연').wait_for()
+            assert chart_demo.locator('#profileSelect option').count()==1 and not calls
+            chart_demo.close()
             name='Synthetic Mobile Customer'
             cid=post(staff,'/api/customers',{'name':name,'phone':'00000000000'},201)['id']
             consent=post(staff,'/api/consent',{'customer_id':cid,'required':True,'marketing':False},201)['consent']['id']

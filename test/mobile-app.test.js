@@ -49,6 +49,16 @@ test('PRO today exam projection preserves exact original status, KST day, store 
  const hint=M.makeResume({scope:'staff',page:'workflow',customer:7,order:'new',followup:{kind:'exam',id:4}},100);assert.deepEqual(M.readResume(JSON.stringify(hint),'staff',101).followup,{kind:'exam',id:4});
  const mock=M.demo({completed:true});await mock.request(M.paths.staffLogin,{});assert.deepEqual((await mock.request(M.paths.proExamToday)).items,[]);
 });
+test('chart profiles distinguish local and remote display geometry and reject invalid measured settings',()=>{
+ const P=require('../public/assets/chart-profile-core');
+ const d={mode:'local',width:1280,height:720,dpr:1.25,screenWidth:1920,screenHeight:1080,x:-1920,y:0,viewportWidth:1280,viewportHeight:720,scale:1,fullscreen:false};
+ const c={widthMm:52.9,heightMm:53.1,distanceCm:400,dpr:1.25,luminance:120};
+ const p=P.setting({name:'검안실 A 원거리',display:d,calibration:c});assert.deepEqual(p.calibration,c);assert.ok(P.matches(d,{...d}));
+ for(const v of [{mode:'separate-window'},{scale:1.1},{x:0},{width:1281},{dpr:1},{fullscreen:true}])assert.equal(P.matches(d,{...d,...v}),false);
+ for(const invalid of [{...c,dpr:2},{...c,widthMm:0},{...c,luminance:-1},{...c,distanceCm:1001}])assert.throws(()=>P.setting({name:'room',display:d,calibration:invalid}));
+ assert.throws(()=>P.setting({name:'',display:d,calibration:c}));assert.throws(()=>P.setting({name:'x'.repeat(61),display:d,calibration:c}));assert.throws(()=>P.device('not-a-device'));assert.equal(P.device('12345678-1234-1234-1234-123456789ABC'),'12345678-1234-1234-1234-123456789abc');
+ assert.equal(P.setting({name:'근용',display:d,calibration:{...c,distanceCm:40,luminance:null}}).calibration.distanceCm,40);
+});
 test('native role entry and exact allowlist keep customer, PRO and EXAM scopes distinct',()=>{
  const origin='https://pilot.example.test',{pilotPath}=require('../mobile/pilot-connection');
  assert.equal(nativeHomePath('customer'),'/apps/customer/');assert.equal(nativeHomePath('store'),'/apps/store/');

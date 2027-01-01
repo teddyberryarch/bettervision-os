@@ -246,6 +246,12 @@ async function api(req,res,url,staff,pool,auth,stores,customerToken,secure){
   if(req.method==='GET'&&path==='/care')return send(200,await require('./mobile-care').staffView(qfn(pool),staff.store));
   if(req.method==='GET'&&path==='/pickups')return send(200,{ok:true,pickups:await require('./mobile-shop').staffView(qfn(pool),staff.store)});
   if(req.method==='GET'&&path==='/pro/customers')return send(200,await require('./mobile-pro').customers(qfn(pool),staff.store));
+  if(path==='/pro/chart-profiles'&&['GET','POST'].includes(req.method)){
+   check(staff.permission==='optical','검안 담당 매장 계정 전용입니다.',403);
+   const profiles=require('./chart-profiles');await profiles.ensure(pool);
+   if(req.method==='GET')return send(200,await profiles.list(qfn(pool),staff,url.searchParams.get('deviceId')));
+   const v=await parse(req);return send(200,await transaction(pool,q=>profiles.save(q,staff,v)));
+  }
   if(req.method==='GET'&&path==='/pro/exam-today'){
    await require('./optical-visits').initialize(pool);
    return send(200,await require('./mobile-pro').examToday(qfn(pool),staff.store));
