@@ -32,6 +32,16 @@ test('native Home preserves own workflow and offline demo, returns from EXAM to 
  delete ctx.window.BVNativeHome;vm.runInNewContext(nativeHomeScript({demo:true,entry,role}),ctx);assert.equal(urls.length,1);
  vm.runInNewContext(nativeHomeScript({demo:false,entry,role}),ctx);assert.deepEqual(urls,[entry+'?resume=1',entry]);
 });
+test('PRO and EXAM each have their own one-time resume key, preserving existing PRO compatibility',()=>{
+ assert.equal(M.resumeKeyFor(false),M.resumeKey);
+ assert.notEqual(M.resumeKeyFor(true),M.resumeKeyFor(false));
+ const storage=new Map(),scope='same-optical-user',pro=M.makeResume({scope,page:'workflow',customer:31,order:9,followup:{kind:'booking',id:1}}),exam=M.makeResume({scope,page:'workflow',customer:31,order:'new'});
+ storage.set(M.resumeKeyFor(false),JSON.stringify(pro));
+ storage.set(M.resumeKeyFor(true),JSON.stringify(exam));
+ assert.deepEqual(M.readResume(storage.get(M.resumeKeyFor(true)),scope),exam);
+ storage.delete(M.resumeKeyFor(true));assert.deepEqual(M.readResume(storage.get(M.resumeKeyFor(false)),scope),pro);
+ assert.equal(M.readResume(storage.get(M.resumeKeyFor(false)),'different-optical-user'),null);
+});
 test('one-time staff return hint has only navigation IDs, expires, and is scoped to the verified staff',()=>{
  const scope='staff-A',now=100000000,raw=JSON.stringify(M.makeResume({scope,page:'workflow',customer:31,order:9,followup:{kind:'pair',id:20},privateData:'not saved'},now));
  assert.deepEqual(M.readResume(raw,scope,now+1000),{v:1,scope,page:'workflow',customer:31,order:9,followup:{kind:'pair',id:20},at:now});

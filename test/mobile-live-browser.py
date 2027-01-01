@@ -122,6 +122,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             r=staff.request.get(base+'/apps/exam.webmanifest');assert r.ok and 'application/manifest+json' in r.headers['content-type']
             assert r.json()['start_url']=='/apps/exam/' and r.json()['scope']=='/apps/exam/'
             assert station.locator('#roleSwitch').is_hidden()
+            assert station.locator('button[data-action="return-pro"]').count()==0
             station.locator('button[data-action="face-camera"]').click()
             station.locator('#backToApp').wait_for()
             assert '/apps/exam/scan.html?' in station.url
@@ -240,9 +241,24 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             pro.goto(base+'/mobile.html?role=store&resume=1');pro.get_by_role('heading',name=name+'님').wait_for();pro.get_by_text('방문 예약 #'+str(b['id']),exact=True).wait_for()
             assert pro.get_by_text('최근 확인 결과 · 붙여넣기',exact=True).count()==0
             pro.locator('button[data-action^="open:/exam.html?customer="]').click();pro.locator('#basicCustomer').wait_for();assert pro.locator('#basicCustomer').input_value()==str(cid);pro.once('dialog',lambda d:d.accept());pro.get_by_role('button',name='손님 확인',exact=True).click();pro.get_by_text('손님 앱에서 입력한 문진 · 다시 질문하지 않음').wait_for();assert pro.locator('#i_age').input_value()=='28';assert pro.locator('#i_use').input_value()=='far'
-            # PRO's existing OS route still returns to the exact reservation and customer.
-            pro.goto(base+'/mobile.html?role=store&resume=1');pro.get_by_role('heading',name=name+'님').wait_for();pro.get_by_text('방문 예약 #'+str(b['id']),exact=True).wait_for()
+            # Scoped PRO retains its source/customer even when EXAM loads, then opens its own scan.
+            pro.goto(base+'/apps/store/?resume=1');pro.get_by_role('heading',name=name+'님').wait_for();pro.get_by_text('방문 예약 #'+str(b['id']),exact=True).wait_for()
             assert pro.evaluate("sessionStorage.getItem('bv-mobile-return-v1')") is None and 'resume=' not in pro.url
+            assert pro.locator('#journeyOrder').input_value()=='new'
+            pro.get_by_role('button',name='검안실 EXAM 열기',exact=True).click()
+            pro.get_by_role('heading',name=name+'님',exact=True).wait_for();assert '/apps/exam/' in pro.url
+            pro.get_by_text('PD 63.5 mm',exact=False).wait_for()
+            assert pro.get_by_role('button',name='매장 업무로 돌아가기',exact=True).is_visible()
+            preserved=pro.evaluate("sessionStorage.getItem('bv-mobile-return-v1')");assert preserved
+            pro.get_by_role('button',name='얼굴 촬영·측정',exact=True).click();pro.locator('#backToApp').wait_for()
+            assert '/apps/exam/scan.html?' in pro.url
+            pro.locator('#backToApp').click();pro.get_by_role('heading',name=name+'님',exact=True).wait_for()
+            assert pro.evaluate("sessionStorage.getItem('bv-mobile-return-v1')")==preserved
+            assert pro.evaluate("sessionStorage.getItem('bv-mobile-return-exam-v1')") is None
+            pro.get_by_role('button',name='매장 업무로 돌아가기',exact=True).click();pro.get_by_role('heading',name=name+'님',exact=True).wait_for()
+            assert '/apps/store/' in pro.url and 'resume=' not in pro.url
+            pro.get_by_text('방문 예약 #'+str(b['id']),exact=True).wait_for()
+            assert pro.evaluate("sessionStorage.getItem('bv-mobile-return-v1')") is None
             assert pro.locator('#journeyOrder').input_value()=='new'
             # Separate EXAM user/browser: fill the actual wizard using the existing synthetic fixture.
             # No clinical patient data, no real measurement or prescription calculation.

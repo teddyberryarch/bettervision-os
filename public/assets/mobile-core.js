@@ -11,6 +11,7 @@ const BVMobile=(()=>{
  const id=v=>{const n=Number(v);check(Number.isInteger(n)&&n>0&&n<=2147483647,'고객 또는 기록을 선택하세요.');return n};
  // A single-use, short-lived navigation hint; never persist records or credentials.
  const resumeKey='bv-mobile-return-v1',resumeMaxAge=2*60*60*1000;
+ const resumeKeyFor=station=>station?'bv-mobile-return-exam-v1':resumeKey;
  const resumePages=new Set(['home','customers','workflow','care','crm','bookings','orders','inventory','desk','supply','finance','notices','ops']);
  function makeResume({scope,page,customer,order,followup},now=Date.now()){
   if(typeof scope!=='string'||!scope||scope.length>400||!resumePages.has(page))return null;
@@ -228,6 +229,6 @@ const BVMobile=(()=>{
    }finally{clearTimeout(timer)}
   }
  }
- return {role,paths,resumeKey,makeResume,readResume,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,depthReviewText,depthInputMax,staffLinks,demo,matchPrefill,formDrafts,submissionManager,transport};
+ return {role,paths,resumeKey,resumeKeyFor,makeResume,readResume,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,depthReviewText,depthInputMax,staffLinks,demo,matchPrefill,formDrafts,submissionManager,transport};
 })();
 if(typeof module!=='undefined')module.exports=BVMobile;
