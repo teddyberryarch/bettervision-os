@@ -1,0 +1,39 @@
+name: Pilot field readiness package
+on:
+  workflow_dispatch:
+  push:
+    branches: ['bv/mobile-mvp-20261229']
+    paths:
+      - 'mobile/scripts/field-ready.py'
+      - 'mobile/scripts/START_FIELD_READY.cmd'
+      - 'mobile/scripts/FIELD_READY_KR.txt'
+      - 'test/field-ready-test.py'
+      - '.github/workflows/pilot-field-ready.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  pinned-release-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reject modified and mismatched packages
+        run: python3 test/field-ready-test.py
+      - name: Fetch the exact previously built 0.50.0 archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/teddyberryarch/bettervision-os/actions/artifacts/18401814584/zip > /tmp/bv-pilot-050.zip
+          python3 mobile/scripts/field-ready.py --archive /tmp/bv-pilot-050.zip --downloads /tmp/bv-no-other-downloads --out /tmp/bv-ready
+      - name: Make the offline readiness helper available to Windows
+        uses: actions/upload-artifact@v4
+        with:
+          name: BETTERVISION-field-ready-050
+          path: |
+            mobile/scripts/field-ready.py
+            mobile/scripts/START_FIELD_READY.cmd
+            mobile/scripts/FIELD_READY_KR.txt
+          if-no-files-found: error

@@ -1,0 +1,30 @@
+BETTERVISION 현장 검증 준비 — 0.50.0 / TrueDepth 0.8
+
+1. Windows 준비
+   GitHub에 로그인한 브라우저에서 다음 링크의 ZIP을 다운로드합니다.
+   https://github.com/teddyberryarch/bettervision-os/actions/runs/53138982319/artifacts/18401814584
+   이 파일은 190324912 bytes이며 SHA256:
+   b92b0c730647398d4acb455a85b083e11f3e8afd7b295d4cf727cf2ea4301d47
+   이전 0.39 ZIP과 구분합니다. 이름을 변경해도 크기와 해시가 일치하면 인식합니다.
+   Python 3.11 이상이 설치된 PC에서 START_FIELD_READY.cmd를 실행합니다.
+   다운로드 폴더의 파일 4개와 TrueDepth 0.8 ZIP(있는 경우)을 검증하고,
+   같은 폴더의 device-ready-050에 추출합니다. 기존 다른 파일은 덮어쓰지 않습니다.
+   메뉴가 아니라 파일 무결성 준비만 수행합니다. 모바일 기기 설치/서명은 하지 않습니다.
+
+2. 현장에서 할 일 (실제 고객이 아닌 합성 테스트 계정부터)
+   #12 Windows PRO/EXAM: 같은 합성 고객 선택 → 실제 로그인 →
+       검안 미확정 기록 저장 → PRO에서 동일 기록 ID 확인 → 로그아웃.
+       https://bettervision-mobile-api-pilot.up.railway.app/apps/store/
+       https://bettervision-mobile-api-pilot.up.railway.app/apps/exam/
+   #13 시표: 모니터마다 기준 사각형 가로·세로, 실제 눈-시표 거리, 휘도 기록/교차 검증.
+       2m는 가상 예시이며 원거리 굴절검사와 동일하다고 간주하지 않습니다.
+   #14 얼굴/PD: 실제 카메라·자 보정 및 기준 장비 반복 비교. 정확도 검증 전 임상 판단 금지.
+   #15 Android: Consumer/PRO 각각 실제 기기에 설치, 권한 및 업무/카메라 확인.
+   #16 iPhone: 2개 IPA는 미서명. 소유자 계정과 적절한 서명 도구로 개인 테스트 설치.
+   #17 TrueDepth 0.8: 독립 앱, 실제 반복 실측 및 기준 장비 교차 비교. iPhone 마지막.
+
+3. 완료 조건
+   모든 파일 확인은 설치나 임상 정확도 검증을 대신하지 않습니다.
+   실제 기기에서 통과한 항목만 완료 처리합니다. 운영 OS 및 고객 데이터를 테스트하지 않습니다.
+   다운로드 실패 시 GitHub Actions 실행 페이지에서 Artifact를 직접 확인합니다:
+   https://github.com/teddyberryarch/bettervision-os/actions/runs/53138982319
