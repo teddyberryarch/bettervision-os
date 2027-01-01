@@ -488,6 +488,81 @@ try:
             scan_page.get_by_role("heading",name=heading,exact=True).wait_for()
         assert not scan_requests,scan_requests
         scan.close()
+        # Camera lifecycle with a synthetic canvas stream, not a physical camera or face.
+        # Permission rejection and pending/cancel races are simulated without changing device settings.
+        camera_ctx=browser.new_context(viewport={"width":1024,"height":900})
+        camera_ctx.route("https://cdn.jsdelivr.net/**",lambda r:r.abort())
+        camera_ctx.route("https://storage.googleapis.com/**",lambda r:r.abort())
+        camera_ctx.add_init_script("""
+        (() => {
+          const c = window.__bvCamera = {mode:'ok',tracks:[],requests:[],pending:null};
+          function fakeStream(){
+            const canvas=document.createElement('canvas');canvas.width=400;canvas.height=400;
+            const ctx=canvas.getContext('2d'),paint=()=>{ctx.fillStyle='#bbb';ctx.fillRect(0,0,400,400);ctx.fillStyle='#789';ctx.fillRect(40,40,60,60)};
+            paint();
+            const s=canvas.captureStream(12),track=s.getVideoTracks()[0];c.tracks.push(track);
+            const timer=setInterval(()=>{if(track.readyState==='ended'){clearInterval(timer);return}paint()},80);
+            return s;
+          }
+          Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:constraints=>{
+            c.requests.push(constraints);
+            if(c.mode==='deny')return Promise.reject(new DOMException('simulated denial','NotAllowedError'));
+            if(c.mode==='pending')return new Promise(resolve=>{c.pending=()=>{c.pending=null;resolve(fakeStream())}});
+            return Promise.resolve(fakeStream());
+          }});
+        })();
+        """)
+        cam=camera_ctx.new_page();camera_api=[];camera_errors=[]
+        cam.on("request",lambda r:camera_api.append(r.url) if "/api/" in r.url else None)
+        cam.on("pageerror",lambda e:camera_errors.append(str(e)))
+        cam.goto(origin+"/apps/customer/scan.html?demo=1")
+        cam.locator("#start").wait_for()
+        cam.evaluate("window.__bvCamera.mode='deny'")
+        cam.locator("#start").click()
+        cam.get_by_text("카메라 접근이 차단됐습니다.",exact=False).wait_for()
+        assert cam.locator("#gallery").is_visible() and cam.locator("#start").is_visible()
+        assert cam.evaluate("window.__bvCamera.tracks.length")==0
+        # Cancel while getUserMedia is pending. A late approved stream must still be stopped.
+        cam.evaluate("window.__bvCamera.mode='pending'")
+        cam.locator("#start").click()
+        cam.locator("#cancelCamera").wait_for()
+        cam.wait_for_function("typeof window.__bvCamera.pending==='function'")
+        cam.locator("#cancelCamera").click()
+        cam.get_by_text("카메라 요청을 중단했습니다.",exact=False).wait_for()
+        cam.evaluate("window.__bvCamera.pending()")
+        cam.wait_for_function("window.__bvCamera.tracks.length===1 && window.__bvCamera.tracks[0].readyState==='ended'")
+        assert cam.locator("#start").is_visible() and cam.locator("#video").is_hidden()
+        # Opening succeeds; changing the photo angle must stop the old track.
+        cam.evaluate("window.__bvCamera.mode='ok'")
+        cam.locator("#start").click()
+        cam.wait_for_function("document.querySelector('#video').videoWidth>0 && !document.querySelector('#shoot').disabled")
+        assert cam.evaluate("window.__bvCamera.tracks.at(-1).readyState")=="live"
+        cam.locator("#left").click()
+        cam.wait_for_function("window.__bvCamera.tracks.at(-1).readyState==='ended'")
+        assert cam.locator("#video").is_hidden()
+        # Take a fresh synthetic front photograph. Capture must release the camera.
+        cam.locator("#front").click()
+        cam.locator("#start").click()
+        cam.wait_for_function("document.querySelector('#video').videoWidth>0 && !document.querySelector('#shoot').disabled")
+        cam.locator("#shoot").click()
+        cam.locator("#photo").wait_for()
+        cam.wait_for_function("window.__bvCamera.tracks.at(-1).readyState==='ended'")
+        assert cam.evaluate("document.querySelector('#photo').width")>1
+        cam.get_by_text("자동 인식을 시작하지 못했습니다.",exact=False).wait_for()
+        assert cam.locator("#mark").is_visible() and cam.locator("#pd").inner_text()==""
+        # Wear-photo camera also stops when its panel changes; no client photo or result upload.
+        cam.locator('button[data-go="1"]').first.click()
+        cam.locator("#wearStart").click()
+        cam.locator("#wearTake").wait_for()
+        assert cam.evaluate("window.__bvCamera.tracks.at(-1).readyState")=="live"
+        cam.locator('button[data-go="0"]').first.click()
+        cam.wait_for_function("window.__bvCamera.tracks.at(-1).readyState==='ended'")
+        assert cam.evaluate("window.__bvCamera.requests.every(r=>r.audio===false)")
+        assert cam.evaluate("window.__bvCamera.tracks.every(t=>t.readyState==='ended')")
+        assert not camera_api,camera_api
+        assert not camera_errors,camera_errors
+        print("camera lifecycle: denied / cancelled late grant / angle change / capture / manual fallback / wear stop PASS (synthetic only)")
+        camera_ctx.close()
         # Three distinct install IDs, icons and entry URLs; only live pages advertise a manifest.
         origin=f"http://127.0.0.1:{server.server_port}"
         context=browser.new_context()

@@ -2,7 +2,7 @@ name: Mobile MVP
 on:
   push:
     branches: ['bv/mobile-mvp-20261229']
-    paths: ['mobile/**','public/mobile.html','public/store.html','public/counter.html','public/assets/mobile-*.js','public/assets/consumer-*.js','public/assets/pro-*.js','public/assets/customer-journey.js','test/customer-journey.test.js','public/assets/scan/lab.js','test/mobile-*','mobile-reservations.js','mobile-care.js','mobile-shop.js','mobile-pro.js','server.js','db.js','identity.js','pilot-env.js','scripts/pilot-db.js','scripts/pilot-live-smoke.js','scripts/pilot-founder-demo.js','package.json','.github/workflows/mobile-mvp.yml']
+    paths: ['mobile/**','public/mobile.html','public/store.html','public/counter.html','public/assets/mobile-*.js','public/assets/consumer-*.js','public/assets/pro-*.js','public/assets/customer-journey.js','test/customer-journey.test.js','public/scan.html','public/assets/scan/**','test/mobile-*','mobile-reservations.js','mobile-care.js','mobile-shop.js','mobile-pro.js','server.js','db.js','identity.js','pilot-env.js','scripts/pilot-db.js','scripts/pilot-live-smoke.js','scripts/pilot-founder-demo.js','package.json','.github/workflows/mobile-mvp.yml']
   workflow_dispatch:
     inputs:
       build_mode:

@@ -67,7 +67,7 @@ function layout(next){
  view=next;
  const live=next==='live',still=next==='still';
  show('stage',still||live);$('stage').parentElement?.classList.toggle('ready',!still&&!live);show('video',live);show('guide',live);show('photo',still);
- show('live',live);show('still',still);show('start',next==='home');show('gallery',next==='home'||next==='opening');
+ show('live',live);show('still',still);show('start',next==='home');show('gallery',next==='home'||next==='opening');show('cancelCamera',next==='opening');
  for(const name of ['manual','counter','result'])show(name,false);
  $('shoot').disabled=false;show('mark',true);
  show('widthMark',false);show('metric',false);show('cal',false);show('ruler',false);show('next',false);
@@ -96,10 +96,10 @@ function reset(){
 async function start(){
  reset();
  if(!navigator.mediaDevices?.getUserMedia||!window.isSecureContext){
-  message('사파리에서 열거나 아래에서 촬영한 사진을 선택하세요.',true);return;
+  message('이 환경에서 카메라를 직접 열 수 없습니다. 보안 연결 또는 기기의 앱·브라우저 설정을 확인하거나 아래에서 사진을 선택하세요.',true);return;
  }
  const id=turn;
- layout('opening');message('카메라 접근을 허용해 주세요.');
+ layout('opening');message('기기에서 카메라 접근을 선택해 주세요. 기다리지 않으려면 요청을 중단하거나 사진을 선택할 수 있습니다.');
  try{
   const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'user'},width:{ideal:1280},height:{ideal:1280}},audio:false});
   if(id!==turn){s.getTracks().forEach(t=>t.stop());return}
@@ -112,7 +112,7 @@ async function start(){
   if(!side)model().catch(()=>{});
  }catch(e){
   if(id!==turn)return;
-  reset();message(e.name==='NotAllowedError'?'카메라 접근이 차단됐습니다. 사파리의 웹사이트 설정에서 카메라를 허용하거나 아래에서 사진을 선택하세요.':'카메라를 열지 못했습니다. 사파리에서 다시 열거나 아래에서 사진을 선택하세요.',true);
+  reset();message(e.name==='NotAllowedError'?'카메라 접근이 차단됐습니다. 기기의 앱·브라우저 카메라 설정을 확인하거나 아래에서 사진을 선택하세요.':'카메라를 열지 못했습니다. 다른 앱에서 카메라를 사용 중인지 확인하거나 아래에서 사진을 선택하세요.',true);
  }
 }
 function still(source,w,h,mirror){
@@ -260,6 +260,7 @@ $('picker').onchange=async e=>{
  finally{URL.revokeObjectURL(url)}
 };
 $('start').onclick=$('retry').onclick=start;$('shoot').onclick=shoot;$('stop').onclick=$('erase').onclick=reset;
+$('cancelCamera').onclick=()=>{if(view==='opening'){reset();message('카메라 요청을 중단했습니다. 다시 켜거나 사진을 선택하세요.')}};
 window.addEventListener('pagehide',wipe);
 $('cancelMark').onclick=()=>{
  if(side&&!photo().sidePts){message('두 점을 표시하거나 다시 찍기를 누르세요.');taps=[];updatePrompt();return}
