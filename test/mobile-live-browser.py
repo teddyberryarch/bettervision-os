@@ -282,7 +282,9 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             arrival.locator(arrival_sel).click();arrival.get_by_role('heading',name=name+'님',exact=True).wait_for()
             arrival.get_by_text('방문 예약 #'+str(today_booking['id']),exact=True).wait_for()
             arrival.get_by_text('PD 63.5 mm',exact=False).wait_for()
-            arrival.locator('#tabs button[data-action="tab:home"]').click();arrival.locator(arrival_sel).wait_for()
+            arrival.locator('#tabs button[data-action="tab:home"]').click()
+            arrival.get_by_role('button',name='방문 고객 새로고침',exact=True).click()
+            arrival.get_by_text('오늘 방문 고객 조회를 완료했습니다.',exact=True).wait_for();arrival.locator(arrival_sel).wait_for()
             # An already-rendered row must be rechecked before opening. Closing a visit is not an exam.
             post(staff,'/api/identity/reservations/complete',{'id':today_booking['id']})
             arrival.locator(arrival_sel).click();arrival.get_by_text('방문 상태 또는 기록 동의가 변경됐습니다.',exact=False).wait_for()
