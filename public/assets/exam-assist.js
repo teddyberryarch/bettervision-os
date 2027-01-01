@@ -70,10 +70,11 @@ const BVExamAssist=(()=>{
    const link=n('a',detailPath.includes('demo=1')?'상세 비교·반복 응답 시연':'상세 비교·반복 응답 기록');link.href=detailPath;link.target='_blank';link.rel='noopener';link.className='btn small ghost';if(state().sample)root.append(link,n('p','가상 상세 비교 연습입니다. 현재 검안 결과가 자동 이전되지는 않습니다.'));
   }else if(step==='binocular'){
    show('필요한 양안검사만 실시','추가 검사 필요 여부를 안경사가 판단하세요. 검사하지 않은 수치를 0으로 입력하지 않습니다.');
-   root.append(button('이번 검사는 해당 없음 · 다음',()=>{if(['b_pD','b_pN'].some(id=>document.getElementById(id)?.value.trim())){msg.textContent='이미 입력된 측정값이 있습니다. 확인 후 다음으로 진행하세요.';return}if(confirm('이번 방문에서 양안 추가검사를 실시하지 않는다는 검사자 판단을 기록하고 다음으로 진행할까요?'))onSkip()},true),msg);
+   root.append(button('사위 검사만 해당 없음 · 다음',()=>{if(['b_pD','b_pN'].some(id=>document.getElementById(id)?.value.trim())){msg.textContent='이미 입력된 측정값이 있습니다. 확인 후 다음으로 진행하세요.';return}if(confirm('이번 방문의 사위 검사가 해당 없다는 검사자 판단을 기록하고 다음으로 진행할까요?'))onSkip()},true),msg);
   }
   if(inlineChart&&['va','subjective','add'].includes(step))inlineChart(root);
  }
  return {importPlan,chosen,mount}
 })();
 if(typeof module!=='undefined')module.exports=BVExamAssist;
+

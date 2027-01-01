@@ -30,6 +30,11 @@ const BVChart=(()=>{
   const renderable=bitmapW>=15&&bitmapH>=15&&bitmapW<=8192&&bitmapH<=8192&&widthCss<=4096&&heightCss<=4096;
   return {level,logmar,nominalDecimal:round(Math.pow(10,-logmar)),heightMm:round(heightMm),widthCss:round(widthCss),heightCss:round(heightCss),bitmapW,bitmapH,angleMin:round(5*Math.pow(10,logmar)),renderable}
  }
+ // Engineering display limits only: no clinical acuity or refraction judgement.
+ function renderableLevels(cal,width,height){
+  calibration(cal);check(Number.isFinite(width)&&Number.isFinite(height)&&width>0&&height>0,'시표 표시 영역을 확인하세요.');
+  return Array.from({length:maxLevel-minLevel+1},(_,i)=>minLevel+i).filter(level=>{const t=target(cal,level);return t.renderable&&t.widthCss<=width-4&&t.heightCss<=height-4});
+ }
  function trial(v,c,type){
   keys(v,['n','level','direction','response','elapsedMs']);
   const n=int(v.n,1,maxTrials),level=int(v.level,minLevel,maxLevel),elapsedMs=int(v.elapsedMs,0,86400000);
@@ -71,6 +76,7 @@ const BVChart=(()=>{
   if(n<=2&&level<maxLevel)return {kind:'offer-larger',level:level+1,reason:'가상 분기: 최근 5개 중 '+n+'개 일치. 한 단계 큰 명목 크기 제시 후보.'};
   return {kind:'repeat',level,reason:'가상 분기: 현재 크기 유지 또는 검사자가 종료 판단.'}
  }
- return {format,format2,strategy,maxTrials,maxRuns,refPx,minLevel,maxLevel,dirs,chartTypes,validStep,calibration,target,normalize,trial,summary,suggestion}
+ return {format,format2,strategy,maxTrials,maxRuns,refPx,minLevel,maxLevel,dirs,chartTypes,validStep,calibration,target,renderableLevels,normalize,trial,summary,suggestion}
 })();
 if(typeof module!=='undefined')module.exports=BVChart;
+

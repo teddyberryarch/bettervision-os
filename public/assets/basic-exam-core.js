@@ -56,6 +56,13 @@ const BVBasicExam=(()=>{
  }
  function provenance(v,kind='autoref'){const field=kind==='autoref'?v.objective.pair:v.lensmeter.pair;const out={};for(const k of eyes){const item=v.imports.filter(x=>x.kind===kind&&Object.hasOwn(x.selected,k)).at(-1);const row=item?.readings.find(r=>r.row===item.selected[k]);const same=!!row&&JSON.stringify(row.rx)===JSON.stringify(field[k]);out[k]=same?{source:item.source,row:row.row,reading:row.reading}:null}return out}
  function source(v){const p=provenance(v);return eyes.every(k=>p[k]&&['file','clipboard'].includes(p[k].source))?'csv':'manual'}
+ // The shortcut is a UI scope decision, never a clinical recommendation.
+ // Preserve measured or deferred evidence; the normal confirmation flow stays available.
+ function canSkipBinocular({balance,phoria,far,near,detail,reviewRequired=false}){
+  const empty=v=>v==null||v==='';
+  const optional=v=>empty(v)||v==='not-indicated';
+  return !reviewRequired&&optional(balance)&&optional(phoria)&&empty(far)&&empty(near)&&!detail?.trials?.some(t=>t.kind==='balance')&&!detail?.functional?.length;
+ }
  function status(v){const pending=[];const require=(ok,label)=>{if(!ok)pending.push(label)};
   const a=x=>eyes.every(k=>x[k]!==null)&&x.distanceCm!==null;
   if(v.intake.glasses){require(completePair(v.lensmeter.pair),'현용 안경 도수');require(a(v.habitual),'현용 시력·거리')}
@@ -80,6 +87,7 @@ const BVBasicExam=(()=>{
   }))
  }
  function hasObservation(v){return [v.lensmeter.pair,v.objective.pair,v.subjective.pair].some(p=>eyes.some(k=>p[k]!==null))||[v.unaided,v.habitual,v.corrected,v.near.acuity].some(p=>['R','L','B'].some(k=>p[k]!=null))||v.imports.length>0||!!v.chartRuns?.length||!!v.detail?.trials.length||!!v.detail?.functional.length||v.binocular.far!==null||v.binocular.near!==null||v.near.ADD!==null||v.intake.risk.length>0}
- return {format,format1,format2,format3,format4,normalize,completePair,source,provenance,status,compare,hasObservation,chartNames,chartSteps,normalizeRuns}
+ return {format,format1,format2,format3,format4,normalize,completePair,source,provenance,status,compare,hasObservation,chartNames,chartSteps,normalizeRuns,canSkipBinocular}
 })();
 if(typeof module!=='undefined')module.exports=BVBasicExam;
+

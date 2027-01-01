@@ -158,21 +158,24 @@ function resetAll(){
      va:{R:'',L:'',distanceCm:''}, habitual:{R:'',L:'',distanceCm:''}, corrected:{R:'',L:'',B:'',distanceCm:''}, objectiveMethod:'',
      obj:{R:{S:'',C:'',A:''},L:{S:'',C:'',A:''}},
      subj:{R:{S:'',C:'',A:''},L:{S:'',C:'',A:''},vd:''}, checks:{sphere:'',jcc:'',color:'',balance:''}, hold:false, nearReview:'', nearVA:{B:'',distanceCm:''}, importHistory:[], chartRuns:[], detail:BVBasicDetail.empty(),
-     bino:{pD:'',pN:''}, binoReview:null, add:'', machineMode:false };
+     bino:{pD:'',pN:''}, binoReview:null, binoSkip:false, add:'', machineMode:false };
   idx=0; BVBasicUI.reset();render();
 }
-function planSteps(glasses,near){
+function planSteps(glasses,near,skipBino=false){
   var a=['intake'];
   if(glasses) a.push('lensmeter');
-  a.push('va','objective','subjective','binocular');
+  a.push('va','objective','subjective');
+  if(!skipBino)a.push('binocular');
   if(near) a.push('add');
   a.push('result');
   return a;
 }
-function steps(){return planSteps(S.hasGlasses==='yes',S.presby);}
+function binoShortcutAllowed(){var p=S.intakeForm?BVPrevisit.prompts(S.intakeForm):null;return BVBasicExam.canSkipBinocular({balance:S.checks.balance,phoria:S.binoReview,far:S.bino.pD,near:S.bino.pN,detail:S.detail,reviewRequired:!!(S.risk.length||p?.binocular||p?.risk)})}
+function setBinoScope(skip){if(skip){if(!binoShortcutAllowed())return false;S.binoSkip=true;S.checks.balance='not-indicated';S.binoReview='not-indicated';}else if(S.binoSkip){S.binoSkip=false;S.checks.balance='';S.binoReview=null;}return true;}
+function steps(){return planSteps(S.hasGlasses==='yes',S.presby,S.binoSkip);}
 function cur(){return steps()[idx];}
 function renderProgress(){
-  var st=cur()==='intake'&&document.getElementById('i_glass')?planSteps(g('i_glass')==='yes',gc('i_presby')):steps();
+  var st=cur()==='intake'&&document.getElementById('i_glass')?planSteps(g('i_glass')==='yes',gc('i_presby'),S.binoSkip):cur()==='subjective'&&document.getElementById('binoScope')?planSteps(S.hasGlasses==='yes',S.presby,g('binoScope')==='not-indicated'&&binoShortcutAllowed()):steps();
   var labels={intake:'문진',lensmeter:'렌즈미터',va:'시력검사',objective:'타각검사',subjective:'자각·교정시력',binocular:'양안시',add:'근용',result:'결과 확인'};
   document.getElementById('examProgressCount').textContent='현재 '+(idx+1)+' / '+st.length+'단계';
   document.getElementById('navLocation').textContent=(idx+1)+' / '+st.length+' · '+labels[st[idx]];
@@ -203,7 +206,7 @@ function mmSummary(){
   var st=steps();
   var a=st.filter(function(s){return MM_AUTO.indexOf(s)>=0;}).length;
   var j=st.filter(function(s){return MM_JUDGE.indexOf(s)>=0;}).length;
-  return '<div class="mmsum">기계 입력 예시  <b>'+a+'</b> · 안경사 판단 <b>'+j+'</b>. 절차는 표준대로 모두 진행. 안경사 직접 판단 '+j+'개.</div>';
+  return '<div class="mmsum">기계 입력 예시  <b>'+a+'</b> · 안경사 판단 <b>'+j+'</b>. 필요한 검사 범위를 선택. 안경사 직접 판단 '+j+'개.</div>';
 }
 
 /* ---------- 렌더 ---------- */
@@ -212,7 +215,7 @@ function render(){
   var stage=document.getElementById('stage'), assist=document.getElementById('examAssist');
   if(assist.parentNode===stage)stage.before(assist);stage.innerHTML=mmBadge(id)+view(id);
   var desc=stage.querySelector('.sdesc');if(desc)desc.after(assist);
-  BVExamAssist.mount({root:assist,step:id,state:function(){return S},onSkip:function(){S.binoReview='not-indicated';document.getElementById('b_status').value='not-indicated';next()},chartPath:EX_ASSIST_CHART,detailPath:EX_ASSIST_DETAIL,inlineChart:function(root){BVBasicUI.mountChart(root,id,S)}});
+  BVExamAssist.mount({root:assist,step:id,state:function(){return S},onSkip:function(){if(!g('check_balance')){alert('양안균형 검사 실시 여부를 먼저 선택하세요.');return}S.binoReview='not-indicated';document.getElementById('b_status').value='not-indicated';next()},chartPath:EX_ASSIST_CHART,detailPath:EX_ASSIST_DETAIL,inlineChart:function(root){BVBasicUI.mountChart(root,id,S)}});
   if(['subjective','binocular'].includes(id))BVBasicDetailUI.mount(assist,id,S);
   var _ms=document.getElementById('mmsummary'); if(_ms)_ms.innerHTML=mmSummary();
   var _mc=document.getElementById('mmchip'); if(_mc)_mc.className='chip'+(S.machineMode?' mmon':'');
@@ -222,6 +225,7 @@ function render(){
   if(id==='result') buildResult();
   renderProgress();
   if(id==='intake')for(const key of ['i_glass','i_presby'])document.getElementById(key).addEventListener('change',renderProgress);
+  if(id==='subjective')document.getElementById('binoScope').addEventListener('change',renderProgress);
 }
 function eyeInputs(pfx,obj,withAdd){
   function row(side,o){
@@ -236,7 +240,7 @@ function eyeInputs(pfx,obj,withAdd){
 function view(id){
   if(id==='intake') return ''+
     '<div class="eyebrow">1 · 문진</div><div class="stitle">기본 정보 · 분기</div>'+
-    '<div class="sdesc">손님을 확인하고 필요한 검사 범위를 선택하세요.</div>'+
+    '<div class="sdesc">손님을 확인하고 필요한 검사 범위를 선택하세요. 기본 검사 후 추가 검사는 검사자가 판단합니다.</div>'+
     (S.intakeForm?previsitSummary()+'<details><summary>고객 정보가 변경된 경우만 수정</summary>':'')+
     '<div class="frow">'+
       '<div class="fld"><label>구분</label><select id="i_mode"><option value="new"'+(S.mode==='new'?' selected':'')+'>초진</option><option value="re"'+(S.mode==='re'?' selected':'')+'>재방문</option></select></div>'+
@@ -266,7 +270,7 @@ function view(id){
   if(id==='va') return ''+
     '<div class="eyebrow">2 · 나안</div><div class="stitle">나안 / 현용 시력</div>'+
     '<div class="sdesc">실제 시표에서 확인한 나안·현용 시력과 검사 거리를 각각 기록합니다.</div>'+
-    acuityFields('va',S.va,'나안')+(S.hasGlasses==='yes'?acuityFields('habitual',S.habitual,'현용 안경 착용'):'');
+    acuityFields('va',S.va,'나안')+(S.hasGlasses==='yes'?acuityFields('habitual',S.habitual,'현용 안경 착용')+'<button type="button" class="btn small ghost" id="copyHabitualDistance" onclick="copyExamDistance(\'va_distanceCm\',\'habitual_distanceCm\')">동일 거리에서 검사한 경우 나안 검사거리 사용</button><output id="distanceCopyStatus" role="status"></output>':'');
 
   if(id==='objective') return ''+
     '<div class="eyebrow">3 · 타각식</div><div class="stitle">자동굴절기 / 레티노</div>'+
@@ -279,11 +283,12 @@ function view(id){
     var hi=highPowerNote();
     return ''+
     '<div class="eyebrow">4 · 자각식</div><div class="stitle">포롭터 · 최종 굴절</div>'+
-    '<div class="sdesc">MPMVA(최고시력 최저 마이너스)로 시작, 크로스실린더로 난시 정밀 조정, 적녹 균형으로 마무리.</div>'+
+    '<div class="sdesc">구면 확인 및 자각 도수·교정시력을 기록합니다. 난시 정밀 확인과 적녹 검사 등 선택검사는 검사자 판단에 따라 실시 여부를 남깁니다.</div>'+
     eyeInputs('subj',S.subj)+
     '<div class="frow"><div class="fld"><label>정점간거리 VD (mm)</label><input id="subj_vd" value="'+S.subj.vd+'"></div></div>'+
     '<div class="hint">정점거리를 실제 확인한 경우만 입력합니다. 도수와 축은 실제 검사 결과를 기록하세요.</div>'+
-      '<div class="stitle" style="margin-top:16px">검사 확인</div>'+checkFields(['sphere','jcc','color'])+'<button type="button" class="btn small ghost" onclick="reviewOptional()">검사자 판단: 미확인 선택검사 해당 없음</button>'+acuityFields('corrected',S.corrected,'교정시력')+hi;
+      '<div class="stitle" style="margin-top:16px">검사 확인</div>'+checkFields(['sphere','jcc','color'])+'<button type="button" class="btn small ghost" onclick="reviewOptional()">검사자 판단: 미확인 선택검사 해당 없음</button>'+acuityFields('corrected',S.corrected,'교정시력')+(S.va.distanceCm!==''?'<button type="button" class="btn small ghost" id="copyCorrectedDistance" onclick="copyExamDistance(null,\'corrected_distanceCm\')">동일 거리에서 검사한 경우 나안 검사거리 ('+S.va.distanceCm+' cm) 사용</button><output id="distanceCopyStatus" role="status"></output>':'')+hi+
+      '<div class="fld"><label>추가 양안시 검사 범위</label><select id="binoScope">'+option('review',S.binoSkip?'not-indicated':'review','다음 단계에서 양안균형·사위 검토')+'<option value="not-indicated" '+(S.binoSkip?'selected ':'')+(!binoShortcutAllowed()?'disabled ':'')+'>검사자 판단: 양안균형·사위 모두 해당 없음</option></select></div><div class="hint">'+(binoShortcutAllowed()?'두 검사 모두 해당 없다고 명시 선택하면 추가 양안시 단계를 생략합니다. 보류 또는 미확인은 검사를 완료한 것으로 기록하지 않습니다.':'문진의 확인 후보나 기존 검사 기록이 있어 양안시 검토 단계에서 직접 확인하세요.')+'</div>';
   }
 
   if(id==='binocular'){
@@ -319,6 +324,7 @@ function selectCheck(id,value,optional){return '<select id="'+id+'">'+option('',
 function reviewOptional(){for(const k of ['jcc','color']){const e=document.getElementById('check_'+k);if(e&&!e.value&&!S.detail.trials.some(t=>BVBasicDetail.requiredCheck[t.kind]===k))e.value='not-indicated'}}
 function checkFields(names){var labels={sphere:'운무·구면 확인',jcc:'난시 정밀 확인',color:'적녹 확인',balance:'양안균형'};return '<div class="frow">'+names.map(k=>'<div class="fld"><label>'+labels[k]+'</label>'+selectCheck('check_'+k,S.checks[k],k!=='sphere')+'</div>').join('')+'</div>'}
 function acuityFields(prefix,obj,label){return '<div class="frow">'+Object.keys(obj).map(k=>'<div class="fld"><label>'+label+' '+({R:'우안',L:'좌안',B:'양안',distanceCm:'검사 거리 (cm)'}[k])+'</label><input id="'+prefix+'_'+k+'" inputmode="decimal" value="'+obj[k]+'"></div>').join('')+'</div>'}
+function copyExamDistance(from,to){var v=from?g(from):S.va.distanceCm,n=Number(v),out=document.getElementById('distanceCopyStatus');if(!v||!Number.isFinite(n)||n<1||n>2000){if(out)out.textContent='실제 검사거리를 먼저 입력하세요.';return}document.getElementById(to).value=String(n);if(out)out.textContent='같은 검사거리 '+n+' cm를 입력했습니다. 실제 사용 거리와 일치하는지 확인하세요.';}
 function collectAcuity(prefix,obj){for(const k of Object.keys(obj))obj[k]=g(prefix+'_'+k)}
 function chk(id,label){return '<label class="chk"><input type="checkbox" id="'+id+'" '+(S.risk.indexOf(id)>=0?'checked':'')+'> '+label+'</label>';}
 
@@ -346,12 +352,13 @@ function collect(id){
     // 근용 검사 범위는 검사자 판단으로만 설정합니다.
     S.risk=['r_va','r_dip','r_field','r_pain','r_dm'].filter(function(k){return gc(k)||S.intakeForm?.risk.includes(k);});
     S.intakeRiskReviewed=!!(S.intakeForm&&gc('intakeRiskReviewed'));
+    if(S.binoSkip&&!binoShortcutAllowed())setBinoScope(false);
   } else if(id==='lensmeter'){
     ['R','L'].forEach(function(s){S.lm[s].S=g('lm_'+s+'_S');S.lm[s].C=g('lm_'+s+'_C');S.lm[s].A=g('lm_'+s+'_A');});
     S.lm.R.PD=g('lm_PD'); S.lm.R.ADD=g('lm_ADD');
   } else if(id==='va'){ collectAcuity('va',S.va);if(S.hasGlasses==='yes')collectAcuity('habitual',S.habitual);
   } else if(id==='objective'){ S.objectiveMethod=g('objectiveMethod'); ['R','L'].forEach(function(s){S.obj[s].S=g('obj_'+s+'_S');S.obj[s].C=g('obj_'+s+'_C');S.obj[s].A=g('obj_'+s+'_A');});
-  } else if(id==='subjective'){ ['R','L'].forEach(function(s){S.subj[s].S=g('subj_'+s+'_S');S.subj[s].C=g('subj_'+s+'_C');S.subj[s].A=g('subj_'+s+'_A');}); S.subj.vd=g('subj_vd');['sphere','jcc','color'].forEach(k=>S.checks[k]=g('check_'+k));collectAcuity('corrected',S.corrected);
+  } else if(id==='subjective'){ ['R','L'].forEach(function(s){S.subj[s].S=g('subj_'+s+'_S');S.subj[s].C=g('subj_'+s+'_C');S.subj[s].A=g('subj_'+s+'_A');}); S.subj.vd=g('subj_vd');['sphere','jcc','color'].forEach(k=>S.checks[k]=g('check_'+k));collectAcuity('corrected',S.corrected);if(!setBinoScope(g('binoScope')==='not-indicated')){alert('기존 양안 검사값 또는 문진 확인 후보가 있어 추가 검토 단계를 유지하세요.');return false;}
   } else if(id==='binocular'){ S.bino.pD=g('b_pD'); S.bino.pN=g('b_pN'); S.checks.balance=g('check_balance');S.binoReview=g('b_status');if(S.bino.pD!==''||S.bino.pN!=='')S.binoReview='observed';
   } else if(id==='add'){ S.add=g('a_add');S.nearReview=g('nearReview');collectAcuity('nearVA',S.nearVA); }
 }
@@ -403,9 +410,9 @@ function preset(kind){
     S.va={R:'0.15',L:'0.15'}; S.add='+1.00'; S.bino={pD:'+1',pN:'+3'};
   }
   for(const group of [S.obj,S.subj,S.lm])for(const eye of ['R','L'])if(group[eye].S!==''&&group[eye].C==='')group[eye].C='0';
-  S.va.distanceCm='400';S.objectiveMethod='autoref';S.corrected={R:'1.0',L:'1.0',B:'1.0',distanceCm:'400'};
+  S.va.distanceCm='200';S.objectiveMethod='autoref';S.corrected={R:'1.0',L:'1.0',B:'1.0',distanceCm:'200'};
   S.checks={sphere:'performed',jcc:'performed',color:'performed',balance:'performed'};
-  if(S.hasGlasses==='yes')S.habitual={R:'0.7',L:'0.8',distanceCm:'400'};
+  if(S.hasGlasses==='yes')S.habitual={R:'0.7',L:'0.8',distanceCm:'200'};
   if(S.presby){S.nearVA={B:'0.8',distanceCm:'40'};S.nearReview='performed'}
   idx=0; render();
 }
@@ -415,3 +422,4 @@ window.BV_EXAM_NEXT=()=>{const url=BVBasicUI.nextUrl();if(url)return url;alert('
 <script>if(!window.BV_EXAM_STATION){const s=document.createElement('script');s.src='/assets/bv-nav.js';document.body.append(s);}</script>
 </body>
 </html>
+

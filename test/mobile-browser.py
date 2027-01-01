@@ -340,11 +340,15 @@ try:
         chart.get_by_role("button",name="검안실 홈",exact=True).wait_for()
         # The standalone demo can rehearse a whole chart without falsely marking the values as measured.
         chart.locator("#demoCalibration").click()
-        assert chart.locator("#widthMm").input_value()=="52.9" and chart.locator("#distanceCm").input_value()=="400"
+        assert chart.locator("#widthMm").input_value()=="52.9" and chart.locator("#distanceCm").input_value()=="200"
         assert chart.locator("#luminance").input_value()==""
         chart.locator("#demoCalibrationStatus").filter(has_text="실제 사각형 크기·거리·휘도를 측정한 값이 아닙니다.").wait_for()
         chart.locator("#calibrate").click()
         chart.locator("#calInfo").filter(has_text="가상 시연").wait_for()
+        chart.locator("#rangeInfo").filter(has_text="현재 화면에서 표시 가능한 명목 logMAR").wait_for()
+        chart.locator("#level").select_option("0")
+        assert chart.locator("#present").is_disabled()
+        chart.locator("#level").select_option("5")
         chart.locator("#present").click()
         chart.locator("#target").wait_for()
         chart.locator("[data-response=unsure]").click()
@@ -646,3 +650,4 @@ try:
 finally:
     server.shutdown()
     portable.cleanup()
+

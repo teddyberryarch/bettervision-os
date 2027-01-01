@@ -509,3 +509,13 @@ test('browser proof script uses independent standard fetch and sends exact respo
  ctx.window.location.href='https://wrong.example.test';vm.runInNewContext(browserProofScript(target,'other'),ctx);
  assert.equal(JSON.parse(sent[1]).code,'P04');
 });
+
+test('compact chart range respects native pixel density and viewport at measured distance',()=>{
+ const c={widthMm:52.9,heightMm:52.9,distanceCm:200,dpr:1,luminance:null};
+ const levels=C.renderableLevels(c,600,400);
+ assert.ok(levels.includes(5));assert.ok(!levels.includes(0));
+ assert.ok(C.renderableLevels({...c,dpr:2},600,400).includes(0));
+ assert.ok(C.renderableLevels({...c,distanceCm:150},600,400)[0]>=levels[0]);
+ assert.ok(C.renderableLevels(c,100,100).length<levels.length);
+});
+

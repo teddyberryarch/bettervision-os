@@ -338,6 +338,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             post(staff,'/api/measure/sessions/'+str(sess)+'/result',{'pd':64,'face_width':140,'ear_depth':110,'method':'manual','confidence':1},201)
             raw=subprocess.check_output(['node','-e',"const F=require('./test/fixtures/basic-exam'); process.stdout.write(JSON.stringify(F.fixture()))"],cwd=ROOT,text=True)
             fixture=json.loads(raw)
+            fixture["unaided"]["distanceCm"]=200;fixture["corrected"]["distanceCm"]=200
             exam_ui=exam_staff.new_page();exam_ui.on('pageerror',lambda e:errors.append(str(e)))
             exam_ui.goto(base+'/apps/exam/?role=exam&customer='+str(cid));exam_ui.get_by_role('heading',name=name+'님',exact=True).wait_for()
             def enter_exam(fresh):
@@ -362,12 +363,17 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
                         exam_ui.locator('#nextBtn').click()
                     else:
                         for field in ('sphere','jcc','color'):exam_ui.locator('#check_'+field).select_option(fixture['checks'][field])
-                        for k,v in fixture['corrected'].items():exam_ui.locator('#corrected_'+k).fill(str(v))
+                        for k,v in fixture['corrected'].items():
+                            if k!='distanceCm':exam_ui.locator('#corrected_'+k).fill(str(v))
+                        exam_ui.locator('#copyCorrectedDistance').click()
+                        assert exam_ui.locator('#corrected_distanceCm').input_value()=='200'
+                        if not fresh:exam_ui.locator('#binoScope').select_option('not-indicated')
                 exam_ui.locator('#nextBtn').click()
-                exam_ui.locator('#check_balance').select_option(fixture['checks']['balance'])
-                exam_ui.locator('#b_status').select_option(fixture['binocular']['status'])
-                exam_ui.locator('#nextBtn').click()
-                assert exam_ui.locator('#examProgressCount').inner_text()=='현재 6 / 6단계'
+                if fresh:
+                    exam_ui.locator('#check_balance').select_option(fixture['checks']['balance'])
+                    exam_ui.locator('#b_status').select_option(fixture['binocular']['status'])
+                    exam_ui.locator('#nextBtn').click()
+                assert exam_ui.locator('#examProgressCount').inner_text()==('현재 6 / 6단계' if fresh else '현재 5 / 5단계')
                 assert exam_ui.locator('#examRecordState').inner_text()=='미저장'
                 exam_ui.locator('#basicVerify').check()
                 assert exam_ui.locator('#basicFinal').is_enabled()
@@ -409,6 +415,8 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             with exam_ui.expect_response(lambda r:r.url.endswith(visit) and r.request.method=='POST') as review_response:
                 exam_ui.get_by_role('button',name='검안 기록 저장',exact=True).click()
             assert review_response.value.status==201
+            review_basic=review_response.value.json()['visits'][0]['record']['basic']
+            assert review_basic['checks']['balance']=='not-indicated' and review_basic['binocular']['status']=='not-indicated'
             review=review_response.value.json()['receipt'];assert not review['exam_id'] and review['id']!=rx['receipt']['id']
             exam_ui.locator('#examRecordState').filter(has_text='검사 기록 저장 · 기존 도수 유지').wait_for()
             exam_ui.get_by_role('link',name='다음 검사 고객 선택').click()
@@ -596,3 +604,4 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
         server.terminate()
         try: server.wait(timeout=10)
         except subprocess.TimeoutExpired: server.kill();server.wait()
+

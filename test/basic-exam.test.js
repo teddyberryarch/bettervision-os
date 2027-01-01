@@ -65,3 +65,12 @@ test('v3 intake reference and reviewed unknown risk are structured; earlier form
  const prior=fixture();prior.format=B.format2;delete prior.intakeRef;delete prior.intakeRiskReviewed;delete prior.detail;delete prior.selfRefs;assert.equal(B.normalize(prior).format,'BV-BASIC-2');
  const v3=fixture();v3.format=B.format3;delete v3.detail;delete v3.selfRefs;assert.equal(B.normalize(v3).format,'BV-BASIC-3');
 });
+
+test('binocular shortcut must be explicit and never hide measured or deferred evidence',()=>{
+ const B=require('../public/assets/basic-exam-core');
+ assert.equal(B.canSkipBinocular({balance:'',phoria:null,far:'',near:''}),true);
+ for(const options of [{reviewRequired:true},{balance:'performed'},{phoria:'deferred'},{far:0},{near:'0'},{detail:{trials:[{kind:'balance'}]}},{detail:{functional:[{}]}}]){
+  assert.equal(B.canSkipBinocular({balance:'',phoria:null,far:'',near:'',...options}),false);
+ }
+});
+
