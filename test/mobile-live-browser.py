@@ -395,12 +395,15 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             return_desk.locator(review_sel).wait_for();assert '미확정' in return_desk.locator(review_sel).inner_text() and '확정' in return_desk.locator(final_sel).inner_text()
             return_desk.locator(review_sel).click();return_desk.get_by_text('검안 원본 #'+str(review['id']),exact=True).wait_for()
             assert return_desk.locator('#journeyOrder').input_value()=='new' and return_desk.locator('details[data-exam-visit="'+str(review['id'])+'"]').count()==0
+            assert return_desk.get_by_text('선택한 검안이 미확정이거나 원본 없음 · 확정 후 가공',exact=False).is_visible()
+            assert return_desk.locator('button[data-action^="open:/master-order.html"]').count()==0
             assert return_desk.locator('section.card').filter(has=return_desk.get_by_role('heading',name='실제 매장 검안',exact=True)).get_by_text('검사 기록 #'+str(review['id'])+' · 미확정',exact=True).is_visible()
             return_desk.goto(base+'/apps/store/');return_desk.locator(final_sel).wait_for();return_desk.locator(final_sel).click()
             return_desk.get_by_text('검안 원본 #'+str(rx['receipt']['id']),exact=True).wait_for()
             original=return_desk.locator('details[data-exam-visit="'+str(rx['receipt']['id'])+'"]')
             original.locator('summary').click();original.get_by_text('SPH -2 D · CYL 0 D · AX —',exact=True).wait_for()
             assert return_desk.locator('#journeyOrder').input_value()=='new'
+            assert return_desk.locator('button[data-action="open:/master-order.html?customer='+str(cid)+'&visit='+str(rx['receipt']['id'])+'"]').is_visible()
             return_desk.close();exam_ui.close();exam_staff.close()
             order=post(staff,'/api/workorders',{'customer_id':cid,'sku':'CL-M','lens':'단초점'},201)['workorder']
             def assert_progress(status):

@@ -15,24 +15,24 @@ const BVCustomerJourney=(()=>{
   const pair=matches.length===1?matches[0]:null,order=pair?by(orders,pair.record?.order):null;
   return order?{order:order.id,pair:pair.id}:{order:'new',pair:null};
  }
- function derive(d,selection,today=day(new Date()),pairId=null){
+ function derive(d,selection,today=day(new Date()),pairId=null,explicitVisitId=null){
   const orders=rows(d,'orders'),visits=rows(d,'visits'),pairs=rows(d,'pairs'),cid=d.customer.id;
   const order=selection==='new'?null:selection!=null?by(orders,selection):latest(orders);
   const orderPairs=order?pairs.filter(p=>p.record.order===order.id):[];
   const pair=pairId!=null?by(orderPairs,pairId):latest(orderPairs);
   const visitId=pair?.record.visit??order?.calc?.master?.visit;
-  const newest=latest(visits),visit=order?by(visits,visitId):newest;
+  const newest=latest(visits),explicit=!order&&explicitVisitId!==null,visit=order?by(visits,visitId):explicit?by(visits,explicitVisitId):newest;
   const final=!!(visit?.exam_id&&visit.record?.final);
   const fit=order?(pair?.record.fitting?by(rows(d,'fittings'),pair.record.fitting):latest(rows(d,'fittings').filter(f=>f.workorder_id===order.id))):null;
   const size=latest(rows(d,'sizes')),pos=order?latest(rows(d,'pos').filter(x=>x.order_id===order.id&&!x.void_at)):null;
   const care=pair?.record.care?by(rows(d,'cares'),pair.record.care):null;
   const eyewear=link('eyewear.html',{customer:cid,...(pair?{pair:pair.id}:order?{order:order.id,...(final?{visit:visit.id}:{})}: {})});
-  const master=link('master-order.html',{customer:cid,...(final?{visit:visit.id}:{}),...(order?{order:order.id}:{})});
+  const master=explicit&&!final?null:link('master-order.html',{customer:cid,...(final?{visit:visit.id}:{}),...(order?{order:order.id}:{})});
   const stages=[
    {label:'고객 등록 · 동의',state:'done',detail:'고객 #'+cid,href:link('profile.html',{id:cid})},
    {label:'안면 측정',state:size?'done':'pending',detail:size?'최근 유효 측정 #'+size.id+' · '+day(size.measured_at)+' · 얼굴 폭 '+size.face_width+' mm (고객 공통)':'유효 측정 기록 없음',href:link('measure.html',{customer:cid})},
    {label:'검안',state:final?'done':visit?'review':'pending',detail:final?'확정 기록 #'+visit.id:visit?'기록 #'+visit.id+' · 미확정':order?'지시서에 확정 검안 연결 없음':'확정 검안 없음',href:link('exam.html',{customer:cid})},
-   {label:'제품 · 가공 지시',state:order?'done':'pending',detail:order?'#'+order.id+' · '+order.frame+' / '+(order.lens||'렌즈 미기록')+(order.calc?.master?' · 등록 상품':' · 기존 지시서'):'등록 상품과 실측값으로 지시서 발행',href:master},
+   {label:'제품 · 가공 지시',state:order?'done':'pending',detail:order?'#'+order.id+' · '+order.frame+' / '+(order.lens||'렌즈 미기록')+(order.calc?.master?' · 등록 상품':' · 기존 지시서'):explicit&&!final?'선택한 검안이 미확정이거나 원본 없음 · 확정 후 가공':'등록 상품과 실측값으로 지시서 발행',href:master},
    {label:'피팅',state:fit?'done':'pending',detail:fit?'피팅 #'+fit.id:'연결된 피팅 기록 없음',href:order?link('fit.html',{customer:cid,order:order.id}):null},
    {label:'인도 · 안경 등록',state:pair?'done':'pending',detail:pair?'안경 #'+pair.id+' · '+pair.day:'연결된 인도 기록 없음',href:order?eyewear:null},
   ];

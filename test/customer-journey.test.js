@@ -35,3 +35,13 @@ test('handover and followup attach only to selected pair; POS is reference only'
  assert.deepEqual(J.followupSelection(d,'pair',999),{order:'new',pair:null});
  d.pairs[2].record.care=51;assert.deepEqual(J.followupSelection(d,'care',51),{order:'new',pair:null});
  });
+
+test('explicit EXAM handoff selects the exact confirmed original, not the most recent record, and holds unconfirmed or missing originals',()=>{
+ const d={...base(),visits:[{id:1,exam_id:2,record:{final:rx}},{id:3,exam_id:null,record:{objective:rx}},{id:5,exam_id:6,record:{final:rx}}],orders:[{id:10,frame:'M',calc:{master:{visit:5}}}]};
+ const pick=id=>J.derive(d,'new','2027-01-02',null,id);
+ assert.equal(pick(1).visit.id,1);assert.equal(pick(1).master,'master-order.html?customer=31&visit=1');
+ assert.equal(pick(3).visit.id,3);assert.equal(pick(3).master,null);assert.equal(pick(3).stages[3].href,null);
+ assert.equal(pick(999).visit,null);assert.equal(pick(999).master,null);
+ assert.equal(J.derive(d,10,'2027-01-02',null,1).visit.id,5);
+ assert.equal(J.derive(d,'new').visit.id,5);
+});
