@@ -14,9 +14,13 @@ const Optics=(()=>{
   return {pd,fw:fw>=90&&fw<=200?fw:null,l,r,pts,edges};
  }
  function read(faces,w,h){
-  if(!faces?.length)throw Error('얼굴을 찾지 못했습니다. 밝은 곳에서 정면을 찍어 주세요.');
+  if(!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0)throw Error('사진 크기를 확인할 수 없습니다.');
+  if(!Array.isArray(faces)||!faces.length)throw Error('얼굴을 찾지 못했습니다. 밝은 곳에서 정면을 찍어 주세요.');
   if(faces.length!==1)throw Error('한 명만 나오도록 촬영해 주세요.');
-  const px=i=>({x:faces[0][i]?.x*w,y:faces[0][i]?.y*h});
+  // Do not let missing nose/eyelid data bypass pose and open-eye guards via NaN.
+  const required=[469,471,474,476,234,454,1,159,145,386,374],face=faces[0];
+  if(!Array.isArray(face)||!required.every(i=>{const p=face[i];return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1}))throw Error('얼굴 기준점이 충분하지 않습니다. 다시 촬영하거나 직접 표시하세요.');
+  const px=i=>({x:face[i].x*w,y:face[i].y*h});
   const iris=[[px(469),px(471)],[px(474),px(476)]].map(t=>t.sort((a,b)=>a.x-b.x)).sort((a,b)=>a[0].x-b[0].x);
   const edges=[px(234),px(454)].sort((a,b)=>a.x-b.x);
   if(edges[0].x<.015*w||edges[1].x>.985*w||Math.abs(px(1).x-center(...edges).x)>distance(...edges)*.09)throw Error('양쪽 얼굴이 보이도록 정면을 향해 주세요.');

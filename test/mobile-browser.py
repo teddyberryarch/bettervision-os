@@ -563,6 +563,35 @@ try:
         assert not camera_errors,camera_errors
         print("camera lifecycle: denied / cancelled late grant / angle change / capture / manual fallback / wear stop PASS (synthetic only)")
         camera_ctx.close()
+        # The downloaded model is replaced only inside this test by deterministic landmark output.
+        # Test successful calculation and fail-closed invalid geometry, not real model accuracy.
+        auto_ctx=browser.new_context(viewport={"width":1024,"height":900})
+        auto_ctx.route("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs",lambda route:route.fulfill(status=200,content_type="application/javascript",headers={"access-control-allow-origin":"*"},body="export const FilesetResolver={forVisionTasks:async()=>({})};export const FaceLandmarker={createFromOptions:async()=>({detect:()=>({faceLandmarks:globalThis.__bvTestFaces})})};"))
+        auto_page=auto_ctx.new_page();auto_api=[]
+        auto_page.on("request",lambda r:auto_api.append(r.url) if "/api/" in r.url else None)
+        auto_page.goto(origin+"/apps/customer/scan.html?demo=1")
+        geometry=[[469,148,180],[471,164,180],[474,234,180],[476,250,180],[234,104,180],[454,296,180],[1,200,200],[159,156,174],[145,156,186],[386,242,174],[374,242,186]]
+        def landmarks(missing=None):
+            points=[None]*478
+            for idx,x,y in geometry:
+                if idx!=missing:points[idx]={"x":x/400,"y":y/400}
+            return [points]
+        auto_page.evaluate("faces=>{window.__bvTestFaces=faces}",landmarks())
+        auto_page.locator("#picker").set_input_files({"name":"synthetic-auto.png","mimeType":"image/png","buffer":raw_png})
+        auto_page.locator("#result").wait_for()
+        assert auto_page.locator("#pd").inner_text()=="62.9 mm"
+        assert auto_page.locator("#fw").inner_text()=="140 mm"
+        assert auto_page.get_by_role("button",name="이 얼굴 폭으로 테 후보 확인").is_visible()
+        auto_page.locator("#erase").click()
+        auto_page.evaluate("faces=>{window.__bvTestFaces=faces}",landmarks(1))
+        auto_page.locator("#picker").set_input_files({"name":"synthetic-incomplete.png","mimeType":"image/png","buffer":raw_png})
+        auto_page.get_by_text("얼굴 기준점이 충분하지 않습니다.",exact=False).wait_for()
+        assert auto_page.locator("#result").is_hidden() and auto_page.locator("#pd").inner_text()==""
+        assert auto_page.locator("#mark").is_visible()
+        assert auto_page.get_by_role("button",name="이 얼굴 폭으로 테 후보 확인").count()==0
+        assert not auto_api,auto_api
+        print("automatic landmark path: valid synthetic geometry accepted and missing nose refused without output PASS (model stub)")
+        auto_ctx.close()
         # Three distinct install IDs, icons and entry URLs; only live pages advertise a manifest.
         origin=f"http://127.0.0.1:{server.server_port}"
         context=browser.new_context()

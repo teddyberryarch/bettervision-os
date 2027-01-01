@@ -13,6 +13,23 @@ test('completed showcase follows the synthetic seven-stage journey without authe
  assert.equal(pro.demoStage,7);assert.equal(pro.demoOrder.id,customer.demoOrder.id);assert.equal(pro.demoProfessional.length,2);
  const clean=M.demo();await clean.request(p.staffLogin,{});assert.equal((await clean.request(M.visitPath(101))).demoStage,0);
 });
+test('automatic camera landmarks require every original quality-control point before reporting a reference value',()=>{
+ const O=require('../public/assets/scan/measure');
+ const landmarks=[];
+ for(const [i,x,y] of [[469,148,180],[471,164,180],[474,234,180],[476,250,180],[234,104,180],[454,296,180],[1,200,200],[159,156,174],[145,156,186],[386,242,174],[374,242,186]])landmarks[i]={x:x/400,y:y/400};
+ const good=O.read([landmarks],400,400);
+ assert.ok(Math.abs(good.pd-62.8875)<1e-8);assert.ok(Math.abs(good.fw-140.4)<1e-8);
+ for(const n of [469,471,474,476,234,454,1,159,145,386,374]){
+  const missing=landmarks.slice();delete missing[n];assert.throws(()=>O.read([missing],400,400),/얼굴 기준점이 충분하지 않습니다/);
+  const outside=landmarks.slice();outside[n]={x:1.01,y:.5};assert.throws(()=>O.read([outside],400,400),/얼굴 기준점이 충분하지 않습니다/);
+ }
+ assert.throws(()=>O.read([landmarks],0,400),/사진 크기/);
+ assert.throws(()=>O.read([landmarks],400,Infinity),/사진 크기/);
+ assert.throws(()=>O.read([landmarks,landmarks],400,400),/한 명만/);
+ assert.throws(()=>O.read([],400,400),/얼굴을 찾지 못했습니다/);
+ const closed=landmarks.slice();closed[159]={x:156/400,y:179/400};closed[145]={x:156/400,y:180/400};
+ assert.throws(()=>O.read([closed],400,400),/눈을 뜬 상태/);
+});
 test('native role entry and exact allowlist keep customer, PRO and EXAM scopes distinct',()=>{
  const origin='https://pilot.example.test',{pilotPath}=require('../mobile/pilot-connection');
  assert.equal(nativeHomePath('customer'),'/apps/customer/');assert.equal(nativeHomePath('store'),'/apps/store/');
