@@ -314,7 +314,7 @@ jobs:
           import json, os, pathlib
           p=pathlib.Path('pilot-release/MANIFEST.json')
           m=json.loads(p.read_text('utf-8'))
-          assert m['sourceCommit']==os.environ['GITHUB_SHA'] and m['version']=='0.39.0'
+          assert m['sourceCommit']==os.environ['GITHUB_SHA'] and m['version']=='0.50.0'
           assert m['deviceInstallationVerified'] is False
           m['androidEmulatorPilotVerified']=True
           m['androidEmulatorRun']=os.environ['GITHUB_RUN_ID']
@@ -330,7 +330,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: BETTERVISION-PILOT-0.39.0-four-apps
+          name: BETTERVISION-PILOT-0.50.0-four-apps
           path: pilot-release/
           if-no-files-found: error
           compression-level: 0
@@ -436,7 +436,7 @@ jobs:
           text = " ".join(labels)
           role = sys.argv[2]
           expected = "BETTERVISION PRO" if role == "store" else "BETTERVISION"
-          assert "격리 파일럿" in text and "0.39.0" in text, "native pilot toolbar absent"
+          assert "격리 파일럿" in text and "0.50.0" in text, "native pilot toolbar absent"
           assert "파일럿 · 로그인 전" in text, "anonymous verified web pilot not reached"
           assert expected in labels or (role == "store" and expected in text), "role brand absent"
           if role == "customer": assert "BETTERVISION PRO" not in text, "wrong role"
@@ -522,6 +522,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: bettervision-0.39-pilot-android-runtime-evidence
+          name: bettervision-0.50-pilot-android-runtime-evidence
           path: ${{ runner.temp }}/bv-runtime-out
           if-no-files-found: warn

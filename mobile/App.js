@@ -6,7 +6,7 @@ import Constants from 'expo-constants';
 import {fetch as expoFetch} from 'expo/fetch';
 import PilotBrowserCheck from './PilotBrowserCheck';
 import demoHtml from './demo.generated';
-import {nativeHomeScript} from './native-nav';
+import {nativeHomePath,nativeAllowedPath,nativeHomeScript} from './native-nav';
 import {verifyPilotConnection,pilotPath,pilotErrorCode} from './pilot-connection';
 
 const config=Constants.expoConfig?.extra||{};
@@ -14,9 +14,8 @@ const role=config.role==='store'?'store':'customer';
 const origin=config.pilot||'';
 const demo=!origin;
 const buildVersion=Constants.expoConfig?.version||'개발본';
-const entry=origin+'/mobile.html?role='+role;
-const customerRoutes=new Set(['/mobile.html','/customer-chart.html','/customer-access.html','/activate-account.html','/scan.html']);
-const staffRoutes=new Set(['/mobile.html','/profile.html','/measure.html','/scan.html','/exam.html','/master-order.html','/workorder.html','/fit.html','/eyewear.html','/customer-enrollment.html','/store.html','/pos-connector.html','/flow.html','/counter.html','/quote.html','/login.html','/activate-account.html','/chart.html','/chart-display.html','/frames.html','/rx.html','/equipment.html','/catalog.html']);
+const homePath=nativeHomePath(role);
+const entry=origin+homePath;
 
 export default function App(){
  const web=useRef(null),[canBack,setCanBack]=useState(false),[onLegacy,setOnLegacy]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0),[verified,setVerified]=useState(demo),[browserCheck,setBrowserCheck]=useState(false);
@@ -37,9 +36,9 @@ export default function App(){
  useEffect(()=>{const s=BackHandler.addEventListener('hardwareBackPress',()=>{if(canBack){web.current?.goBack();return true}return false});return ()=>s.remove()},[canBack]);
  const allow=({url})=>{
   if(demo)return url==='about:blank'||url.startsWith('data:text/html');
-  return (role==='store'?staffRoutes:customerRoutes).has(pilotPath(origin,url));
+  return nativeAllowedPath(role,pilotPath(origin,url));
  };
- const home=()=>{if(error||!verified)return;web.current?.injectJavaScript(nativeHomeScript({demo,entry,resume:role==='store'}))};
+ const home=()=>{if(error||!verified)return;web.current?.injectJavaScript(nativeHomeScript({demo,entry,role,resume:role==='store'}))};
  return <SafeAreaProvider><SafeAreaView style={styles.root} edges={['top','bottom','left','right']}>
   <StatusBar barStyle="dark-content" backgroundColor="#F2F4F6"/>
   <View style={styles.toolbar}>
@@ -51,7 +50,7 @@ export default function App(){
   {!verified&&!error?<View style={styles.wait}><Text>격리 파일럿 연결 확인 중…</Text></View>:null}
   {browserCheck&&!verified&&!error?<PilotBrowserCheck key={'verify-'+reload} origin={origin} fingerprint={config.pilotFingerprint} onFinish={(ok,code)=>{setBrowserCheck(false);if(ok){console.info('[BV Pilot] verified by WebView');setVerified(true)}else pilotFailure(code)}}/>:null}
   {verified?<WebView key={reload} ref={web} source={source} style={styles.web} originWhitelist={['*']} onShouldStartLoadWithRequest={allow}
-   onNavigationStateChange={s=>{setCanBack(s.canGoBack);const path=pilotPath(origin,s.url);setOnLegacy(!demo&&path!==null&&path!=='/mobile.html')}} javaScriptEnabled domStorageEnabled cacheEnabled={false}
+   onNavigationStateChange={s=>{setCanBack(s.canGoBack);const path=pilotPath(origin,s.url);setOnLegacy(!demo&&path!==null&&path!==homePath)}} javaScriptEnabled domStorageEnabled cacheEnabled={false}
    allowFileAccess={false} allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false} mixedContentMode="never"
    sharedCookiesEnabled={false} thirdPartyCookiesEnabled={false} setSupportMultipleWindows={false}
    mediaPlaybackRequiresUserAction onError={()=>setError('앱 화면을 열지 못했습니다. 연결 또는 파일럿 URL을 확인하세요.')}

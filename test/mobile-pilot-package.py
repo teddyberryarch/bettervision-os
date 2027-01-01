@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as t:
         ipa = d / f'bettervision-{role}-pilot-ios-device-unsigned' / f'bettervision-{role}-ios-device-unsigned.ipa'
         ipa.parent.mkdir()
         with zipfile.ZipFile(ipa, 'w') as z:
-            z.writestr('Payload/Fixture.app/Info.plist', plistlib.dumps({'CFBundleIdentifier':bundle,'CFBundleShortVersionString':'0.39.0','CFBundleSupportedPlatforms':['iPhoneOS'],'CFBundleExecutable':'Fixture'}))
+            z.writestr('Payload/Fixture.app/Info.plist', plistlib.dumps({'CFBundleIdentifier':bundle,'CFBundleShortVersionString':'0.50.0','CFBundleSupportedPlatforms':['iPhoneOS'],'CFBundleExecutable':'Fixture'}))
             z.writestr('Payload/Fixture.app/Fixture', 'fixture only')
             z.writestr('Payload/Fixture.app/main.jsbundle', 'fixture only')
     args=[sys.executable,str(root/'mobile/scripts/package-pilot.py'),str(d),str(d/'out'),'a'*40]

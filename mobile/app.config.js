@@ -1,5 +1,5 @@
 const role=process.env.BV_ROLE==='store'?'store':'customer';
-const version='0.39.0';
+const version='0.50.0';
 const {isPilotOrigin}=require('./pilot-connection');
 const requestedMode=(process.env.BV_BUILD_MODE||'').trim();
 const releaseFlag=(process.env.BV_PILOT_RELEASE||'').trim();

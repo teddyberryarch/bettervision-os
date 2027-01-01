@@ -122,3 +122,5 @@ iOS 내부 배포는 등록된 기기와 Apple 서명 자격이 필요. 대표 �
 - `Mobile MVP` 수동 실행: 모바일 개발 브랜치에서 build_mode=demo 또는 pilot, platform=both/android/ios, ios_target=device(미서명 IPA) 또는 simulator 선택. iOS runner 기본은 기존 실기기용 빌드 성공 이력이 있는 Intel 러너. pilot에는 별도 HTTPS origin 및 비밀값이 아닌 파일럿 DB UUID를 입력한다. 운영 URL, 누락·불일치 마커, 데모와 파일럿 설정 혼용 시 컴파일 전에 중단한다. 일반 push의 빌드 트리거는 오프라인 모드만 사용.
 - 개발용 네이티브 버전 0.33.0. Android 패키지 ID·버전·APK 서명, iOS bundle ID·버전·SDK·아키텍처를 빌드 후 확인한다. 아티팩트 이름에 demo/pilot 구분을 포함한다. 실제 서명·설치·TrueDepth 동작을 보장하지 않는다.
 - Android 런타임 smoke 수동 실행의 apk_run에는 방금 성공한 Mobile MVP 두 앱 오프라인 데모 산출물의 run ID를 지정한다. 이전 APK를 고정 참조하지 않는다. 대상 실행의 개발 브랜치·워크플로·성공·두 산출물 존재를 확인한 후 에뮬레이터에 설치한다.
+
+- 0.50 설치 후보: 소비자 `/apps/customer/`, PRO `/apps/store/` 독립 홈으로 진입. PRO에서 검안 스테이션 `/apps/exam/`을 열 수 있으나 네이티브 홈은 PRO로 돌아오며 진행 중인 웹 작업은 이동을 거부할 수 있음. 이전 운영 도구는 명시 경로만 허용. 실제 기기 검증 및 서명은 별도.

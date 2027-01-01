@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),M=require('../public/assets/mobile-core');
 const P=require('../public/assets/previsit-core'),S=require('../public/assets/self-evidence-core'),C=require('../public/assets/chart-core');
-const vm=require('node:vm'),{nativeHomeScript}=require('../mobile/native-nav');
+const vm=require('node:vm'),{nativeHomePath,nativeAllowedPath,nativeHomeScript}=require('../mobile/native-nav');
 test('completed showcase follows the synthetic seven-stage journey without authenticating anyone',async()=>{
  const mock=M.demo({completed:true}),p=M.paths;
  await assert.rejects(mock.request(p.me),/로그인/);await assert.rejects(mock.request(p.staffCustomerList),/로그인/);
@@ -13,14 +13,24 @@ test('completed showcase follows the synthetic seven-stage journey without authe
  assert.equal(pro.demoStage,7);assert.equal(pro.demoOrder.id,customer.demoOrder.id);assert.equal(pro.demoProfessional.length,2);
  const clean=M.demo();await clean.request(p.staffLogin,{});assert.equal((await clean.request(M.visitPath(101))).demoStage,0);
 });
-test('native Home preserves current app document; only legacy pilot routes fall back to approved origin',()=>{
- const entry='https://pilot.example.test/mobile.html?role=customer';let homes=0,urls=[];
- const ctx={window:{BVNativeHome:()=>{homes++}},location:{replace:v=>urls.push(v)}};
- for(const demo of [true,false])assert.equal(vm.runInNewContext(nativeHomeScript({demo,entry}),ctx),true);
+test('native role entry and exact allowlist keep customer, PRO and EXAM scopes distinct',()=>{
+ const origin='https://pilot.example.test',{pilotPath}=require('../mobile/pilot-connection');
+ assert.equal(nativeHomePath('customer'),'/apps/customer/');assert.equal(nativeHomePath('store'),'/apps/store/');
+ assert.throws(()=>nativeHomePath('exam'));
+ for(const p of ['/apps/customer/','/apps/customer/scan.html','/customer-chart.html'])assert.equal(nativeAllowedPath('customer',pilotPath(origin,origin+p)),true);
+ for(const p of ['/apps/store/','/apps/store/scan.html','/apps/exam/','/apps/exam/scan.html','/apps/exam/exam.html','/apps/exam/chart.html','/apps/exam/chart-display.html','/exam.html']){assert.equal(nativeAllowedPath('store',pilotPath(origin,origin+p)),true);assert.equal(nativeAllowedPath('customer',p),false)}
+ for(const p of ['/apps/customer/','/apps/customer/scan.html','/apps/store/unknown','/api/mobile/pilot-status',null])assert.equal(nativeAllowedPath('store',p),false);
+ for(const url of ['https://another.example/apps/store/',origin+'/apps/store/../customer/',origin+'/apps/store/%2e%2e/customer/'])assert.equal(nativeAllowedPath('store',pilotPath(origin,url)),false);
+});
+test('native Home preserves own workflow and offline demo, returns from EXAM to PRO, honors active task refusal',()=>{
+ const entry='https://pilot.example.test/apps/store/',role='store';let homes=0,urls=[],busy=false;
+ const ctx={window:{BVNativeHome:()=>{homes++;return !busy}},location:{pathname:'/apps/store/',replace:v=>urls.push(v)}};
+ for(const demo of [true,false])assert.equal(vm.runInNewContext(nativeHomeScript({demo,entry,role}),ctx),true);
  assert.equal(homes,2);assert.deepEqual(urls,[]);
- delete ctx.window.BVNativeHome;vm.runInNewContext(nativeHomeScript({demo:true,entry}),ctx);assert.deepEqual(urls,[]);
- vm.runInNewContext(nativeHomeScript({demo:false,entry}),ctx);assert.deepEqual(urls,[entry]);
- vm.runInNewContext(nativeHomeScript({demo:false,entry,resume:true}),ctx);assert.deepEqual(urls,[entry,entry+'&resume=1']);
+ ctx.location.pathname='/apps/exam/';busy=true;vm.runInNewContext(nativeHomeScript({demo:false,entry,role,resume:true}),ctx);assert.deepEqual(urls,[]);
+ busy=false;vm.runInNewContext(nativeHomeScript({demo:false,entry,role,resume:true}),ctx);assert.deepEqual(urls,[entry+'?resume=1']);
+ delete ctx.window.BVNativeHome;vm.runInNewContext(nativeHomeScript({demo:true,entry,role}),ctx);assert.equal(urls.length,1);
+ vm.runInNewContext(nativeHomeScript({demo:false,entry,role}),ctx);assert.deepEqual(urls,[entry+'?resume=1',entry]);
 });
 test('one-time staff return hint has only navigation IDs, expires, and is scoped to the verified staff',()=>{
  const scope='staff-A',now=100000000,raw=JSON.stringify(M.makeResume({scope,page:'workflow',customer:31,order:9,followup:{kind:'pair',id:20},privateData:'not saved'},now));
@@ -363,7 +373,7 @@ test('explicit native build mode fails closed rather than silently falling back 
  for(const args of [['pilot','',''],['pilot','https://pilot.example.test',''],['demo','https://pilot.example.test',id],['demo','',id],['','',id],['unknown','','']])assert.notEqual(run(...args).status,0,args.join(','));
  const demo=run('demo','','');assert.equal(demo.status,0,demo.stderr);assert.equal(JSON.parse(demo.stdout).extra.mode,'demo');
  const pilot=run('pilot','https://pilot.example.test',id);assert.equal(pilot.status,0,pilot.stderr);
- const cfg=JSON.parse(pilot.stdout);assert.equal(cfg.extra.mode,'pilot');assert.equal(cfg.version,'0.39.0');assert.ok(!pilot.stdout.includes(id));
+ const cfg=JSON.parse(pilot.stdout);assert.equal(cfg.extra.mode,'pilot');assert.equal(cfg.version,'0.50.0');assert.ok(!pilot.stdout.includes(id));
 });
 test('explicit pinned pilot release uses the public fingerprint and refuses override or demo use',()=>{
  const {spawnSync}=require('node:child_process'),release=require('../mobile/pilot-release.json'),cwd=require('node:path').resolve(__dirname,'..');
@@ -380,8 +390,8 @@ test('native build preflight checks both role identity and live pilot proof befo
  const origin='https://isolated.example.test',fingerprint='c'.repeat(64);
  for(const role of ['customer','store']){
   const bundleId=role==='store'?'com.bettervision.pro':'com.bettervision.customer';
-  const cfg={version:'0.39.0',ios:{bundleIdentifier:bundleId},android:{package:bundleId},extra:{role,mode:'demo',pilot:'',pilotFingerprint:''}};
-  assert.deepEqual(await verifyBuild(cfg,{fetcher:()=>assert.fail('demo made network request')}),{role,mode:'demo',version:'0.39.0',bundleId});
+  const cfg={version:'0.50.0',ios:{bundleIdentifier:bundleId},android:{package:bundleId},extra:{role,mode:'demo',pilot:'',pilotFingerprint:''}};
+  assert.deepEqual(await verifyBuild(cfg,{fetcher:()=>assert.fail('demo made network request')}),{role,mode:'demo',version:'0.50.0',bundleId});
   await assert.rejects(verifyBuild({...cfg,extra:{...cfg.extra,pilot:origin}}),/Demo contains/);
   await assert.rejects(verifyBuild({...cfg,android:{package:'wrong'}}),/bundle identity/);
   const live={...cfg,extra:{...cfg.extra,mode:'pilot',pilot:origin,pilotFingerprint:fingerprint}};
