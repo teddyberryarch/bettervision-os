@@ -225,7 +225,7 @@
  function arrivalsNow(){return station&&signed()&&state.staff.permission==='optical'&&state.stationArrivalDate===stationToday()?M.stationArrivals(state.bookings,state.list,state.stationArrivalDate,state.staff.store):[]}
  function stationArrivalCard(){
   const day=stationToday(),ready=state.stationArrivalDate===day,rows=ready?arrivalsNow():[];
-  return card('오늘 방문 확인 고객 · '+day,notice('PRO에서 방문 처리한 고객입니다. 검안 대기 또는 완료 상태를 의미하지 않습니다.')+(ready?(rows.length?'<div class="list">'+rows.map(x=>tile(x.name,x.time+' · '+(x.purpose||'방문 상담')+' · 예약 #'+x.bookingId,'station-arrival:'+x.bookingId+':'+x.customerId)).join('')+'</div>':'오늘 방문 확인된 연결 고객이 없습니다.'):'오늘 방문 목록을 새로 확인하세요.')+button('방문 고객 새로고침','refresh-station-arrivals','secondary full'));
+  return card('오늘 방문 확인 고객 · '+day,notice('PRO에서 방문 처리한 고객입니다. 검안 대기 또는 완료 상태를 의미하지 않습니다.')+(ready?(rows.length?'<div class="list">'+rows.map(x=>tile(x.name,x.time+' · '+(x.purpose||'방문 상담')+' · 예약 #'+x.bookingId,'station-arrival:'+x.bookingId+':'+x.customerId)).join('')+'</div>':'<p id="stationArrivalStatus" class="muted">오늘 방문 확인된 연결 고객이 없습니다.</p>'):'<p id="stationArrivalStatus" class="muted">오늘 방문 목록을 새로 확인하세요.</p>')+button('방문 고객 새로고침','refresh-station-arrivals','secondary full'));
  }
  function stationArrivalSource(){
   const x=state.sourceRecord;

@@ -266,7 +266,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             today_booking=post(consumer,'/api/identity/customer/reservations',{'requestId':uid(),'date':today,'time':'10:00','purpose':'검안 상담'},201)['booking']
             arrival=exam_staff.new_page();arrival.on('pageerror',lambda e:errors.append(str(e)));arrival.goto(base+'/apps/exam/')
             arrival.get_by_text('오늘 방문 확인 고객 · '+today,exact=True).wait_for()
-            arrival.get_by_text('오늘 방문 확인된 연결 고객이 없습니다.',exact=True).wait_for()
+            assert arrival.locator('#stationArrivalStatus').inner_text()=='오늘 방문 확인된 연결 고객이 없습니다.',arrival.locator('body').inner_text()
             arrival_sel='button[data-action="station-arrival:'+str(today_booking['id'])+':'+str(cid)+'"]'
             assert arrival.locator(arrival_sel).count()==0
             desk=staff.new_page();desk.goto(base+'/apps/store/');desk.get_by_role('button',name='예약 확인',exact=True).click()
@@ -278,7 +278,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             arrival.locator(arrival_sel).wait_for()
             assert arrival.locator(arrival_sel).get_by_text(name,exact=True).count()==1
             foreign=other.new_page();foreign.goto(base+'/apps/exam/');foreign.get_by_text('오늘 방문 확인 고객 · '+today,exact=True).wait_for()
-            foreign.get_by_text('오늘 방문 확인된 연결 고객이 없습니다.',exact=True).wait_for();assert foreign.locator(arrival_sel).count()==0;foreign.close()
+            assert foreign.locator('#stationArrivalStatus').inner_text()=='오늘 방문 확인된 연결 고객이 없습니다.',foreign.locator('body').inner_text();assert foreign.locator(arrival_sel).count()==0;foreign.close()
             arrival.locator(arrival_sel).click();arrival.get_by_role('heading',name=name+'님',exact=True).wait_for()
             arrival.get_by_text('방문 예약 #'+str(today_booking['id']),exact=True).wait_for()
             arrival.get_by_text('PD 63.5 mm',exact=False).wait_for()
