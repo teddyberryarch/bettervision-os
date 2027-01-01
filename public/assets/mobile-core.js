@@ -10,6 +10,13 @@ const BVMobile=(()=>{
  const check=(v,m)=>{if(!v)throw Error(m)};
  const id=v=>{const n=Number(v);check(Number.isInteger(n)&&n>0&&n<=2147483647,'고객 또는 기록을 선택하세요.');return n};
  // A single-use, short-lived navigation hint; never persist records or credentials.
+ // Read-only station projection of today's confirmed arrivals. Never infer an exam or order status.
+ function stationArrivals(bookings,customers,date,store){
+  if(!Array.isArray(bookings)||!Array.isArray(customers)||typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||typeof store!=='string'||!store)return [];
+  const valid=n=>Number.isInteger(n)&&n>0&&n<=2147483647;
+  const names=new Map(customers.filter(c=>c&&valid(c.id)&&typeof c.name==='string'&&c.name.trim()).map(c=>[c.id,c.name]));
+  return bookings.filter(b=>b&&b.store===store&&b.date===date&&b.status==='매장 방문'&&valid(b.id)&&valid(b.customer_id)&&names.has(b.customer_id)&&typeof b.time==='string'&&/^(?:[01]\d|2[0-3]):(?:00|30)$/.test(b.time)).map(b=>({bookingId:b.id,customerId:b.customer_id,name:names.get(b.customer_id),date:b.date,time:b.time,purpose:typeof b.purpose==='string'?b.purpose:''})).sort((a,b)=>a.time.localeCompare(b.time)||a.bookingId-b.bookingId);
+ }
  const resumeKey='bv-mobile-return-v1',resumeMaxAge=2*60*60*1000;
  const resumeKeyFor=station=>station?'bv-mobile-return-exam-v1':resumeKey;
  const resumePages=new Set(['home','customers','workflow','care','crm','bookings','orders','inventory','desk','supply','finance','notices','ops']);
@@ -229,6 +236,6 @@ const BVMobile=(()=>{
    }finally{clearTimeout(timer)}
   }
  }
- return {role,paths,resumeKey,resumeKeyFor,makeResume,readResume,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,depthReviewText,depthInputMax,staffLinks,demo,matchPrefill,formDrafts,submissionManager,transport};
+ return {role,paths,stationArrivals,resumeKey,resumeKeyFor,makeResume,readResume,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,depthReviewText,depthInputMax,staffLinks,demo,matchPrefill,formDrafts,submissionManager,transport};
 })();
 if(typeof module!=='undefined')module.exports=BVMobile;

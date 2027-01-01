@@ -260,6 +260,35 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             pro.get_by_text('방문 예약 #'+str(b['id']),exact=True).wait_for()
             assert pro.evaluate("sessionStorage.getItem('bv-mobile-return-v1')") is None
             assert pro.locator('#journeyOrder').input_value()=='new'
+            # Two independent authenticated PCs: PRO checks in a new same-day synthetic appointment,
+            # EXAM only reads the current arrived reservation and opens its exact consented customer.
+            today=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).date().isoformat()
+            today_booking=post(consumer,'/api/identity/customer/reservations',{'requestId':uid(),'date':today,'time':'10:00','purpose':'검안 상담'},201)['booking']
+            arrival=exam_staff.new_page();arrival.on('pageerror',lambda e:errors.append(str(e)));arrival.goto(base+'/apps/exam/')
+            arrival.get_by_text('오늘 방문 확인 고객 · '+today,exact=True).wait_for()
+            arrival.get_by_text('오늘 방문 확인된 연결 고객이 없습니다.',exact=True).wait_for()
+            arrival_sel='button[data-action="station-arrival:'+str(today_booking['id'])+':'+str(cid)+'"]'
+            assert arrival.locator(arrival_sel).count()==0
+            desk=staff.new_page();desk.goto(base+'/apps/store/');desk.get_by_role('button',name='예약 확인',exact=True).click()
+            desk.locator('form[data-form=booking-filter] input[name=date]').fill(today);desk.get_by_role('button',name='선택 날짜 조회',exact=True).click()
+            desk.get_by_text('예약 #'+str(today_booking['id'])+' · 검안 상담',exact=True).wait_for()
+            desk.locator('button[data-action="checkin:'+str(today_booking['id'])+'"]').click()
+            desk.get_by_text('방문 확인 완료',exact=True).wait_for()
+            arrival.get_by_role('button',name='방문 고객 새로고침',exact=True).click()
+            arrival.locator(arrival_sel).wait_for()
+            assert arrival.locator(arrival_sel).get_by_text(name,exact=True).count()==1
+            foreign=other.new_page();foreign.goto(base+'/apps/exam/');foreign.get_by_text('오늘 방문 확인 고객 · '+today,exact=True).wait_for()
+            foreign.get_by_text('오늘 방문 확인된 연결 고객이 없습니다.',exact=True).wait_for();assert foreign.locator(arrival_sel).count()==0;foreign.close()
+            arrival.locator(arrival_sel).click();arrival.get_by_role('heading',name=name+'님',exact=True).wait_for()
+            arrival.get_by_text('방문 예약 #'+str(today_booking['id']),exact=True).wait_for()
+            arrival.get_by_text('PD 63.5 mm',exact=False).wait_for()
+            arrival.locator('#tabs button[data-action="tab:home"]').click();arrival.locator(arrival_sel).wait_for()
+            # An already-rendered row must be rechecked before opening. Closing a visit is not an exam.
+            post(staff,'/api/identity/reservations/complete',{'id':today_booking['id']})
+            arrival.locator(arrival_sel).click();arrival.get_by_text('방문 상태 또는 기록 동의가 변경됐습니다.',exact=False).wait_for()
+            assert arrival.locator(arrival_sel).count()==0 and arrival.get_by_role('heading',name='검안실',exact=True).is_visible()
+            assert call(staff,visit)['visits']==[]
+            arrival.close();desk.close()
             # Separate EXAM user/browser: fill the actual wizard using the existing synthetic fixture.
             # No clinical patient data, no real measurement or prescription calculation.
             sess=post(staff,'/api/measure/sessions',{'customer_id':cid,'device':'ipad'},201)['session']['id']

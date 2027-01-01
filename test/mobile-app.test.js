@@ -30,6 +30,16 @@ test('automatic camera landmarks require every original quality-control point be
  const closed=landmarks.slice();closed[159]={x:156/400,y:179/400};closed[145]={x:156/400,y:180/400};
  assert.throws(()=>O.read([closed],400,400),/눈을 뜬 상태/);
 });
+test('EXAM today arrivals use only current same-store consent-listed customers and explicit arrived booking IDs',()=>{
+ const day='2027-01-01',store='성수점',customers=[{id:1,name:'Consent synthetic'},{id:2,name:'Another synthetic'}];
+ const row=(id,customer_id,more={})=>({id,customer_id,store,date:day,time:'10:00',purpose:'검안 상담',status:'매장 방문',name:'wrong booking label',...more});
+ const data=[row(5,1,{time:'11:00'}),row(4,2),row(1,1),row(6,1,{date:'2026-12-31'}),row(7,1,{store:'홍대점'}),row(8,3),row(9,null),row(10,2,{status:'예약 접수'}),row(11,2,{status:'방문 완료'}),row(12,1,{status:'예약 취소'}),row(13,1,{time:'25:00'}),row(14,'1'),row(15,2,{date:'2027-01-02'})];
+ const result=M.stationArrivals(data,customers,day,store);
+ assert.deepEqual(result.map(x=>[x.bookingId,x.customerId,x.name]),[[1,1,'Consent synthetic'],[4,2,'Another synthetic'],[5,1,'Consent synthetic']]);
+ assert.deepEqual(M.stationArrivals(data,[],day,store),[]);
+ assert.deepEqual(M.stationArrivals(data,customers,'',store),[]);
+ assert.deepEqual(M.stationArrivals(data,customers,day,'홍대점').map(x=>x.bookingId),[7]);
+});
 test('native role entry and exact allowlist keep customer, PRO and EXAM scopes distinct',()=>{
  const origin='https://pilot.example.test',{pilotPath}=require('../mobile/pilot-connection');
  assert.equal(nativeHomePath('customer'),'/apps/customer/');assert.equal(nativeHomePath('store'),'/apps/store/');
