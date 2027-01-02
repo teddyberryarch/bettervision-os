@@ -498,7 +498,18 @@ try:
             assert scan_page.locator("#staffLeft").inner_text()=="미측정"
             assert scan_page.locator("#staffTransfer").is_hidden()
             assert "가상 기하 샘플" in scan_page.locator("#staffBasis").inner_text()
-
+            # Verify the same calibrated width without iris landmarks, using a local synthetic geometry image.
+            scan_page.locator("#erase").click()
+            scan_page.locator("#picker").set_input_files({"name":"synthetic-staff-geometry.png","mimeType":"image/png","buffer":raw_png})
+            scan_page.locator("#staffWidth").click()
+            tap(104,180);tap(296,180)
+            assert scan_page.locator("#staffWidthValue").inner_text()=="미측정"
+            scan_page.locator("#ruler").click()
+            scan_page.locator("#mm").fill("50")
+            tap(100,300);tap(168,300)
+            assert scan_page.locator("#staffWidthValue").inner_text()=="141.2 mm"
+            assert scan_page.locator("#staffPD").inner_text()=="미측정"
+            scan_page.once("dialog",lambda dialog: dialog.accept())
             scan_page.locator("#backToApp").click()
             scan_page.get_by_role("heading",name=heading,exact=True).wait_for()
         assert not scan_requests,scan_requests
