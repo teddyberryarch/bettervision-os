@@ -597,7 +597,11 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             assert call(staff,'/api/optical-visits/'+str(new_cid))['customer']['id']==new_cid
             post(staff,register,fresh,409);assert sql("SELECT count(*) FROM customers WHERE name='Synthetic Walk-In Customer'")=='1'
             assert not any(x['id']==new_cid for x in call(other,pro_list)['customers'])
-            new_pro.close()
+            new_exam=staff.new_page();new_exam.on('pageerror',lambda e:errors.append(str(e)));new_exam.goto(base+'/apps/exam/')
+            new_exam.get_by_role('heading',name='오늘 신규 등록 고객',exact=True).wait_for()
+            new_exam.locator('button[data-action="choose:'+str(new_cid)+'"]').click()
+            new_exam.get_by_role('heading',name=fresh['name']+'님',exact=True).wait_for()
+            new_exam.close();new_pro.close()
             assert not errors, errors
             browser.close()
         # In a disposable database only: an incorrect marker must invalidate the proof even after startup.

@@ -36,7 +36,7 @@ async function workorders(q,store){
 // Only customers with current required consent enter the mobile optical workflow.
 // Keep the legacy OS registration/consent-management list unchanged.
 async function customers(q,store){
- const rows=await q(`SELECT c.id,c.name,right(regexp_replace(coalesce(c.phone,''),'[^0-9]','','g'),4) AS tail
+ const rows=await q(`SELECT c.id,c.name,right(regexp_replace(coalesce(c.phone,''),'[^0-9]','','g'),4) AS tail,c.created_at
  FROM customers c
  JOIN LATERAL(SELECT required FROM consents WHERE customer_id=c.id ORDER BY id DESC LIMIT 1) v ON v.required
  WHERE c.store=$1 ORDER BY c.name,c.id`,[store]);

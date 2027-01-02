@@ -2,6 +2,10 @@
 const test=require('node:test'),assert=require('node:assert/strict'),M=require('../public/assets/mobile-core');
 const P=require('../public/assets/previsit-core'),S=require('../public/assets/self-evidence-core'),C=require('../public/assets/chart-core');
 const vm=require('node:vm'),{nativeHomePath,nativeAllowedPath,nativeHomeScript}=require('../mobile/native-nav');
+test('EXAM discovery shows only valid same-day registered customer rows in Seoul time',()=>{
+ const rows=[{id:1,name:'old',created_at:'2027-01-01T14:59:59Z'},{id:2,name:'new',created_at:'2027-01-01T15:00:00Z'},{id:3,name:'later',created_at:'2027-01-02T12:00:00Z'},{id:4,name:'bad',created_at:'invalid'}];
+ assert.deepEqual(M.stationNewCustomers(rows,'2027-01-02').map(r=>r.id),[3,2]);assert.deepEqual(M.stationNewCustomers(rows,'bad'),[]);
+});
 test('PRO walk-in registration requires staff scope and current explicit consent; duplicate never inserts',async()=>{
  const R=require('../mobile-registration'),policy={version:'pilot-review',requiredText:'record',marketingText:'optional'},staff={role:'store',permission:'optical',store:'test',username:'test-staff'},v={name:'  가상 고객  ',phone:'010-0000-1234',required:true,marketing:false,version:policy.version};
  const logged=[];const q=async(sql,params)=>{logged.push({sql,params});if(sql.startsWith('SELECT id FROM customers'))return [];if(sql.startsWith('INSERT INTO customers'))return [{id:22}];if(sql.startsWith('INSERT INTO consents'))return [{id:33}];return []};

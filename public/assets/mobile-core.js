@@ -17,6 +17,11 @@ const BVMobile=(()=>{
   const names=new Map(customers.filter(c=>c&&valid(c.id)&&typeof c.name==='string'&&c.name.trim()).map(c=>[c.id,c.name]));
   return bookings.filter(b=>b&&b.store===store&&b.date===date&&b.status==='매장 방문'&&valid(b.id)&&valid(b.customer_id)&&names.has(b.customer_id)&&typeof b.time==='string'&&/^(?:[01]\d|2[0-3]):(?:00|30)$/.test(b.time)).map(b=>({bookingId:b.id,customerId:b.customer_id,name:names.get(b.customer_id),date:b.date,time:b.time,purpose:typeof b.purpose==='string'?b.purpose:''})).sort((a,b)=>a.time.localeCompare(b.time)||a.bookingId-b.bookingId);
  }
+ // Today's registration is a discovery shortcut, not an arrival, exam status, or prescription.
+ function stationNewCustomers(customers,date){
+  if(!Array.isArray(customers)||typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date))return [];
+  return customers.filter(c=>c&&Number.isInteger(c.id)&&c.id>0&&c.id<=2147483647&&typeof c.name==='string'&&c.name.trim()&&typeof c.created_at==='string'&&Number.isFinite(Date.parse(c.created_at))&&new Date(c.created_at).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})===date).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)||b.id-a.id).map(c=>({id:c.id,name:c.name,created_at:c.created_at}));
+ }
  // No clinical numbers in this projection; reject stale or malformed lists.
  function examTodayRows(payload,date,store){
   const valid=n=>Number.isInteger(n)&&n>0&&n<=2147483647;
@@ -158,10 +163,10 @@ const BVMobile=(()=>{
      check(name.length>0&&name.length<=60&&/^[0-9 -]+$/.test(b.phone)&&/^0\d{8,10}$/.test(phone),'가상 이름과 전화번호를 확인하세요.');
      check(!Array.from(registered.values()).some(x=>x.customer.name===name&&x.phone===phone),'같은 이름과 연락처의 가상 등록 이력이 있습니다.');
      const id=++seq,session=demo();await session.request(paths.staffLogin,{});
-     const entry={customer:{id,name,store:c.store},phone,consentId:++seq,session};registered.set(id,entry);
+     const entry={customer:{id,name,store:c.store},phone,created_at:stamp(),consentId:++seq,session};registered.set(id,entry);
      return out({customerId:id,consentId:entry.consentId,store:c.store});
     }
-    if(p===paths.staffCustomers||p===paths.staffCustomerList)return out({store:c.store,customers:[{id:c.id,name:c.name,tail:'0000'},...Array.from(registered.values()).map(x=>({id:x.customer.id,name:x.customer.name,tail:x.phone.slice(-4)}))],basicExamFormat:'BV-BASIC-5'});
+    if(p===paths.staffCustomers||p===paths.staffCustomerList)return out({store:c.store,customers:[{id:c.id,name:c.name,tail:'0000',created_at:stamp()},...Array.from(registered.values()).map(x=>({id:x.customer.id,name:x.customer.name,tail:x.phone.slice(-4),created_at:x.created_at}))],basicExamFormat:'BV-BASIC-5'});
     for(const [id,x] of registered)if(p===visitPath(id)){const d=await x.session.request(visitPath(101));return {...d,customer:x.customer,consentId:x.consentId};}
    if(p===visitPath(c.id))return out({customer:c,consentId:1,previsit:pre,selfEvidence:[...self],visits:[],previousFinal:null,demoStage:stage,demoProfessional:professional.map(x=>({...x})),demoOrder:order?{...order}:null,demoHistory:[...history],demoFavorites:[...favorites],demoCRM:{...crm},demoCases:cases.map(x=>({...x}))});
    if(p===paths.inbox)return out({items:responses.map(x=>({...x,name:c.name,customer_id:c.id}))});
@@ -263,6 +268,6 @@ const BVMobile=(()=>{
    }finally{clearTimeout(timer)}
   }
  }
- return {role,paths,stationArrivals,examTodayRows,resumeKey,resumeKeyFor,makeResume,readResume,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,depthReviewText,depthInputMax,staffLinks,demo,matchPrefill,formDrafts,submissionManager,transport};
+ return {role,paths,stationArrivals,stationNewCustomers,examTodayRows,resumeKey,resumeKeyFor,makeResume,readResume,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,depthReviewText,depthInputMax,staffLinks,demo,matchPrefill,formDrafts,submissionManager,transport};
 })();
 if(typeof module!=='undefined')module.exports=BVMobile;
