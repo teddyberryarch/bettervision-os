@@ -267,10 +267,10 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             post(consumer,'/api/identity/customer/reservations/cancel',{'id':b2['id']});post(consumer,'/api/identity/customer/reservations/cancel',{'id':b['id']},409)
             assert call(consumer,availability.replace('14:00','15:00'))['remaining']==1
             assert call(consumer,'/api/bookings?store='+urllib.parse.quote('성수점')+'&date='+date)['slots'][date+' 15:00']==1
-            pro.get_by_role('button',name='예약 고객 업무',exact=True).click();pro.get_by_text('고객 자기보고·자가측정 참고 기록',exact=False).wait_for();pro.get_by_text('PD 63.5 mm',exact=False).wait_for()
+            pro.get_by_role('button',name='예약 고객 업무',exact=True).click();pro.get_by_text('고객 자기보고·자가측정 참고 기록',exact=False).wait_for();pro.get_by_text('기기 추정값 · PD 63.5 mm · 얼굴 폭 140 mm',exact=True).wait_for()
             pro.get_by_text('방문 예약 #'+str(b['id']),exact=True).wait_for();assert pro.locator('#journeyOrder').input_value()=='new'
             entry='/api/identity/pro/entry?kind=booking&id='+str(b['id'])+'&customerId='+str(cid);assert call(staff,entry)['record']['id']==b['id'];call(other,entry,expected=403);call(ops,entry,expected=403);call(consumer,entry,expected=401);call(other,entry.replace('customerId='+str(cid),'customerId='+str(cid2)),expected=403)
-            pro.get_by_role('button',name='업무 정보 새로고침',exact=True).click();pro.get_by_text('PD 63.5 mm',exact=False).wait_for()
+            pro.get_by_role('button',name='업무 정보 새로고침',exact=True).click();pro.get_by_text('기기 추정값 · PD 63.5 mm · 얼굴 폭 140 mm',exact=True).wait_for()
             visit='/api/optical-visits/'+str(cid);current=call(staff,visit);assert current['previsit']['id']==pre and current['selfEvidence'][0]['id']==evidence and current['visits']==[]
             # Existing BVDepth raw result is a local optical reference. No clinical record or auto-conversion.
             depth={"format":"BV-FIT-2","samples":12,"gapMM":64,"distanceMM":400,"rangeMM":1,"width8MM":138,"width14MM":142,"relief8MM":12,"relief14MM":10,"landmarks":{"temples":140}}
@@ -288,7 +288,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             assert pro.locator('#journeyOrder').input_value()=='new'
             pro.get_by_role('button',name='검안실 EXAM 열기',exact=True).click()
             pro.get_by_role('heading',name=name+'님',exact=True).wait_for();assert '/apps/exam/' in pro.url
-            pro.get_by_text('PD 63.5 mm',exact=False).wait_for()
+            pro.get_by_text('기기 추정값 · PD 63.5 mm · 얼굴 폭 140 mm',exact=True).wait_for()
             assert pro.get_by_role('button',name='매장 업무로 돌아가기',exact=True).is_visible()
             preserved=pro.evaluate("sessionStorage.getItem('bv-mobile-return-v1')");assert preserved
             pro.get_by_role('button',name='얼굴 촬영·측정',exact=True).click();pro.locator('#backToApp').wait_for()
