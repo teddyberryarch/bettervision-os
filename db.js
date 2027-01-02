@@ -423,14 +423,14 @@ async function listQuotes(store, customerId){
   var names=await _custNames();
   return rows.map(function(x){ var c=names[x.customer_id]||{}; return {id:x.id,no:x.no,customer_id:x.customer_id,name:c.name||'-',store:x.store,total:x.total,list_total:x.list_total,status:x.status||'발행',created_at:x.created_at,valid_until:x.valid_until}; });
 }
-async function quotesForCustomer(customerId,q){
+async function quotesForCustomer(customerId,q,includeId=false){
   // 손님 앱용: 매장 내부 값(할인 한도·초과 여부·작성자)은 빼고 보낸다
   if(!/^\d+$/.test(String(customerId||''))) return [];
   var rows = q ? await q('SELECT * FROM quotes WHERE customer_id=$1 ORDER BY id DESC LIMIT 10',[customerId]) : ready ? (await pool.query('SELECT * FROM quotes WHERE customer_id=$1 ORDER BY id DESC LIMIT 10',[customerId])).rows
     : mem.quotes.filter(function(q){return q.customer_id===+customerId;}).slice().reverse().slice(0,10);
   var today=_iso(new Date());
   return rows.map(function(q){ var st=q.status||'발행'; if(st==='발행' && q.valid_until && q.valid_until<today) st='기간 지남';
-    return {no:q.no, date:String(q.created_at instanceof Date?q.created_at.toISOString():q.created_at).slice(0,10), store:q.store, status:st, valid_until:q.valid_until, total:q.total, list_total:q.list_total,
+    return {...(includeId?{id:q.id}:{}),no:q.no, date:String(q.created_at instanceof Date?q.created_at.toISOString():q.created_at).slice(0,10), store:q.store, status:st, valid_until:q.valid_until, total:q.total, list_total:q.list_total,
       items:JSON.parse(q.items||'[]').map(function(l){return {name:l.name, qty:l.qty, list:l.list, disc:l.disc, amount:l.amount, pb:/^(CL|WD|SL|RD)-/.test(l.sku)};})}; });
 }
 async function catalogWithPolicy(){

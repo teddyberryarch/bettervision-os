@@ -25,7 +25,7 @@ async function view(q,c,db){
  const a=await db.getCustomer(c.id,q);
  const membership={points:Number(a?.points||0),tier:a?.tier||'웰컴',earnRate:a?.earnRate??null,nextTier:a?.nextTier??null};
  const measurements=await q("SELECT id,measured_at,pd,face_width,size_code,method FROM measurements WHERE customer_id=$1 AND store=$2 AND source='매장' AND provisional IS FALSE ORDER BY id DESC LIMIT 1",[c.id,c.store]);
- const quotes=(await db.quotesForCustomer(c.id,q)).filter(x=>x.store===c.store);
+ const quotes=(await db.quotesForCustomer(c.id,q,true)).filter(x=>x.store===c.store);
  // Do not expose detailed prescriptions, operator identities, or family records.
  const v=(await db.visionFor(c.id,q)).members.find(x=>x.member==='본인');
  const vision=v?{last:v.last,next:v.next,months:v.months,due:v.due,exams:v.exams.map(x=>({date:x.date,se:x.se})).slice(-24)}:null;

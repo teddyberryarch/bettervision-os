@@ -406,6 +406,10 @@ test('quote reverse selection and customer progress use persisted explicit refer
  assert.equal(R.customerOrderDisplay('가공 지시서 발행','검토용'),'상품·가공 검토 중');assert.equal(R.customerOrderDisplay('가공 지시서 발행','가공 중'),'가공 중');assert.equal(R.customerOrderDisplay('가공 지시서 발행','가공 완료'),'가공 완료 · 피팅 대기');assert.equal(R.customerOrderDisplay('피팅 기록','가공 중'),'피팅 기록');assert.equal(R.customerOrderDisplay('인도 완료','검토용'),'인도 완료');assert.equal(R.customerOrderDisplay('가공 지시서 발행','constructor'),'진행 확인 필요');
  const result=await R.listOrders(async(sql,params)=>{assert.deepEqual(params,[17,'test']);assert.match(sql,/mo\.customer_id=w\.customer_id AND mo\.store=w\.store/);assert.match(sql,/src\.customer_id=w\.customer_id AND src\.store=w\.store/);return [{id:1,status:'가공 지시서 발행',work_status:'검토용',quoteRef:{id:7,no:'Q-SYN'}}]}, {id:17,store:'test'});assert.deepEqual(result,[{id:1,status:'가공 지시서 발행',displayStatus:'상품·가공 검토 중',quoteRef:{id:7,no:'Q-SYN'}}]);
 });
+test('mobile quote projection exposes only the customer-owned original quote identifier when requested',async()=>{
+ const db=require('../db'),q=async(sql,params)=>{assert.deepEqual(params,[17]);return [{id:123,no:'Q-SYN',store:'test',created_at:'2027-01-02',status:'발행',items:'[]',created_by:'internal'}]};
+ const legacy=await db.quotesForCustomer(17,q),mobile=await db.quotesForCustomer(17,q,true);assert.equal(Object.hasOwn(legacy[0],'id'),false);assert.equal(mobile[0].id,123);assert.equal(Object.hasOwn(mobile[0],'created_by'),false);
+});
 test('visit completion requires arrival and never creates an order or payment',async()=>{
  const R=require('../mobile-reservations'),c={id:11,store:'성수점'},calls=[];
  let status='예약 접수';const q=async(sql,params)=>{calls.push({sql,params});if(sql.startsWith('UPDATE'))status='방문 완료';return [{id:7,status}]};
