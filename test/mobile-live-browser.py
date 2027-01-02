@@ -354,6 +354,13 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             arrival.get_by_role('button',name='방문 고객 새로고침',exact=True).click()
             arrival.get_by_text('오늘 방문 고객 조회를 완료했습니다.',exact=True).wait_for();arrival.locator(arrival_sel).wait_for()
             # An already-rendered row must be rechecked before opening. Closing a visit is not an exam.
+            # Today's explicitly checked-in reservation can be bound to the separate handoff request.
+            hp='/api/identity/pro/exam-handoffs'
+            hr=post(staff,hp,{'action':'send','customerId':cid,'bookingId':today_booking['id']})
+            assert hr['bookingId']==today_booking['id']
+            assert any(x['id']==hr['requestId'] and x['bookingId']==today_booking['id'] for x in call(exam_staff,hp)['items'])
+            post(staff,hp,{'action':'cancel','customerId':cid,'requestId':hr['requestId']})
+            assert not any(x['id']==hr['requestId'] for x in call(exam_staff,hp)['items'])
             post(staff,'/api/identity/reservations/complete',{'id':today_booking['id']})
             arrival.locator(arrival_sel).click();arrival.get_by_text('방문 상태 또는 기록 동의가 변경됐습니다.',exact=False).wait_for()
             assert arrival.locator(arrival_sel).count()==0 and arrival.get_by_role('heading',name='검안실',exact=True).is_visible()
@@ -685,11 +692,12 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             handoff='/api/identity/pro/exam-handoffs'
             assert not call(staff,handoff)['items']
             call(consumer,handoff,expected=401);call(ops,handoff,expected=403)
-            new_exam=exam_staff.new_page();new_exam.on('pageerror',lambda e:errors.append(str(e)));new_exam.goto(base+'/apps/exam/')
+            handoff_exam=browser.new_context(viewport={'width':1280,'height':900});login_staff(handoff_exam,'mobile-exam')
+            new_exam=handoff_exam.new_page();new_exam.on('pageerror',lambda e:errors.append(str(e)));new_exam.goto(base+'/apps/exam/')
             new_exam.locator('#handoffQueue').get_by_text('검안 대기 요청이 없습니다.',exact=True).wait_for()
             new_pro.get_by_role('button',name='검안실로 전달',exact=True).click()
             new_pro.get_by_text('검안실에 전달했습니다.',exact=True).wait_for()
-            h=next(x for x in call(exam_staff,handoff)['items'] if x['customerId']==new_cid)
+            h=next(x for x in call(handoff_exam,handoff)['items'] if x['customerId']==new_cid)
             assert h['status']=='waiting' and h['bookingId'] is None
             # Duplicate requests do not create extra queue items; other stores cannot access.
             dup=post(staff,handoff,{'action':'send','customerId':new_cid,'bookingId':None})
@@ -707,13 +715,13 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             h2=post(staff,handoff,{'action':'send','customerId':cid,'bookingId':None})
             post(staff,handoff,{'action':'cancel','customerId':cid,'requestId':h2['requestId']})
             assert not any(x['id']==h2['requestId'] for x in call(staff,handoff)['items'])
-            post(exam_staff,handoff,{'action':'receive','customerId':cid,'requestId':h2['requestId']},409)
+            post(handoff_exam,handoff,{'action':'receive','customerId':cid,'requestId':h2['requestId']},409)
             # Independent EXAM may still discover a newly registered customer outside the request queue.
             new_exam.goto(base+'/apps/exam/')
             new_exam.get_by_role('heading',name='오늘 신규 등록 고객',exact=True).wait_for()
             new_exam.locator('button[data-action="choose:'+str(new_cid)+'"]').click()
             new_exam.get_by_role('heading',name=fresh['name']+'님',exact=True).wait_for()
-            new_exam.close();new_pro.close()
+            new_exam.close();handoff_exam.close();new_pro.close()
             assert not errors, errors
             browser.close()
         # In a disposable database only: an incorrect marker must invalidate the proof even after startup.
