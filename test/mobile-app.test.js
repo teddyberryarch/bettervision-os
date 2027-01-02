@@ -2,6 +2,26 @@
 const test=require('node:test'),assert=require('node:assert/strict'),M=require('../public/assets/mobile-core');
 const P=require('../public/assets/previsit-core'),S=require('../public/assets/self-evidence-core'),C=require('../public/assets/chart-core');
 const vm=require('node:vm'),{nativeHomePath,nativeAllowedPath,nativeHomeScript}=require('../mobile/native-nav');
+test('PRO walk-in registration requires staff scope and current explicit consent; duplicate never inserts',async()=>{
+ const R=require('../mobile-registration'),policy={version:'pilot-review',requiredText:'record',marketingText:'optional'},staff={role:'store',permission:'optical',store:'test',username:'test-staff'},v={name:'  가상 고객  ',phone:'010-0000-1234',required:true,marketing:false,version:policy.version};
+ const logged=[];const q=async(sql,params)=>{logged.push({sql,params});if(sql.startsWith('SELECT id FROM customers'))return [];if(sql.startsWith('INSERT INTO customers'))return [{id:22}];if(sql.startsWith('INSERT INTO consents'))return [{id:33}];return []};
+ assert.deepEqual(await R.register(q,staff,v,policy),{ok:true,customerId:22,consentId:33,store:'test'});
+ assert.deepEqual(logged[2].params,['가상 고객','01000001234','test']);assert.deepEqual(logged[3].params,[22,false,'pilot-review','test-staff']);
+ const never=()=>{throw Error('unexpected query')};
+ for(const body of [{...v,required:false},{...v,marketing:'false'},{...v,version:'old'},{...v,store:'other'},{...v,phone:'123'},{...v,name:' '}])await assert.rejects(R.register(never,staff,body,policy),e=>[400,409].includes(e.status));
+ await assert.rejects(R.register(never,{...staff,permission:'operations'},v,policy),e=>e.status===403);
+ await assert.rejects(R.register(never,{...staff,role:'hq'},v,policy),e=>e.status===403);
+ await assert.rejects(R.register(async sql=>{if(sql.startsWith('SELECT id FROM customers'))return [{id:9}];assert.ok(!sql.startsWith('INSERT'));return []},staff,v,policy),e=>e.status===409);
+});
+test('PRO walk-in synthetic registration gets a new distinct customer and empty clinical history',async()=>{
+ const mock=M.demo({seed:true}),p=M.paths;await assert.rejects(mock.request(p.proRegister),/로그인/);await mock.request(p.staffLogin,{});
+ const policy=await mock.request(p.proRegister),body={name:'가상 신규고객',phone:'010-0000-1111',required:true,marketing:false,version:policy.version};
+ const r=await mock.request(p.proRegister,body);assert.notEqual(r.customerId,101);assert.equal(r.store,policy.store);
+ const list=await mock.request(p.staffCustomerList);assert.ok(list.customers.some(x=>x.id===r.customerId&&x.tail==='1111'));
+ const d=await mock.request(M.visitPath(r.customerId));assert.equal(d.customer.name,body.name);assert.equal(d.customer.id,r.customerId);assert.equal(d.demoStage,0);assert.equal(d.previsit,null);assert.deepEqual(d.selfEvidence,[]);assert.deepEqual(d.visits,[]);
+ await assert.rejects(mock.request(p.proRegister,body),/등록 이력/);
+ mock.advance(0,{confirmed:true},r.customerId);assert.equal((await mock.request(M.visitPath(r.customerId))).demoStage,1);assert.equal((await mock.request(M.visitPath(101))).demoStage,0);
+});
 test('completed showcase follows the synthetic seven-stage journey without authenticating anyone',async()=>{
  const mock=M.demo({completed:true}),p=M.paths;
  await assert.rejects(mock.request(p.me),/로그인/);await assert.rejects(mock.request(p.staffCustomerList),/로그인/);

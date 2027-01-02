@@ -580,6 +580,24 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             post(other,'/api/consent',{'customer_id':cid2,'required':False,'marketing':False},201)
             pro2.locator('textarea[name=raw]').fill(json.dumps(depth));pro2.get_by_role('button',name='원본 확인',exact=True).click();pro2.get_by_text('고객과 기록 동의를 다시 확인하세요.',exact=True).wait_for()
             assert pro2.get_by_text('최근 확인 결과 · 붙여넣기',exact=True).count()==0
+            # New walk-in on PRO, with atomic explicit consent, and immediate selection.
+            register='/api/identity/pro/register'
+            policy=call(staff,register);assert policy['store']=='성수점'
+            call(ops,register,expected=403);call(consumer,register,expected=401)
+            fresh={'name':'Synthetic Walk-In Customer','phone':'010-0000-9712','required':True,'marketing':False,'version':policy['version']}
+            post(staff,register,{**fresh,'required':False},400);post(staff,register,{**fresh,'version':'stale'},409)
+            assert sql("SELECT count(*) FROM customers WHERE name='Synthetic Walk-In Customer'")=='0'
+            new_pro=staff.new_page();new_pro.on('pageerror',lambda e:errors.append(str(e)));new_pro.goto(base+'/apps/store/')
+            new_pro.get_by_role('button',name='신규 고객 등록',exact=True).click()
+            rf=new_pro.locator('form[data-form=pro-register]');rf.locator('input[name=name]').fill(fresh['name']);rf.locator('input[name=phone]').fill(fresh['phone']);rf.locator('input[name=required]').check()
+            rf.get_by_role('button',name='등록하고 고객 업무 시작',exact=True).click()
+            new_pro.get_by_role('heading',name=fresh['name']+'님',exact=True).wait_for()
+            new_cid=next(x['id'] for x in call(staff,pro_list)['customers'] if x['name']==fresh['name'])
+            assert sql('SELECT required::text||\':\'||marketing::text FROM consents WHERE customer_id='+str(new_cid))=='true:false'
+            assert call(staff,'/api/optical-visits/'+str(new_cid))['customer']['id']==new_cid
+            post(staff,register,fresh,409);assert sql("SELECT count(*) FROM customers WHERE name='Synthetic Walk-In Customer'")=='1'
+            assert not any(x['id']==new_cid for x in call(other,pro_list)['customers'])
+            new_pro.close()
             assert not errors, errors
             browser.close()
         # In a disposable database only: an incorrect marker must invalidate the proof even after startup.
