@@ -462,6 +462,16 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             # Same authenticated consumer browser, no reload: mobile queries latest shared records when entering a tab.
             c.get_by_role('button',name='홈',exact=True).click();c.get_by_text('가공 지시서 발행',exact=False).wait_for();assert 'rx' not in call(consumer,'/api/identity/customer/me')['orders'][0]
             assert_progress('가공 지시서 발행')
+            work_progress='/api/identity/pro/workorder-progress'; movement={'customerId':cid,'orderId':order['id'],'from':'발행','to':'가공 중','confirmed':True}
+            post(other,work_progress,movement,403);post(ops,work_progress,movement,403);post(staff,work_progress,{**movement,'confirmed':False},400);post(staff,work_progress,{**movement,'to':'가공 완료'},400)
+            assert post(staff,work_progress,movement)['changed'] is True;assert post(staff,work_progress,movement)['changed'] is False
+            assert_progress('가공 지시서 발행')
+            pro.goto(base+'/apps/store/');pro.get_by_role('button',name='가공 주문',exact=False).click()
+            row=pro.locator('[data-order-row="'+str(order['id'])+'"]');row.get_by_text('가공 중',exact=True).first.wait_for()
+            pro.locator('#orderQueueFilter').select_option('making');row.locator('input[name=confirmed]').check();row.get_by_role('button',name='가공 완료 기록',exact=True).click()
+            pro.locator('#orderQueueFilter').select_option('made');row.get_by_text('가공 완료 · 피팅 확인',exact=True).wait_for();assert_progress('가공 지시서 발행')
+            assert next(x for x in call(staff,'/api/identity/pro/workorders')['items'] if x['id']==order['id'])['status']=='가공 완료'
+
             fitting=post(staff,'/api/fit/result',{'customer_id':cid,'workorder_id':order['id'],'frame':order['frame'],'actual':{'gap':140,'vd':12},'target':{'gap':140,'vd':12}},201)['id']
             assert call(consumer,'/api/identity/customer/me')['orders'][0]['status']=='피팅 기록'
             assert_progress('피팅 기록')
@@ -469,6 +479,8 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             pair=post(staff,visit+'/eyewear',{'requestId':uid(),'consentId':consent,'reviewed':True,'record':{'kind':'pair','visit':rx['receipt']['id'],'order':order['id'],'fitting':fitting,'sale':None,'care':None,'front':'M','temple':'M','pdR':32,'pdL':32,'hR':20,'hL':20}},201)['saved']
             assert call(consumer,'/api/identity/customer/me')['orders'][0]['status']=='인도 완료';assert call(other_customer,'/api/identity/customer/me')['pairs']==[]
             assert_progress('인도 완료')
+            post(staff,work_progress,{**movement,'from':'가공 중','to':'가공 완료'},409)
+
             c.get_by_role('button',name='기록 새로고침',exact=True).click();c.get_by_text('인도 완료',exact=False).wait_for();c.locator('select[name=issue]').select_option('코 눌림');c.get_by_role('button',name='매장에 착용 상태 보내기').click();c.get_by_text('매장에 착용 상태를 보냈습니다.').wait_for()
             pro.goto(base+'/mobile.html?role=store');pro.get_by_role('button',name='사후관리',exact=True).click();pro.get_by_role('button',name='확인 처리').click();pro.get_by_text('후기를 확인 처리했습니다.').wait_for();assert call(consumer,'/api/identity/customer/me')['feedback'][0]['seen_at'];assert call(other,'/api/identity/feedback')['items']==[]
             pro.get_by_role('button',name='매장',exact=True).click();pro.get_by_role('button',name='가공 주문',exact=False).click();pro.get_by_text(order['frame']+' · '+name,exact=False).wait_for();assert any(x['id']==order['id'] and x['customer_id']==cid for x in call(staff,'/api/identity/pro/workorders')['items']);assert not any(x['id']==order['id'] for x in call(other,'/api/identity/pro/workorders')['items']);pro.locator('button[data-action="choose-order:'+str(cid)+':'+str(order['id'])+'"]').click();pro.get_by_role('heading',name=name+'님').wait_for();assert pro.locator('#journeyOrder').input_value()==str(order['id'])

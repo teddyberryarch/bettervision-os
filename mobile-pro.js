@@ -33,6 +33,20 @@ async function workorders(q,store){
  WHERE w.store=$1 ORDER BY w.id DESC LIMIT 100`,[store]);
  return {ok:true,items};
 }
+// Physical fabrication is an explicit staff confirmation, separate from fitting/delivery evidence.
+async function workorderProgress(q,c,v){
+ const valid=n=>Number.isInteger(n)&&n>0&&n<=2147483647;
+ if(!v||Object.keys(v).length!==5||!['customerId','orderId','from','to','confirmed'].every(k=>Object.hasOwn(v,k))||v.customerId!==c.id||!valid(v.orderId)||v.confirmed!==true)bad('고객과 실제 가공 작업을 확인하세요.');
+ const next={'검토용':'가공 중','발행':'가공 중','가공 중':'가공 완료'};
+ if(!Object.hasOwn(next,v.from)||next[v.from]!==v.to)bad('가공 상태 변경 순서를 확인하세요.');
+ const [w]=await q(`SELECT w.id,w.status,${reservations.orderProgressSQL} AS progress FROM workorders w WHERE w.id=$1 AND w.customer_id=$2 AND w.store=$3 FOR UPDATE OF w`,[v.orderId,c.id,c.store]);
+ if(!w)throw Object.assign(Error('같은 매장의 해당 고객 지시서가 아닙니다.'),{status:403});
+ if(w.progress!=='가공 지시서 발행')throw Object.assign(Error('이미 피팅 또는 인도 기록이 있습니다. 해당 원본을 확인하세요.'),{status:409});
+ if(w.status===v.to)return {ok:true,orderId:w.id,status:w.status,changed:false};
+ if(w.status!==v.from)throw Object.assign(Error('가공 상태가 변경되었습니다. 목록을 새로고침하세요.'),{status:409});
+ const [row]=await q('UPDATE workorders SET status=$1 WHERE id=$2 AND customer_id=$3 AND store=$4 RETURNING id,status',[v.to,w.id,c.id,c.store]);
+ return {ok:true,orderId:row.id,status:row.status,changed:true};
+}
 // Only customers with current required consent enter the mobile optical workflow.
 // Keep the legacy OS registration/consent-management list unchanged.
 async function customers(q,store){
@@ -67,4 +81,4 @@ async function entry(q,c,kind,id){
  if(!record)throw Object.assign(Error('선택한 업무 원본을 확인할 수 없습니다.'),{status:403});
  return {ok:true,kind,customerId:c.id,record};
 }
-module.exports={overview,dates,workorders,customers,entry,examToday};
+module.exports={overview,dates,workorders,workorderProgress,customers,entry,examToday};

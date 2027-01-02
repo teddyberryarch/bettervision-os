@@ -2,6 +2,13 @@
 const test=require('node:test'),assert=require('node:assert/strict'),M=require('../public/assets/mobile-core');
 const P=require('../public/assets/previsit-core'),S=require('../public/assets/self-evidence-core'),C=require('../public/assets/chart-core');
 const vm=require('node:vm'),{nativeHomePath,nativeAllowedPath,nativeHomeScript}=require('../mobile/native-nav');
+test('PRO fabrication queue uses explicit work states and not inferred fit or delivery',async()=>{
+ const d=M.demo({ordersSample:true});await d.request(M.paths.staffLogin,{});const x=(await d.request(M.paths.workorders)).items[0];
+ assert.equal(M.orderStage(x),'issued');assert.equal(M.orderNext(x),'가공 중');assert.equal(M.orderStage({...x,progress:'피팅 기록'}),'fitted');assert.equal(M.orderNext({...x,progress:'인도 완료'}),null);assert.equal(M.orderStage({...x,status:'가공 완료'}),'made');
+ const body={customerId:x.customer_id,orderId:x.id,from:x.status,to:'가공 중',confirmed:true};await d.request(M.paths.workorderProgress,body);assert.equal(M.orderStage((await d.request(M.paths.workorders)).items[0]),'making');
+ await assert.rejects(d.request(M.paths.workorderProgress,{...body,customerId:999}));await d.request(M.paths.workorderProgress,{...body,from:'가공 중',to:'가공 완료'});
+ assert.equal(M.orderStage((await d.request(M.paths.workorders)).items[0]),'made');assert.equal((await d.request(M.paths.workorders)).items[0].progress,'가공 지시서 발행');
+});
 test('PRO candidate lookup is staff and customer scoped and never advances the workflow',async()=>{
  const d=M.demo({seed:true}),v={customerId:101,face:142,temple:143,pd:63.5};await assert.rejects(d.request(M.paths.proFrameMatch,v));await d.request(M.paths.staffLogin,{});const before=(await d.request(M.visitPath(101))).demoStage,r=await d.request(M.paths.proFrameMatch,v);assert.equal(r.customerId,101);assert.equal(r.reference,true);assert.ok(r.items.some(x=>x.sku==='CL-M'));assert.equal((await d.request(M.visitPath(101))).demoStage,before);await assert.rejects(d.request(M.paths.proFrameMatch,{...v,customerId:999}));await assert.rejects(d.request(M.paths.proFrameMatch,{...v,temple:0}));
 });

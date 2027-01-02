@@ -269,7 +269,13 @@ async function api(req,res,url,staff,pool,auth,stores,customerToken,secure){
    await require('./optical-visits').initialize(pool);
    return send(200,await require('./mobile-pro').examToday(qfn(pool),staff.store));
   }
-  if(req.method==='GET'&&path==='/pro/workorders'){
+  if(req.method==='POST'&&path==='/pro/workorder-progress'){
+    check(staff.permission==='optical','검안 담당 매장 계정 전용입니다.',403);
+    const v=await parse(req);keys(v,['customerId','orderId','from','to','confirmed']);check(Number.isInteger(v.customerId)&&v.customerId>0&&v.customerId<=2147483647);
+    await require('./optical-visits').initialize(pool);await require('./eyewear').ensure(pool);
+    return send(200,await transaction(pool,async q=>{const c=await customerConsent(q,v.customerId,staff.store),r=await require('./mobile-pro').workorderProgress(q,c,v);if(r.changed)await audit(q,staff.username,'workorder_fabrication_'+(r.status==='가공 중'?'start':'complete'),r.orderId,c.store);return r}));
+   }
+   if(req.method==='GET'&&path==='/pro/workorders'){
    await require('./optical-visits').initialize(pool);await require('./eyewear').ensure(pool);
    return send(200,await require('./mobile-pro').workorders(qfn(pool),staff.store));
   }
