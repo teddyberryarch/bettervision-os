@@ -589,6 +589,56 @@ try:
         assert not camera_api,camera_api
         assert not camera_errors,camera_errors
         print("camera lifecycle: denied / cancelled late grant / angle change / capture / manual fallback / wear stop PASS (synthetic only)")
+        # New single-stream three-direction capture: no repeated permission and no invented measurements.
+        trip=camera_ctx.new_page();trip_errors=[];trip_api=[]
+        trip.on("pageerror",lambda e:trip_errors.append(str(e)))
+        trip.on("request",lambda r:trip_api.append(r.url) if "/api/" in r.url else None)
+        trip.goto(origin+"/apps/exam/scan.html?demo=1")
+        trip.locator("#staffTripStart").click()
+        trip.wait_for_function("document.querySelector('#video').videoWidth>0 && !document.querySelector('#shoot').disabled")
+        assert trip.evaluate("window.__bvCamera.requests.length")==1
+        assert trip.locator("#staffTripProgress").inner_text()=="촬영 0/3"
+        for n in (1,2,3):
+            trip.locator("#shoot").click()
+            assert trip.locator("#staffTripProgress").inner_text()==f"촬영 {n}/3"
+            assert trip.evaluate("window.__bvCamera.requests.length")==1
+            if n<3:
+                assert trip.locator("#video").is_visible()
+                assert trip.evaluate("window.__bvCamera.tracks[0].readyState")=="live"
+        trip.wait_for_function("window.__bvCamera.tracks[0].readyState==='ended'")
+        assert trip.locator("#photo").is_visible() and trip.locator("#video").is_hidden()
+        assert trip.locator("#staffWidthValue").inner_text()=="미측정"
+        assert trip.locator("#staffPD").inner_text()=="미측정"
+        assert trip.locator("#staffLeft").inner_text()=="미측정"
+        assert trip.locator("#staffRight").inner_text()=="미측정"
+        assert trip.locator("#staffTransfer").is_hidden()
+        for i in range(3):assert "촬영됨" in trip.locator(f"#staffAngle{i}").inner_text()
+        # Partial capture stops cleanly without dropping earlier photographs.
+        trip.once("dialog",lambda d:d.accept())
+        trip.locator("#staffTripStart").click()
+        trip.wait_for_function("document.querySelector('#video').videoWidth>0 && !document.querySelector('#shoot').disabled")
+        trip.locator("#shoot").click()
+        trip.locator("#stop").click()
+        assert trip.locator("#staffTripProgress").inner_text()=="촬영 1/3"
+        assert trip.evaluate("window.__bvCamera.tracks.every(t=>t.readyState==='ended')")
+        # Public geometric sample, never a real measurement: all 3 directions and independent side lengths.
+        trip.once("dialog",lambda d:d.accept())
+        trip.locator("#staffTripSample").click()
+        assert trip.locator("#staffTripProgress").inner_text()=="촬영 3/3"
+        assert trip.locator("#staffWidthValue").inner_text()=="141.2 mm"
+        assert trip.locator("#staffLeft").inner_text()=="82.4 mm"
+        assert trip.locator("#staffRight").inner_text()=="88.2 mm"
+        assert trip.locator("#staffSideDelta").inner_text()=="5.8 mm"
+        assert trip.locator("#staffPD").inner_text()=="미측정"
+        assert trip.locator("#staffTransfer").is_hidden()
+        assert "가상 기하 샘플" in trip.locator("#staffBasis").inner_text()
+        trip.locator("#left").click()
+        assert "82.4 mm" in trip.locator("#metric").inner_text()
+        trip.locator("#right").click()
+        assert "88.2 mm" in trip.locator("#metric").inner_text()
+        assert not trip_api,trip_api
+        assert not trip_errors,trip_errors
+        trip.close()
         camera_ctx.close()
         # The downloaded model is replaced only inside this test by deterministic landmark output.
         # Test successful calculation and fail-closed invalid geometry, not real model accuracy.

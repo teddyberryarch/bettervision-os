@@ -18,10 +18,14 @@ const staffScan=scanFromMobile&&scanRole!=='customer';
 const staffContextKey='bv.mobile.staffFaceContext.v1',staffRefKey='bv.mobile.staffFaceRef.v1';
 let staffContext=null;try{const c=JSON.parse(sessionStorage.getItem(staffContextKey)||'null');if(!scanDemo&&staffScan&&c?.role===scanRole&&Number.isInteger(c.id)&&c.id>0&&typeof c.scope==='string'&&Date.now()-c.at>=0&&Date.now()-c.at<=1800000)staffContext=c;}catch{}
 const slots=['front','left','right'],labels=['정면','왼쪽','오른쪽'],photos=[null,null,null];
-let side=0,action='';
+let side=0,action='',tripCapture=false;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const nameOf=()=>labels[side];
 const photo=()=>photos[side];
+function sidePhotoMm(i){
+ const p=photos[i];if(!p?.scale||!p.sidePts)return null;
+ const n=dist(...p.sidePts)*p.scale;return Number.isFinite(n)&&n>=20&&n<=200?Math.round(n*10)/10:null;
+}
 function staffRecord(){
  const f=photos[0],edges=f?.manualWidth||f?.auto?.edges;if(!edges||!f)return null;
  const span=dist(...edges),frac=span/Math.min(f.raw.width,f.raw.height),round=n=>Math.round(n*10)/10;
@@ -30,15 +34,32 @@ function staffRecord(){
  if(!f.scale&&f.auto){try{width=Optics.estimate(f.auto.pts,edges).fw}catch{}}
  if(!Number.isFinite(width)||width<75||width>240)return null;
  const pd=f.auto?(f.scale?dist(f.auto.l,f.auto.r)*f.scale:f.auto.pd):null;
- const sideMm=i=>{const p=photos[i];if(!p?.scale||!p.sidePts)return null;const n=dist(...p.sidePts)*p.scale;return n>=20&&n<=200?round(n):null};
- return {format:'BV-FACE-REF-1',widthMm:round(width),method:f.scale?'ruler':'iris',basis:f.manualWidth||f.hand?'marked':'landmark',pdMm:Number.isFinite(pd)&&pd>=35&&pd<=95?round(pd):null,leftMm:sideMm(1),rightMm:sideMm(2)};
+ return {format:'BV-FACE-REF-1',widthMm:round(width),method:f.scale?'ruler':'iris',basis:f.manualWidth||f.hand?'marked':'landmark',pdMm:Number.isFinite(pd)&&pd>=35&&pd<=95?round(pd):null,leftMm:sidePhotoMm(1),rightMm:sidePhotoMm(2)};
 }
 function staffSummary(){
  if(!staffScan)return;
- const r=staffRecord(),example=!!photos[0]?.example,mm=n=>n==null?'미측정':n.toFixed(1)+' mm';
- $('staffWidthValue').textContent=mm(r?.widthMm);$('staffPD').textContent=mm(r?.pdMm);$('staffLeft').textContent=mm(r?.leftMm);$('staffRight').textContent=mm(r?.rightMm);
+ const r=staffRecord(),example=photos.some(p=>p?.example),l=sidePhotoMm(1),rr=sidePhotoMm(2),mm=n=>n==null?'미측정':n.toFixed(1)+' mm';
+ $('staffWidthValue').textContent=mm(r?.widthMm);$('staffPD').textContent=mm(r?.pdMm);$('staffLeft').textContent=mm(l);$('staffRight').textContent=mm(rr);$('staffSideDelta').textContent=mm(l==null||rr==null?null:Math.abs(l-rr));
  $('staffBasis').textContent=(example?'가상 기하 샘플 · 고객 저장 불가. ':'')+(r?(r.method==='ruler'?'기준자로 환산한 2D 사진 참고값':'홍채 지름 가정에 따른 2D 추정값')+' · '+(r.basis==='marked'?'직접 표시':'자동 윤곽'):'정면 사진을 찍고 얼굴 양끝과 기준자를 표시하세요.'); 
- $('staffTransfer').hidden=!r||example||!staffContext||scanDemo;
+ $('staffTransfer').hidden=!r||example||!staffContext||scanDemo||tripCapture;updateTripUI();
+}
+function updateTripUI(){
+ if(!staffScan)return;
+ const n=photos.filter(Boolean).length,busy=tripCapture||view==='opening'||view==='live';
+ $('staffTripProgress').textContent='촬영 '+n+'/3';
+ $('staffTripProgress').setAttribute('aria-valuenow',String(n));
+ for(let i=0;i<3;i++){
+  const f=photos[i],p=$('staffAngle'+i);p.textContent=labels[i]+' · '+(f?'촬영됨':tripCapture&&i===side?'촬영 중':'미촬영');
+  p.classList.toggle('captured',!!f);p.classList.toggle('active',tripCapture&&i===side);
+ }
+ show('staffTripStart',!busy);$('staffTripStart').textContent=n?'세 방향 새로 촬영':'세 방향 연속 촬영 시작';
+ show('staffTripSample',scanDemo&&!busy);
+ show('staffTripReview',!!n&&!busy);
+ $('staffTripReview').textContent=n===3?'세 방향 사진 확인':'촬영한 사진 확인';
+ show('staffReviewNext',!!photo()&&!busy&&view==='still');
+ $('staffReviewNext').textContent=side===2?'측정 결과 확인':labels[side+1]+' 사진 확인';
+ if(tripCapture&&view==='live')$('shoot').textContent=labels[side]+' 촬영 ('+(side+1)+'/3)';
+ else $('shoot').textContent='사진 찍기';
 }
 function manualFrontResult(){
  const f=photo();finish();show('result',false);show('widthMark',false);
@@ -62,12 +83,12 @@ function summary(){
  $('statusNote').textContent='각도별 별도 사진입니다. 같은 기준자로 보정한 경우에만 좌우 길이를 비교하세요. 새로고침하면 모두 사라집니다.';
 }
 function choose(i){
- if(i===side&&view==='live')return;
- turn++;clearTimeout(timerId);release();taps=[];manual=false;action='';frame=null;canvas.width=canvas.height=1;
+ if(i===side&&view==='live'&&!tripCapture)return;
+ tripCapture=false;turn++;clearTimeout(timerId);release();taps=[];manual=false;action='';frame=null;canvas.width=canvas.height=1;
  $('picker').value='';$('metric').textContent=$('pd').textContent=$('fw').textContent='';side=i;
  [...slots,'depth'].forEach((k,n)=>$(k).setAttribute('aria-pressed',String(i===n)));
  show('shootPanel',i!==3);show('modelPanel',i===3);
- if(i===3){view='depth';return}
+ if(i===3){view='depth';updateTripUI();return}
  $('timer').checked=!!side;
  const f=photo();
  if(!f){layout('home');message(side?'측면은 3초 타이머가 켜져 있습니다.':'전면 카메라 · 일반 영상')}
@@ -108,23 +129,25 @@ function layout(next){
   $('title').textContent=nameOf()+' 옆모습'+(still?' 확인':' 촬영');
   $('desc').textContent=still?'눈꼬리부터 귀 위쪽까지 한 화면에 보여야 합니다.':nameOf()+' 귀가 보이게 완전히 옆으로 돌아보세요. 자를 쓰면 관자놀이 옆에 나란히 대세요.';
  }
+ if(tripCapture&&live){$('title').textContent=nameOf()+' 촬영 ('+(side+1)+'/3)';$('desc').textContent=side?nameOf()+' 귀가 카메라에 보이도록 고개를 돌리고, 준비되면 촬영하세요. 기준자를 사용한다면 같은 깊이에 보이게 하세요.':'안경을 벗고 정면을 바라보세요. 기준자가 있다면 얼굴 측정 부위와 같은 깊이에 놓으세요.';}
+ updateTripUI();
 }
 function release(){
  if(stream)stream.getTracks().forEach(t=>t.stop());
  stream=null;video.pause();video.srcObject=null;
 }
 function reset(){
- turn++;clearTimeout(timerId);release();
+ tripCapture=false;turn++;clearTimeout(timerId);release();
  if(photo())photo().raw.width=photo().raw.height=1;
  photos[side]=null;action='';summary();
  frame=null;taps=[];manual=false;canvas.width=canvas.height=1;
  $('picker').value='';$('pd').textContent=$('fw').textContent='';
  layout('home');message('전면 카메라 · 일반 영상');
 }
-async function start(){
- reset();
+async function start(guided=false){
+ reset();tripCapture=guided===true&&staffScan;
  if(!navigator.mediaDevices?.getUserMedia||!window.isSecureContext){
-  message('이 환경에서 카메라를 직접 열 수 없습니다. 보안 연결 또는 기기의 앱·브라우저 설정을 확인하거나 아래에서 사진을 선택하세요.',true);return;
+  tripCapture=false;updateTripUI();message('이 환경에서 카메라를 직접 열 수 없습니다. 보안 연결 또는 기기의 앱·브라우저 설정을 확인하거나 아래에서 사진을 선택하세요.',true);return;
  }
  const id=turn;
  layout('opening');message('기기에서 카메라 접근을 선택해 주세요. 기다리지 않으려면 요청을 중단하거나 사진을 선택할 수 있습니다.');
@@ -135,7 +158,7 @@ async function start(){
   layout('live');$('shoot').disabled=true;message('카메라를 준비하고 있습니다.');
   await video.play();
   if(id!==turn)return;
-  $('shoot').disabled=false;message('촬영하면 카메라가 꺼집니다.');
+  $('shoot').disabled=false;message(tripCapture?'한 대의 카메라로 세 방향을 촬영합니다. 마지막 촬영 후 카메라가 꺼집니다.':'촬영하면 카메라가 꺼집니다.');
   stream.getVideoTracks()[0]?.addEventListener('ended',()=>{if(turn===id&&view==='live'){reset();message('카메라가 종료됐습니다. 다시 켜 주세요.',true)}});
   if(!side)model().catch(()=>{});
  }catch(e){
@@ -151,6 +174,15 @@ function still(source,w,h,mirror){
  const c=frame.getContext('2d');
  if(mirror){c.translate(frame.width,0);c.scale(-1,1);c.drawImage(source,(w-size)/2,(h-size)/2,size,size,0,0,frame.width,frame.height)}
  else c.drawImage(source,0,0,frame.width,frame.height);
+ if(tripCapture&&mirror){
+  photos[side]={raw:frame};
+  if(side<2){
+   side++;frame=null;canvas.width=canvas.height=1;
+   [...slots,'depth'].forEach((k,n)=>$(k).setAttribute('aria-pressed',String(side===n)));
+   layout('live');summary();message('다음 방향을 준비한 뒤 촬영하세요. 카메라는 계속 켜져 있습니다.');return;
+  }
+  tripCapture=false;release();choose(0);message('세 방향 촬영 완료 · 각 사진의 측정값과 기준점을 확인하세요.');return;
+ }
  release();turn++;layout('still');canvas.width=frame.width;canvas.height=frame.height;
  photos[side]={raw:frame};summary();draw();if(side)begin('side');else analyse(turn);
 }
@@ -192,7 +224,7 @@ function draw(data=null){
 }
 
 function finish(){
- action='';manual=false;taps=[];show('manual',false);show('cal',false);show('mark',true);show('ruler',true);show('widthMark',!side&&!staffScan);show('staffWidth',staffScan&&!side);show('next',true);
+ action='';manual=false;taps=[];show('manual',false);show('cal',false);show('mark',true);show('ruler',true);show('widthMark',!side&&!staffScan);show('staffWidth',staffScan&&!side);show('next',!staffScan);
  $('ruler').textContent=photo().scale?'자 기준 다시 지정':'사진 속 자로 보정';
 }
 function present(result){
@@ -293,7 +325,7 @@ $('picker').onchange=async e=>{
  }catch{if(turn===id){reset();message('사진을 열지 못했습니다. 다른 사진을 선택하세요.',true)}}
  finally{URL.revokeObjectURL(url)}
 };
-$('start').onclick=$('retry').onclick=start;$('shoot').onclick=shoot;$('stop').onclick=$('erase').onclick=reset;
+$('start').onclick=$('retry').onclick=()=>start(false);$('shoot').onclick=shoot;$('stop').onclick=$('erase').onclick=reset;
 $('cancelCamera').onclick=()=>{if(view==='opening'){reset();message('카메라 요청을 중단했습니다. 다시 켜거나 사진을 선택하세요.')}};
 window.addEventListener('pagehide',wipe);
 $('cancelMark').onclick=()=>{
@@ -302,6 +334,22 @@ $('cancelMark').onclick=()=>{
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(view==='live'||view==='opening'))reset()});
 choose(0);
-if(staffScan){show('staffFace',true);show('staffSample',scanDemo);$('staffSample').onclick=()=>{wipe();side=0;frame=document.createElement('canvas');frame.width=frame.height=400;const c=frame.getContext('2d');c.fillStyle='#edeae4';c.fillRect(0,0,400,400);c.strokeStyle='#5b625d';c.lineWidth=2;c.beginPath();c.ellipse(200,199,96,132,0,0,Math.PI*2);c.stroke();c.beginPath();c.moveTo(104,199);c.lineTo(296,199);c.stroke();c.strokeRect(320,160,26,68);for(let y=160;y<=228;y+=17){c.beginPath();c.moveTo(320,y);c.lineTo(335,y);c.stroke()}c.font='13px sans-serif';c.fillStyle='#333';c.fillText('50 mm',310,246);photos[0]={raw:frame,manualWidth:[{x:104,y:199},{x:296,y:199}],scale:50/68,scalePoints:[{x:333,y:160},{x:333,y:228}],example:true};layout('still');canvas.width=canvas.height=400;manualFrontResult();};$('staffTransfer').onclick=()=>{const record=staffRecord();if(!record||photos.some(p=>p?.example)||!staffContext||scanDemo)return;try{sessionStorage.setItem(staffRefKey,JSON.stringify({context:staffContext,record,at:Date.now()}));location.assign(scanReturn()+'&faceRef=1')}catch{message('고객 참고값 전달 실패. 사진은 전송하지 않았습니다.',true)}};staffSummary();}
+if(staffScan){show('staffTripPanel',true);$('staffTripStart').onclick=()=>{if(photos.some(Boolean)&&!window.confirm('기존 얼굴 사진을 지우고 세 방향을 새로 촬영할까요?'))return;photos.forEach((p,i)=>{if(p)p.raw.width=p.raw.height=1;photos[i]=null});choose(0);start(true);};$('staffTripReview').onclick=()=>{const i=photos.findIndex(Boolean);if(i>=0){choose(i);$('title').scrollIntoView({block:'start'})}};$('staffReviewNext').onclick=()=>{if(side<2){choose(side+1);$('title').scrollIntoView({block:'start'})}else $('staffFace').scrollIntoView({block:'start'})};show('staffFace',true);show('staffSample',scanDemo);$('staffSample').onclick=()=>{wipe();side=0;frame=document.createElement('canvas');frame.width=frame.height=400;const c=frame.getContext('2d');c.fillStyle='#edeae4';c.fillRect(0,0,400,400);c.strokeStyle='#5b625d';c.lineWidth=2;c.beginPath();c.ellipse(200,199,96,132,0,0,Math.PI*2);c.stroke();c.beginPath();c.moveTo(104,199);c.lineTo(296,199);c.stroke();c.strokeRect(320,160,26,68);for(let y=160;y<=228;y+=17){c.beginPath();c.moveTo(320,y);c.lineTo(335,y);c.stroke()}c.font='13px sans-serif';c.fillStyle='#333';c.fillText('50 mm',310,246);photos[0]={raw:frame,manualWidth:[{x:104,y:199},{x:296,y:199}],scale:50/68,scalePoints:[{x:333,y:160},{x:333,y:228}],example:true};layout('still');canvas.width=canvas.height=400;manualFrontResult();};$('staffTripSample').onclick=()=>{
+ if(photos.some(Boolean)&&!window.confirm('기존 얼굴 사진을 지우고 세 방향 가상 샘플을 열까요?'))return;
+ // Do not mix synthetic geometry with a real customer, or clear separate 3D records.
+ photos.forEach((p,i)=>{if(p)p.raw.width=p.raw.height=1;photos[i]=null});
+ for(let i=0;i<3;i++){
+  const raw=document.createElement('canvas');raw.width=raw.height=400;const c=raw.getContext('2d');
+  c.fillStyle='#edeae4';c.fillRect(0,0,400,400);c.strokeStyle='#5b625d';c.lineWidth=2;
+  if(i===0){c.beginPath();c.ellipse(200,199,96,132,0,0,Math.PI*2);c.stroke()}
+  else{c.beginPath();c.ellipse(200,199,85,132,0,0,Math.PI*2);c.stroke();c.beginPath();c.moveTo(i===1?115:285,185);c.lineTo(i===1?85:315,209);c.lineTo(i===1?115:285,220);c.stroke()}
+  const a=i===0?{x:104,y:199}:i===1?{x:134,y:180}:{x:146,y:180},b=i===0?{x:296,y:199}:i===1?{x:246,y:180}:{x:266,y:180};
+  c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke();
+  c.strokeRect(320,160,26,68);for(let y=160;y<=228;y+=17){c.beginPath();c.moveTo(320,y);c.lineTo(335,y);c.stroke()}
+  c.fillStyle='#333';c.font='13px sans-serif';c.fillText('50 mm',310,246);c.fillText(labels[i]+' · SAMPLE',16,24);
+  photos[i]={raw,scale:50/68,scalePoints:[{x:333,y:160},{x:333,y:228}],example:true,...(i===0?{manualWidth:[a,b]}:{sidePts:[a,b],summary:(dist(a,b)*50/68).toFixed(1)+' mm (가상)'})};
+ }
+ choose(0);$('staffFace').scrollIntoView({block:'start'});
+};$('staffTransfer').onclick=()=>{const record=staffRecord();if(!record||photos.some(p=>p?.example)||!staffContext||scanDemo||tripCapture)return;try{sessionStorage.setItem(staffRefKey,JSON.stringify({context:staffContext,record,at:Date.now()}));location.assign(scanReturn()+'&faceRef=1')}catch{message('고객 참고값 전달 실패. 사진은 전송하지 않았습니다.',true)}};staffSummary();}
 
 scanTransferButton.onclick=()=>{const ref=side===0?photo()?.mobileRef:null;if(!ref||scanTransferButton.hidden)return;try{sessionStorage.setItem('bv.mobile.photoCandidate.v1',JSON.stringify({...ref,at:Date.now(),...(scanScopedRole?{entry:'scoped',mode:scanDemo?'demo':'live'}:{})}));location.assign(scanReturn(true));}catch{message('이 브라우저에서 임시 참고값을 전달하지 못했습니다. 숫자를 직접 입력하세요.',true);}};

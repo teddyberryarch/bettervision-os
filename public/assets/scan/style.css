@@ -13,3 +13,5 @@ nav{display:flex;gap:5px;border-bottom:1px solid var(--line)}nav button{min-heig
 .grid.ready .controls{width:100%}
 .grid.ready #state{margin-bottom:10px}
 @media(max-width:400px){nav{gap:2px}nav button{padding-inline:4px;font-size:14px}.rail button{font-size:13px}}
+
+.trip-panel{border:1px solid var(--line);border-radius:12px;margin:18px 0 0;padding:16px;background:var(--paper)}.trip-panel h2{font-size:19px;margin:0;font-weight:600}.trip-panel output{font-size:14px;font-weight:600;white-space:nowrap}.trip-angles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}.trip-angles span{border:1px solid var(--line);border-radius:6px;padding:7px 4px;font-size:13px;text-align:center;color:var(--muted)}.trip-angles .captured{color:#285e42;border-color:#a5c9b3;background:#eef5ef}.trip-angles .active{color:var(--ink);border-color:var(--bronze);font-weight:600}.trip-panel p{font-size:14px;margin-bottom:12px}.trip-panel+.grid{margin-top:25px}#staffReviewNext{margin-bottom:10px}#staffSideDelta{font-size:23px}@media(max-width:420px){.trip-panel{padding:12px}.trip-angles span{font-size:12px}.trip-panel h2{font-size:17px}}
