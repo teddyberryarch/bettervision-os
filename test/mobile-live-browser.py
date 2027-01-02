@@ -135,7 +135,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             post(other,'/api/consent',{'customer_id':cid2,'required':True,'marketing':False},201)
             no_consent=post(staff,'/api/customers',{'name':'No Required Consent Synthetic','phone':'00000000000'},201)['id']
             pro_list='/api/identity/pro/customers'
-            own_list=call(staff,pro_list)['customers'];assert any(x=={'id':cid,'name':name,'tail':'0000'} for x in own_list);assert not any(x['id'] in (cid2,no_consent) for x in own_list)
+            own_list=call(staff,pro_list)['customers'];assert any(set(x)=={'id','name','tail','created_at'} and x['id']==cid and x['name']==name and x['tail']=='0000' and datetime.datetime.fromisoformat(x['created_at'].replace('Z','+00:00')).tzinfo is not None for x in own_list);assert not any(x['id'] in (cid2,no_consent) for x in own_list)
             assert any(x['id']==cid2 for x in call(other,pro_list)['customers']);assert not any(x['id']==cid for x in call(other,pro_list)['customers'])
             call(ops,pro_list,expected=403);call(admin,pro_list,expected=403);call(consumer,pro_list,expected=401)
             # A canonical synthetic demo never uses live cookies/API, even in a signed-in staff context.
