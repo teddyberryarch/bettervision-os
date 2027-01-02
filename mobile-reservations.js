@@ -44,7 +44,18 @@ async function insertLegacy(pool,b){const client=await pool.connect();try{await 
 const orderProgressSQL=`CASE WHEN EXISTS(SELECT 1 FROM bv_eyewear b WHERE b.customer_id=w.customer_id AND b.store=w.store AND b.order_id=w.id AND b.pair_id IS NULL) THEN '인도 완료'
  WHEN EXISTS(SELECT 1 FROM fit_results f WHERE f.customer_id=w.customer_id AND f.store=w.store AND f.workorder_id=w.id) THEN '피팅 기록'
  ELSE '가공 지시서 발행' END`;
-async function listOrders(q,c){return q(`SELECT w.id,w.frame,w.lens,w.created_at,
- ${orderProgressSQL} AS status
- FROM workorders w WHERE w.customer_id=$1 AND w.store=$2 ORDER BY w.id DESC LIMIT 50`,[c.id,c.store])}
-module.exports={CAP,PURPOSES,dateOK,validate,ensure,availability,listCustomer,create,cancel,listStaff,ownedCustomer,checkIn,completeVisit,insertLegacy,listOrders,orderProgressSQL};
+// Only the explicitly persisted master-order quote may be shown. No clinical data is projected.
+const orderQuoteJoins=`LEFT JOIN bv_master_orders mo ON mo.order_id=w.id AND mo.customer_id=w.customer_id AND mo.store=w.store
+ LEFT JOIN quotes src ON src.customer_id=w.customer_id AND src.store=w.store AND src.id=(mo.request->'sourceQuote'->>'id')::int`;
+const orderQuoteField=`CASE WHEN src.id IS NOT NULL THEN jsonb_build_object('id',src.id,'no',src.no) ELSE NULL END AS "quoteRef"`;
+function customerOrderDisplay(progress,workStatus){
+ if(progress==='인도 완료'||progress==='피팅 기록')return progress;
+ if(progress!=='가공 지시서 발행')return '진행 확인 필요';
+ const labels={'검토용':'상품·가공 검토 중','발행':'가공 지시서 발행','가공 중':'가공 중','가공 완료':'가공 완료 · 피팅 대기'};return Object.hasOwn(labels,workStatus)?labels[workStatus]:'진행 확인 필요';
+}
+async function listOrders(q,c){const rows=await q(`SELECT w.id,w.frame,w.lens,w.created_at,w.status AS work_status,
+ ${orderProgressSQL} AS status,${orderQuoteField}
+ FROM workorders w ${orderQuoteJoins} WHERE w.customer_id=$1 AND w.store=$2 ORDER BY w.id DESC LIMIT 50`,[c.id,c.store]);
+ return rows.map(({work_status,...row})=>({...row,displayStatus:customerOrderDisplay(row.status,work_status)}))
+}
+module.exports={CAP,PURPOSES,dateOK,validate,ensure,availability,listCustomer,create,cancel,listStaff,ownedCustomer,checkIn,completeVisit,insertLegacy,listOrders,orderProgressSQL,orderQuoteJoins,orderQuoteField,customerOrderDisplay};

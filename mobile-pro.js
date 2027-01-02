@@ -27,11 +27,12 @@ async function overview(q,store,date,db){
 // The mobile optical workflow uses a consent-scoped order list, not the legacy OS list.
 async function workorders(q,store){
  const items=await q(`SELECT w.id,w.store,w.customer_id,w.sku,w.frame,w.lens,w.status,w.created_at,c.name,
- ${reservations.orderProgressSQL} AS progress
+ ${reservations.orderProgressSQL} AS progress,${reservations.orderQuoteField}
  FROM workorders w JOIN customers c ON c.id=w.customer_id AND c.store=w.store
  JOIN LATERAL(SELECT required FROM consents WHERE customer_id=c.id ORDER BY id DESC LIMIT 1) v ON v.required
+ ${reservations.orderQuoteJoins}
  WHERE w.store=$1 ORDER BY w.id DESC LIMIT 100`,[store]);
- return {ok:true,items};
+ return {ok:true,items:items.map(x=>({...x,displayStatus:reservations.customerOrderDisplay(x.progress,x.status)}))};
 }
 // Physical fabrication is an explicit staff confirmation, separate from fitting/delivery evidence.
 async function workorderProgress(q,c,v){

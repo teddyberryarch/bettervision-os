@@ -15,6 +15,8 @@ const BVCustomerJourney=(()=>{
   const pair=matches.length===1?matches[0]:null,order=pair?by(orders,pair.record?.order):null;
   return order?{order:order.id,pair:pair.id}:{order:'new',pair:null};
  }
+ // A quote can have multiple explicitly linked items; never choose a nearby order.
+ function quoteOrders(d,id){if(!d||!Number.isInteger(id)||id<1)return [];return rows(d,'orders').filter(o=>Number.isInteger(o.id)&&o.id>0&&o.calc?.master?.sourceQuote?.reviewed===true&&o.calc.master.sourceQuote.id===id).sort((a,b)=>b.id-a.id)}
  function derive(d,selection,today=day(new Date()),pairId=null,explicitVisitId=null){
   const orders=rows(d,'orders'),visits=rows(d,'visits'),pairs=rows(d,'pairs'),cid=d.customer.id;
   const order=selection==='new'?null:selection!=null?by(orders,selection):latest(orders);
@@ -32,7 +34,7 @@ const BVCustomerJourney=(()=>{
    {label:'고객 등록 · 동의',state:'done',detail:'고객 #'+cid,href:link('profile.html',{id:cid})},
    {label:'안면 측정',state:size?'done':'pending',detail:size?'최근 유효 측정 #'+size.id+' · '+day(size.measured_at)+' · 얼굴 폭 '+size.face_width+' mm (고객 공통)':'유효 측정 기록 없음',href:link('measure.html',{customer:cid})},
    {label:'검안',state:final?'done':visit?'review':'pending',detail:final?'확정 기록 #'+visit.id:visit?'기록 #'+visit.id+' · 미확정':order?'지시서에 확정 검안 연결 없음':'확정 검안 없음',href:link('exam.html',{customer:cid})},
-   {label:'제품 · 가공 지시',state:order?'done':'pending',detail:order?'#'+order.id+' · '+order.frame+' / '+(order.lens||'렌즈 미기록')+(order.calc?.master?' · 등록 상품':' · 기존 지시서'):explicit&&!final?'선택한 검안이 미확정이거나 원본 없음 · 확정 후 가공':'등록 상품과 실측값으로 지시서 발행',href:master},
+   {label:'제품 · 가공 지시',state:order?'done':'pending',detail:order?'#'+order.id+' · '+order.frame+' / '+(order.lens||'렌즈 미기록')+(order.calc?.master?' · 등록 상품':' · 기존 지시서')+(order.calc?.master?.sourceQuote?.reviewed===true?' · 연결 견적 '+order.calc.master.sourceQuote.no:''):explicit&&!final?'선택한 검안이 미확정이거나 원본 없음 · 확정 후 가공':'등록 상품과 실측값으로 지시서 발행',href:master},
    {label:'피팅',state:fit?'done':'pending',detail:fit?'피팅 #'+fit.id:'연결된 피팅 기록 없음',href:order?link('fit.html',{customer:cid,order:order.id}):null},
    {label:'인도 · 안경 등록',state:pair?'done':'pending',detail:pair?'안경 #'+pair.id+' · '+pair.day:'연결된 인도 기록 없음',href:order?eyewear:null},
   ];
@@ -80,6 +82,6 @@ const BVCustomerJourney=(()=>{
   }
   select.onchange=render;render();
  }
- return {derive,mount,followupSelection};
+ return {derive,mount,followupSelection,quoteOrders};
 })();
 if(typeof module!=='undefined')module.exports=BVCustomerJourney;

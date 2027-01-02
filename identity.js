@@ -183,7 +183,7 @@ async function api(req,res,url,staff,pool,auth,stores,customerToken,secure){
    if(req.method==='POST'&&path==='/customer/logout'){await parse(req);await logout(pool,customerToken,'customer');return send(200,{ok:true},{'Set-Cookie':cookie('',0)})}
    // Ensure table exists if first customer was enrolled before a delivery.
    await require('./optical-visits').initialize(pool);await require('./eyewear').ensure(pool);await require('./previsit').ensure(pool);await require('./self-evidence').ensure(pool);
-   if(req.method==='GET'&&path==='/customer/me')return send(200,await customerRead(pool,p));
+   if(req.method==='GET'&&path==='/customer/me'){await require('./frame-master').ensure(pool);return send(200,await customerRead(pool,p));}
    if(req.method==='GET'&&path==='/customer/reservations/availability'){
     const params=url.searchParams;check(params.size===2&&params.getAll('date').length===1&&params.getAll('time').length===1,'날짜와 시간을 확인하세요.');
     return send(200,await transaction(pool,async q=>{const c=await customerConsent(q,p.customerId);return require('./mobile-reservations').availability(q,c,params.get('date'),params.get('time'))}));
@@ -277,6 +277,7 @@ async function api(req,res,url,staff,pool,auth,stores,customerToken,secure){
    }
    if(req.method==='GET'&&path==='/pro/workorders'){
    await require('./optical-visits').initialize(pool);await require('./eyewear').ensure(pool);
+   await require('./frame-master').ensure(pool);
    return send(200,await require('./mobile-pro').workorders(qfn(pool),staff.store));
   }
   if(req.method==='GET'&&path==='/pro/entry'){

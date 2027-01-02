@@ -400,6 +400,12 @@ test('customer and staff use exactly the same persisted order progress projectio
  assert.match(R.orderProgressSQL,/b\.customer_id=w\.customer_id AND b\.store=w\.store AND b\.order_id=w\.id AND b\.pair_id IS NULL/);
  assert.match(R.orderProgressSQL,/f\.customer_id=w\.customer_id AND f\.store=w\.store AND f\.workorder_id=w\.id/);
 });
+test('quote reverse selection and customer progress use persisted explicit references only',async()=>{
+ const R=require('../mobile-reservations'),J=require('../public/assets/customer-journey'),ref={id:7,no:'Q-SYN',reviewed:true},orders=[{id:1,calc:{master:{sourceQuote:ref}}},{id:2,calc:{master:{sourceQuote:{...ref,id:8}}}},{id:3,calc:{master:{sourceQuote:{...ref,reviewed:false}}}},{id:4}];
+ assert.deepEqual(J.quoteOrders({orders},7).map(x=>x.id),[1]);assert.deepEqual(J.quoteOrders({orders},9),[]);assert.deepEqual(J.quoteOrders(null,7),[]);
+ assert.equal(R.customerOrderDisplay('가공 지시서 발행','검토용'),'상품·가공 검토 중');assert.equal(R.customerOrderDisplay('가공 지시서 발행','가공 중'),'가공 중');assert.equal(R.customerOrderDisplay('가공 지시서 발행','가공 완료'),'가공 완료 · 피팅 대기');assert.equal(R.customerOrderDisplay('피팅 기록','가공 중'),'피팅 기록');assert.equal(R.customerOrderDisplay('인도 완료','검토용'),'인도 완료');assert.equal(R.customerOrderDisplay('가공 지시서 발행','constructor'),'진행 확인 필요');
+ const result=await R.listOrders(async(sql,params)=>{assert.deepEqual(params,[17,'test']);assert.match(sql,/mo\.customer_id=w\.customer_id AND mo\.store=w\.store/);assert.match(sql,/src\.customer_id=w\.customer_id AND src\.store=w\.store/);return [{id:1,status:'가공 지시서 발행',work_status:'검토용',quoteRef:{id:7,no:'Q-SYN'}}]}, {id:17,store:'test'});assert.deepEqual(result,[{id:1,status:'가공 지시서 발행',displayStatus:'상품·가공 검토 중',quoteRef:{id:7,no:'Q-SYN'}}]);
+});
 test('visit completion requires arrival and never creates an order or payment',async()=>{
  const R=require('../mobile-reservations'),c={id:11,store:'성수점'},calls=[];
  let status='예약 접수';const q=async(sql,params)=>{calls.push({sql,params});if(sql.startsWith('UPDATE'))status='방문 완료';return [{id:7,status}]};
