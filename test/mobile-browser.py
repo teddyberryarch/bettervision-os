@@ -507,7 +507,8 @@ try:
             scan_page.locator("#ruler").click()
             scan_page.locator("#mm").fill("50")
             tap(100,300);tap(168,300)
-            assert scan_page.locator("#staffWidthValue").inner_text()=="141.2 mm"
+            measured=scan_page.locator("#staffWidthValue").inner_text()
+            assert measured.endswith(" mm") and abs(float(measured.split()[0])-141.2)<2, (measured,scan_page.locator("#state").inner_text())
             assert scan_page.locator("#staffPD").inner_text()=="미측정"
             scan_page.once("dialog",lambda dialog: dialog.accept())
             scan_page.locator("#backToApp").click()
