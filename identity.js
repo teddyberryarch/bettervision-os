@@ -265,6 +265,13 @@ async function api(req,res,url,staff,pool,auth,stores,customerToken,secure){
    if(req.method==='GET')return send(200,await profiles.list(qfn(pool),staff,url.searchParams.get('deviceId')));
    const v=await parse(req);return send(200,await transaction(pool,q=>profiles.save(q,staff,v)));
   }
+  if(path==='/pro/exam-handoffs'&&['GET','POST'].includes(req.method)){
+   check(staff.permission==='optical','검안 담당 매장 계정 전용입니다.',403);
+   const handoff=require('./mobile-exam-handoff');await handoff.ensure(pool);
+   if(req.method==='GET')return send(200,await handoff.list(qfn(pool),staff.store));
+   const v=await parse(req);check(v&&Number.isInteger(v.customerId)&&v.customerId>0&&v.customerId<=2147483647);
+   return send(200,await transaction(pool,async q=>{const c=await customerConsent(q,v.customerId,staff.store),r=await handoff.mutate(q,c,staff.username,v);if(r.changed)await audit(q,staff.username,'exam_handoff_'+v.action,r.requestId,c.store);return r}));
+  }
   if(req.method==='GET'&&path==='/pro/exam-today'){
    await require('./optical-visits').initialize(pool);
    return send(200,await require('./mobile-pro').examToday(qfn(pool),staff.store));

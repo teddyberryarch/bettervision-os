@@ -677,7 +677,39 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             post(other,frame_path,frame,403);post(ops,frame_path,frame,403);post(staff,frame_path,{**frame,'store':'other'},400)
             new_pro.locator('form[data-form="pro-frame-match"] input[name="face"]').fill('142');new_pro.locator('form[data-form="pro-frame-match"] input[name="temple"]').fill('143');new_pro.locator('form[data-form="pro-frame-match"] input[name="pd"]').fill('63.5')
             new_pro.locator('form[data-form="pro-frame-match"] button[type=submit]').click();new_pro.locator('#proMatchResult').get_by_text('F2 × T2',exact=False).wait_for()
-            new_exam=staff.new_page();new_exam.on('pageerror',lambda e:errors.append(str(e)));new_exam.goto(base+'/apps/exam/')
+            # Search at the front desk, then explicit one-click handoff (not a clinical visit).
+            new_pro.get_by_role('button',name='매장',exact=True).click()
+            new_pro.locator('#customerSearch').fill('9712')
+            new_pro.locator('#customerList button[data-action="choose:'+str(new_cid)+'"]').click()
+            new_pro.get_by_role('heading',name=fresh['name']+'님',exact=True).wait_for()
+            handoff='/api/identity/pro/exam-handoffs'
+            assert not call(staff,handoff)['items']
+            call(consumer,handoff,expected=401);call(ops,handoff,expected=403)
+            new_exam=exam_staff.new_page();new_exam.on('pageerror',lambda e:errors.append(str(e)));new_exam.goto(base+'/apps/exam/')
+            new_exam.locator('#handoffQueue').get_by_text('검안 대기 요청이 없습니다.',exact=True).wait_for()
+            new_pro.get_by_role('button',name='검안실로 전달',exact=True).click()
+            new_pro.get_by_text('검안실에 전달했습니다.',exact=True).wait_for()
+            h=next(x for x in call(exam_staff,handoff)['items'] if x['customerId']==new_cid)
+            assert h['status']=='waiting' and h['bookingId'] is None
+            # Duplicate requests do not create extra queue items; other stores cannot access.
+            dup=post(staff,handoff,{'action':'send','customerId':new_cid,'bookingId':None})
+            assert dup['requestId']==h['id'] and dup['changed'] is False
+            assert not call(other,handoff)['items']
+            post(other,handoff,{'action':'receive','customerId':new_cid,'requestId':h['id']},403)
+            post(ops,handoff,{'action':'receive','customerId':new_cid,'requestId':h['id']},403)
+            new_exam.get_by_role('button',name='검안 전달 목록 새로고침',exact=True).click()
+            new_exam.locator('button[data-action="handoff-receive:'+str(h['id'])+':'+str(new_cid)+'"]').click()
+            new_exam.get_by_role('heading',name=fresh['name']+'님',exact=True).wait_for()
+            assert call(staff,'/api/optical-visits/'+str(new_cid))['visits']==[]
+            assert next(x for x in call(staff,handoff)['items'] if x['id']==h['id'])['status']=='received'
+            post(staff,handoff,{'action':'receive','customerId':new_cid,'requestId':h['id']},409)
+            # A cancelled request disappears and cannot be received; test a separate consented customer.
+            h2=post(staff,handoff,{'action':'send','customerId':cid,'bookingId':None})
+            post(staff,handoff,{'action':'cancel','customerId':cid,'requestId':h2['requestId']})
+            assert not any(x['id']==h2['requestId'] for x in call(staff,handoff)['items'])
+            post(exam_staff,handoff,{'action':'receive','customerId':cid,'requestId':h2['requestId']},409)
+            # Independent EXAM may still discover a newly registered customer outside the request queue.
+            new_exam.goto(base+'/apps/exam/')
             new_exam.get_by_role('heading',name='오늘 신규 등록 고객',exact=True).wait_for()
             new_exam.locator('button[data-action="choose:'+str(new_cid)+'"]').click()
             new_exam.get_by_role('heading',name=fresh['name']+'님',exact=True).wait_for()
