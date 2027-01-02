@@ -290,6 +290,13 @@ const BVMobile=(()=>{
    }finally{clearTimeout(timer)}
   }
  }
- return {role,paths,stationArrivals,stationNewCustomers,examTodayRows,orderStages,orderStage,orderNext,resumeKey,resumeKeyFor,makeResume,readResume,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,depthReviewText,depthInputMax,staffLinks,demo,matchPrefill,formDrafts,submissionManager,transport};
+ function normalizeFaceRef(v){
+  const ks=['format','widthMm','method','basis','pdMm','leftMm','rightMm'];
+  check(v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===ks.length&&ks.every(k=>Object.hasOwn(v,k))&&v.format==='BV-FACE-REF-1','사진 참고 수치 원본 확인');
+  const range=(x,lo,hi)=>typeof x==='number'&&Number.isFinite(x)&&x>=lo&&x<=hi&&Math.abs(x*10-Math.round(x*10))<1e-6;
+  check(range(v.widthMm,75,240)&&['ruler','iris'].includes(v.method)&&['marked','landmark'].includes(v.basis)&&([[v.pdMm,35,95],[v.leftMm,20,200],[v.rightMm,20,200]].every(([x,lo,hi])=>x===null||range(x,lo,hi))),'사진 참고 수치 범위 확인');
+  return Object.fromEntries(ks.map(k=>[k,v[k]]));
+ }
+ return {normalizeFaceRef,role,paths,stationArrivals,stationNewCustomers,examTodayRows,orderStages,orderStage,orderNext,resumeKey,resumeKeyFor,makeResume,readResume,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,depthReviewText,depthInputMax,staffLinks,demo,matchPrefill,formDrafts,submissionManager,transport};
 })();
 if(typeof module!=='undefined')module.exports=BVMobile;

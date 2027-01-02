@@ -14,11 +14,38 @@ const scanBack=document.getElementById('backToApp');if(scanBack){if(scanFromMobi
 const scanTransfer=scanFromMobile&&scanRole==='customer'&&(!!scanScopedRole||scanQuery.get('role')==='customer');
 const scanTransferButton=document.createElement('button');scanTransferButton.type='button';scanTransferButton.className='file';scanTransferButton.textContent='이 얼굴 폭으로 테 후보 확인';scanTransferButton.hidden=true;
 if(scanTransfer)document.getElementById('result').append(scanTransferButton);
+const staffScan=scanFromMobile&&scanRole!=='customer';
+const staffContextKey='bv.mobile.staffFaceContext.v1',staffRefKey='bv.mobile.staffFaceRef.v1';
+let staffContext=null;try{const c=JSON.parse(sessionStorage.getItem(staffContextKey)||'null');if(!scanDemo&&staffScan&&c?.role===scanRole&&Number.isInteger(c.id)&&c.id>0&&typeof c.scope==='string'&&Date.now()-c.at>=0&&Date.now()-c.at<=1800000)staffContext=c;}catch{}
 const slots=['front','left','right'],labels=['정면','왼쪽','오른쪽'],photos=[null,null,null];
 let side=0,action='';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const nameOf=()=>labels[side];
 const photo=()=>photos[side];
+function staffRecord(){
+ const f=photos[0],edges=f?.manualWidth||f?.auto?.edges;if(!edges||!f)return null;
+ const span=dist(...edges),frac=span/Math.min(f.raw.width,f.raw.height),round=n=>Math.round(n*10)/10;
+ if(frac<.36||frac>.6)return null;
+ let width=f.scale?span*f.scale:null;
+ if(!f.scale&&f.auto){try{width=Optics.estimate(f.auto.pts,edges).fw}catch{}}
+ if(!Number.isFinite(width)||width<75||width>240)return null;
+ const pd=f.auto?(f.scale?dist(f.auto.l,f.auto.r)*f.scale:f.auto.pd):null;
+ const sideMm=i=>{const p=photos[i];if(!p?.scale||!p.sidePts)return null;const n=dist(...p.sidePts)*p.scale;return n>=20&&n<=200?round(n):null};
+ return {format:'BV-FACE-REF-1',widthMm:round(width),method:f.scale?'ruler':'iris',basis:f.manualWidth||f.hand?'marked':'landmark',pdMm:Number.isFinite(pd)&&pd>=35&&pd<=95?round(pd):null,leftMm:sideMm(1),rightMm:sideMm(2)};
+}
+function staffSummary(){
+ if(!staffScan)return;
+ const r=staffRecord(),example=!!photos[0]?.example,mm=n=>n==null?'미측정':n.toFixed(1)+' mm';
+ $('staffWidthValue').textContent=mm(r?.widthMm);$('staffPD').textContent=mm(r?.pdMm);$('staffLeft').textContent=mm(r?.leftMm);$('staffRight').textContent=mm(r?.rightMm);
+ $('staffBasis').textContent=(example?'가상 기하 샘플 · 고객 저장 불가. ':'')+(r?(r.method==='ruler'?'기준자로 환산한 2D 사진 참고값':'홍채 지름 가정에 따른 2D 추정값')+' · '+(r.basis==='marked'?'직접 표시':'자동 윤곽'):'정면 사진을 찍고 얼굴 양끝과 기준자를 표시하세요.'); 
+ $('staffTransfer').hidden=!r||example||!staffContext||scanDemo;
+}
+function manualFrontResult(){
+ const f=photo();finish();show('result',false);show('widthMark',false);
+ if(f.manualWidth)draw({l:f.manualWidth[0],r:f.manualWidth[1]});else draw();
+ const r=staffRecord();f.summary=r?'폭 '+r.widthMm.toFixed(1)+' mm':'얼굴 폭 보정 필요';
+ message(r?'얼굴 폭 참고값을 계산했습니다.':'정면 양끝과 같은 평면의 기준자를 표시하세요.');summary();
+}
 function summary(){
  const strip=$('strip');strip.replaceChildren();show('recap',photos.some(Boolean));
  photos.forEach((f,i)=>{
@@ -31,6 +58,7 @@ function summary(){
   }else{img.className='placeholder';img.textContent='+'}
   b.append(img,labels[i]+(f?.summary?'\n'+f.summary:''));b.onclick=()=>choose(i);strip.append(b);
  });
+ staffSummary();
  $('statusNote').textContent='각도별 별도 사진입니다. 같은 기준자로 보정한 경우에만 좌우 길이를 비교하세요. 새로고침하면 모두 사라집니다.';
 }
 function choose(i){
@@ -46,7 +74,7 @@ function choose(i){
  else{
   frame=f.raw;canvas.width=frame.width;canvas.height=frame.height;layout('still');draw();
   if(side){if(f.sidePts)sideResult();else begin('side')}
-  else if(f.auto)present(f.auto);else analyse(turn);
+  else if(staffScan&&f.manualWidth&&!f.auto)manualFrontResult();else if(f.auto)present(f.auto);else analyse(turn);
  }
  summary();
 }
@@ -70,7 +98,7 @@ function layout(next){
  show('live',live);show('still',still);show('start',next==='home');show('gallery',next==='home'||next==='opening');show('cancelCamera',next==='opening');
  for(const name of ['manual','counter','result'])show(name,false);
  $('shoot').disabled=false;show('mark',true);
- show('widthMark',false);show('metric',false);show('cal',false);show('ruler',false);show('next',false);
+ show('widthMark',false);show('metric',false);show('cal',false);show('ruler',staffScan&&still&&!side);show('staffWidth',staffScan&&still&&!side);show('next',false);
  $('guide').classList.toggle('side',!!side);
  $('mark').textContent=side?'두 점 다시 표시':'홍채 직접 표시';
  $('next').textContent=side===2?'세 방향 비교':labels[side+1]+' 촬영으로';
@@ -158,13 +186,13 @@ function draw(data=null){
  const unit=Math.max(canvas.width,canvas.height)/355;
  function line(a,b){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.strokeStyle='#2229';ctx.lineWidth=3*unit;ctx.stroke();ctx.strokeStyle='#fff';ctx.lineWidth=1.4*unit;ctx.stroke()}
  function dot(p){ctx.beginPath();ctx.arc(p.x,p.y,3*unit,0,2*Math.PI);ctx.fillStyle='#8f652a';ctx.fill();ctx.strokeStyle='white';ctx.lineWidth=1.4*unit;ctx.stroke()}
- if(photo()?.scalePoints && action!=='ruler'){const [a,b]=photo().scalePoints;line(a,b);dot(a);dot(b)}
+ if(photo()?.scalePoints?.length===2 && action!=='ruler'){const [a,b]=photo().scalePoints;line(a,b);dot(a);dot(b)}
  if(data){line(data.l,data.r);dot(data.l);dot(data.r);if(data.edges)data.edges.forEach(dot)}
  else taps.forEach(dot);
 }
 
 function finish(){
- action='';manual=false;taps=[];show('manual',false);show('cal',false);show('mark',true);show('ruler',true);show('widthMark',!side);show('next',true);
+ action='';manual=false;taps=[];show('manual',false);show('cal',false);show('mark',true);show('ruler',true);show('widthMark',!side&&!staffScan);show('staffWidth',staffScan&&!side);show('next',true);
  $('ruler').textContent=photo().scale?'자 기준 다시 지정':'사진 속 자로 보정';
 }
 function present(result){
@@ -174,7 +202,7 @@ function present(result){
  const w=result.edges?dist(...result.edges):null;
  const frac=w/Math.min(frame.width,frame.height);
  if(w&&(frac<.36||frac>.6)){
-  show('result',false);show('next',false);show('ruler',false);
+  show('result',false);show('next',false);show('ruler',staffScan);
   f.summary='거리 조정 필요';summary();
   message(frac<.36?'얼굴이 너무 작습니다. 조금 더 가까이에서 찍으세요.':'얼굴이 너무 큽니다. 조금 더 멀리서 찍으세요.',true);return
  }
@@ -200,6 +228,7 @@ function sideResult(){
  f.summary=v+(f.scale?' (자)':'');summary();
 }
 const prompts={
+ widthOnly:['화면 왼쪽 얼굴 윤곽점','같은 높이의 오른쪽 얼굴 윤곽점'],
  width:['화면 왼쪽 얼굴 윤곽점','같은 높이의 오른쪽 윤곽점'],
  iris:['화면 왼쪽 홍채의 왼쪽 끝','화면 왼쪽 홍채의 오른쪽 끝','화면 오른쪽 홍채의 왼쪽 끝','화면 오른쪽 홍채의 오른쪽 끝'],
  side:['눈 바깥쪽 눈꼬리','귀 위쪽이 머리와 만나는 점'],
@@ -212,14 +241,14 @@ function updatePrompt(){
 function begin(kind){
  if(!frame)return;
  turn++;action=kind;manual=true;taps=[];
- for(const k of ['result','metric','mark','ruler','next','widthMark'])show(k,false);
+ for(const k of ['result','metric','mark','ruler','next','widthMark','staffWidth'])show(k,false);
  show('manual',true);show('cancelMark',kind!=='side'||!!photo().sidePts);show('cal',kind==='ruler');
  $('desc').textContent='사진을 두 손가락으로 확대할 수 있습니다.';
- message(kind==='width'?'눈높이 근처에서 양쪽 얼굴 윤곽을 짚으세요.':kind==='iris'?'각 홍채와 흰자의 경계를 표시하세요.':kind==='side'?'옆모습에서 두 점을 표시하세요.':'입력한 기준 길이와 실제 눈금 간격을 맞추세요.');
+ message(['width','widthOnly'].includes(kind)?'눈높이 근처에서 양쪽 얼굴 윤곽을 짚으세요.':kind==='iris'?'각 홍채와 흰자의 경계를 표시하세요.':kind==='side'?'옆모습에서 두 점을 표시하세요.':'입력한 기준 길이와 실제 눈금 간격을 맞추세요.');
  updatePrompt();
 }
 $('mark').onclick=()=>begin(side?'side':'iris');
-$('widthMark').onclick=()=>begin('width');
+$('widthMark').onclick=()=>begin('width');$('staffWidth').onclick=()=>begin('widthOnly');
 $('ruler').onclick=()=>begin('ruler');
 $('undo').onclick=()=>{taps.pop();updatePrompt()};
 $('next').onclick=()=>side===2?$('recap').scrollIntoView({block:'center'}):choose(side+1);
@@ -237,6 +266,11 @@ canvas.addEventListener('click',e=>{
   const d=dist(...taps);
   if(d<Math.min(frame.width,frame.height)*.06)throw Error('두 점이 너무 가깝습니다. 다시 표시하세요.');
   const f=photo();
+  if(action==='widthOnly'){
+   if(taps[0].x>=taps[1].x||Math.abs(taps[0].y-taps[1].y)>.12*d)throw Error('왼쪽부터 두 점을 수평으로 짚어 주세요.');
+   if(d/Math.min(frame.width,frame.height)<.36||d/Math.min(frame.width,frame.height)>.6)throw Error('얼굴 폭이 사진 짧은 변의 36~60%가 되도록 다시 촬영하세요.');
+   f.manualWidth=taps.slice();if(f.auto)present(f.auto);else manualFrontResult();return;
+  }
   if(action==='width'){
    if(taps[0].x>=taps[1].x||Math.abs(taps[0].y-taps[1].y)>.12*d)throw Error('왼쪽부터 두 점을 수평으로 짚어 주세요.');
    present(Optics.estimate(f.auto.pts,taps));return
@@ -245,7 +279,7 @@ canvas.addEventListener('click',e=>{
    const n=Number($('mm').value);if(!(n>=10&&n<=200))throw Error('기준 길이를 10~200 mm 사이로 입력하세요.');
    f.scale=n/d;f.scalePoints=taps;
   }else f.sidePts=taps;
-  if(side)sideResult();else present(f.auto)
+  if(side)sideResult();else if(f.auto)present(f.auto);else if(staffScan)manualFrontResult();else throw Error('먼저 홍채를 표시하세요.')
  }catch(err){taps=[];message(err.message,true);updatePrompt()}
 });
 $('picker').onchange=async e=>{
@@ -268,5 +302,6 @@ $('cancelMark').onclick=()=>{
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(view==='live'||view==='opening'))reset()});
 choose(0);
+if(staffScan){show('staffFace',true);show('staffSample',scanDemo);$('staffSample').onclick=()=>{wipe();side=0;frame=document.createElement('canvas');frame.width=frame.height=400;const c=frame.getContext('2d');c.fillStyle='#edeae4';c.fillRect(0,0,400,400);c.strokeStyle='#5b625d';c.lineWidth=2;c.beginPath();c.ellipse(200,199,96,132,0,0,Math.PI*2);c.stroke();c.beginPath();c.moveTo(104,199);c.lineTo(296,199);c.stroke();c.strokeRect(320,160,26,68);for(let y=160;y<=228;y+=17){c.beginPath();c.moveTo(320,y);c.lineTo(335,y);c.stroke()}c.font='13px sans-serif';c.fillStyle='#333';c.fillText('50 mm',310,246);photos[0]={raw:frame,manualWidth:[{x:104,y:199},{x:296,y:199}],scale:50/68,scalePoints:[{x:333,y:160},{x:333,y:228}],example:true};layout('still');canvas.width=canvas.height=400;manualFrontResult();};$('staffTransfer').onclick=()=>{const record=staffRecord();if(!record||photos.some(p=>p?.example)||!staffContext||scanDemo)return;try{sessionStorage.setItem(staffRefKey,JSON.stringify({context:staffContext,record,at:Date.now()}));location.assign(scanReturn()+'&faceRef=1')}catch{message('고객 참고값 전달 실패. 사진은 전송하지 않았습니다.',true)}};staffSummary();}
 
 scanTransferButton.onclick=()=>{const ref=side===0?photo()?.mobileRef:null;if(!ref||scanTransferButton.hidden)return;try{sessionStorage.setItem('bv.mobile.photoCandidate.v1',JSON.stringify({...ref,at:Date.now(),...(scanScopedRole?{entry:'scoped',mode:scanDemo?'demo':'live'}:{})}));location.assign(scanReturn(true));}catch{message('이 브라우저에서 임시 참고값을 전달하지 못했습니다. 숫자를 직접 입력하세요.',true);}};

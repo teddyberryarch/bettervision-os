@@ -723,6 +723,22 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             new_exam.get_by_role('heading',name='오늘 신규 등록 고객',exact=True).wait_for()
             new_exam.locator('button[data-action="choose:'+str(new_cid)+'"]').click()
             new_exam.get_by_role('heading',name=fresh['name']+'님',exact=True).wait_for()
+            # Photo reference is a numeric-only, customer/consent-scoped record shared by two staff sessions.
+            face_path='/api/identity/pro/face-reference'
+            face_rec={'format':'BV-FACE-REF-1','widthMm':141.2,'method':'ruler','basis':'marked','pdMm':None,'leftMm':None,'rightMm':None}
+            face_payload={'customerId':new_cid,'requestId':uid(),'record':face_rec}
+            assert call(staff,face_path+'?customerId='+str(new_cid))['reference'] is None
+            face_saved=post(staff,face_path,face_payload)
+            assert face_saved['reference']['record']==face_rec
+            assert post(staff,face_path,face_payload)['replay'] is True
+            assert call(handoff_exam,face_path+'?customerId='+str(new_cid))['reference']['record']==face_rec
+            post(other,face_path,face_payload,403)
+            post(ops,face_path,face_payload,403)
+            post(staff,face_path,{**face_payload,'record':{**face_rec,'widthMm':142}},409)
+            post(staff,face_path,{**face_payload,'requestId':uid(),'record':{**face_rec,'photo':'invalid'}},400)
+            assert call(staff,'/api/optical-visits/'+str(new_cid))['visits']==[]
+            new_exam.get_by_role('button',name='검안 기록 새로고침',exact=True).click()
+            new_exam.get_by_text('141.2 mm',exact=True).wait_for()
             new_exam.close();handoff_exam.close();new_pro.close()
             assert not errors, errors
             browser.close()

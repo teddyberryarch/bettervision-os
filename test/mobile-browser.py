@@ -492,6 +492,13 @@ try:
             assert "/apps/"+role+"/scan.html?" in scan_page.url
             assert scan_page.locator("#backToApp").inner_text()==back
             assert scan_page.get_by_role("button",name="이 얼굴 폭으로 테 후보 확인").count()==0
+            scan_page.locator("#staffSample").click()
+            assert scan_page.locator("#staffWidthValue").inner_text()=="141.2 mm"
+            assert scan_page.locator("#staffPD").inner_text()=="미측정"
+            assert scan_page.locator("#staffLeft").inner_text()=="미측정"
+            assert scan_page.locator("#staffTransfer").is_hidden()
+            assert "가상 기하 샘플" in scan_page.locator("#staffBasis").inner_text()
+
             scan_page.locator("#backToApp").click()
             scan_page.get_by_role("heading",name=heading,exact=True).wait_for()
         assert not scan_requests,scan_requests

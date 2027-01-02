@@ -571,3 +571,9 @@ test('guest front candidates use only actual registered modular frames; no PD or
  assert.equal(Q.frontCandidates(134,list,Q.specs).front,'F1');assert.equal(Q.frontCandidates(144.1,list,Q.specs).front,'F3');
  assert.equal(Q.frontCandidates(142,list,{}).items.length,0);assert.throws(()=>Q.frontCandidates(119,list,Q.specs));
 });
+
+test('staff photo reference is numeric-only, explicitly marked as nonclinical',()=>{
+ const r={format:'BV-FACE-REF-1',widthMm:141.2,method:'ruler',basis:'marked',pdMm:null,leftMm:null,rightMm:null};
+ assert.deepEqual(M.normalizeFaceRef(r),r);
+ for(const bad of [{...r,widthMm:0},{...r,widthMm:141.234},{...r,pdMm:'63'},{...r,leftMm:Infinity},{...r,raw:'data:image/png'},{...r,format:'BV-FIT-1'}])assert.throws(()=>M.normalizeFaceRef(bad));
+});

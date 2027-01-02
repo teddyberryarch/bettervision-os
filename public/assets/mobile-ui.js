@@ -23,7 +23,8 @@
  const mock=demo?M.demo({seed:role==='store',completed:completedSample,ordersSample}):null,request=M.transport({mock}),paths=M.paths;
  let customer=role==='customer';mountInstallManifest();const tabSet=()=>customer?[['home','홈'],['catalog','제품'],['prepare','방문 준비'],['records','내 안경'],['account','계정']]:station?[['home','검안실'],['customers','고객'],['workflow','검안'],['account','계정']]:[['home','매장'],['customers','고객'],['workflow','업무'],['care','사후관리'],['account','계정']];
  const stationToday=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'});
- const state={handoffs:null,orderFilter:'all',proMatch:null,registrationPolicy:null,proExamToday:null,proExamError:false,stationArrivalDate:null,page:'home',profile:null,staff:null,catalog:null,selected:null,detail:null,inbox:[],bookings:[],liveCare:null,liveCRM:null,chart:null,pending:null,search:'',busy:false,customerLoading:false,proDepth:null,syncProblem:false,staffBookingDate:null,bookingLoading:false,bookingDate:new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})};
+ const FACE_PATH='/api/identity/pro/face-reference',FACE_CONTEXT='bv.mobile.staffFaceContext.v1',FACE_REF='bv.mobile.staffFaceRef.v1';
+ const state={faceReference:null,faceDraft:null,faceReadFailed:false,handoffs:null,orderFilter:'all',proMatch:null,registrationPolicy:null,proExamToday:null,proExamError:false,stationArrivalDate:null,page:'home',profile:null,staff:null,catalog:null,selected:null,detail:null,inbox:[],bookings:[],liveCare:null,liveCRM:null,chart:null,pending:null,search:'',busy:false,customerLoading:false,proDepth:null,syncProblem:false,staffBookingDate:null,bookingLoading:false,bookingDate:new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})};
  let scanCandidate=null;if(customer&&q.get('scan')==='1'){try{const raw=sessionStorage.getItem('bv.mobile.photoCandidate.v1');sessionStorage.removeItem('bv.mobile.photoCandidate.v1');const ref=JSON.parse(raw||'null');if(ref&&(entryRole==='customer'?Object.keys(ref).length===6&&ref.entry==='scoped'&&ref.mode===(demo?'demo':'live'):Object.keys(ref).length===4)&&Number.isFinite(ref.face)&&ref.face>=120&&ref.face<=155&&Number.isFinite(ref.pd)&&ref.pd>=35&&ref.pd<=95&&['ruler','iris'].includes(ref.method)&&Number.isFinite(ref.at)&&Date.now()>=ref.at&&Date.now()-ref.at<=120000)scanCandidate={face:ref.face,pd:ref.pd,method:ref.method};}catch{}const u=new URL(location.href);u.searchParams.delete('scan');history.replaceState(null,'',u.href)}
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const fmt=v=>v?new Date(v).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'미기록';
@@ -198,7 +199,7 @@
   if(station&&state.staff.permission!=='optical')return lead('검안실 접근 제한','검안 전용 안경사 계정으로 로그인해야 합니다.')+card('계정 확인',button('계정','tab:account','full'))+deviceCard();
   if(state.staff.permission!=='optical')return lead('운영 담당','고객·검안·피팅 접근 제한 계정입니다.')+card('허용 업무',button('등록 상품·재고','tab:inventory','full')+button('외부 POS 대조','open:/pos-connector.html','secondary full')+button('계정','tab:account','secondary full'));
   const extra=pro.page(state.page);if(extra!==null)return extra;
-  if(station&&state.page==='home')return lead('검안실',state.staff.store+' · 검사자 전용')+'<section class="card hero"><h2>시력 검사 · 검안 시작</h2><p>기존 문진과 안면 측정 참고자료를 불러와 실제 검사값을 기록합니다.</p>'+button('검사할 고객 선택','tab:customers','full')+'</section>'+handoffCard()+stationNewCard()+stationArrivalCard()+card('검안 장비',tile('디지털 시표','매장·검안 PC별 화면/거리 보정 설정 · 별도 환자 화면 제어','station-chart')+tile('얼굴 촬영·측정','사진, 얼굴 폭, 기본 PD 참고 · 기기 내 분석','face-camera'))+card('검사 순서',line('01 · 사전 문진 및 기록 확인','기존 고객 입력은 재사용')+line('02 · 기존 안경 및 시력 검사','렌즈미터 · 나안 · 현용')+line('03 · 굴절검사','타각 · 자각 · 교정시력')+line('04 · 양안시 · 근용','검사자 판단에 따라 필요한 검사만')+line('05 · 결과 확인','기존 OS 검안 모듈에서 검사자가 확인·저장'))+deviceCard();
+  if(station&&state.page==='home')return lead('검안실',state.staff.store+' · 검사자 전용')+'<section class="card hero"><h2>안면 측정 · 시력검사</h2><p>고객을 한 번 선택하면 안면 측정과 검안 업무에 같은 기록을 사용합니다.</p>'+button('검사할 고객 선택','tab:customers','full')+'</section>'+card('안면 측정',tile('얼굴 촬영·측정','고객 선택 없이도 사진 참고 수치를 확인','face-camera'))+handoffCard()+stationNewCard()+stationArrivalCard()+card('검안 장비',tile('디지털 시표','매장·검안 PC별 화면/거리 보정 설정 · 별도 환자 화면 제어','station-chart'))+card('검사 순서',line('01 · 사전 문진 및 기록 확인','기존 고객 입력은 재사용')+line('02 · 기존 안경 및 시력 검사','렌즈미터 · 나안 · 현용')+line('03 · 굴절검사','타각 · 자각 · 교정시력')+line('04 · 양안시 · 근용','검사자 판단에 따라 필요한 검사만')+line('05 · 결과 확인','기존 OS 검안 모듈에서 검사자가 확인·저장'))+deviceCard();
    if(state.page==='register'&&!station){
    const p=state.registrationPolicy;
    return lead('신규 고객 등록',state.staff.store+' · 예약 없이 방문한 고객')+(p?card('기본 정보 및 기록 동의',form('pro-register',notice(demo?'실제 개인정보가 아닌 가상 이름·번호만 입력하세요.':'이름·연락처와 고객이 확인한 동의만 기록합니다. 이전에 등록한 고객은 먼저 검색하세요.')+field('고객 이름',input('name','text','','required maxlength="60" autocomplete="off"'))+field('연락처',input('phone','tel','','required maxlength="24" inputmode="tel" placeholder="010-0000-0000" autocomplete="off"'))+line('동의 문구 버전',p.version)+'<label class="choice"><input type="checkbox" name="required" required>'+esc(p.requiredText)+'</label><label class="choice"><input type="checkbox" name="marketing">'+esc(p.marketingText)+'</label>'+notice(demo?'가상 등록은 서버로 전송하지 않습니다.':'고객에게 동의 문구를 설명하고 직접 동의한 경우에만 체크하세요. 파일럿 문구이며 정식 운영 전 법률 검토가 필요합니다.'),'등록하고 고객 업무 시작')):card('동의 문구 불러오기',notice('현재 매장의 동의 문구를 확인한 뒤 등록할 수 있습니다.')+button('다시 불러오기','tab:register','secondary full')))+button('기존 고객 검색','tab:customers','secondary full')+(!demo?button('기존 고객 동의 갱신','open:/profile.html','secondary full'):'');
@@ -206,9 +207,9 @@
   if(state.page==='home')return lead('오늘의 매장',state.staff.store)+
    '<section class="card hero"><h2>고객 업무 시작</h2><p>기록이 필요한 고객만 찾거나 등록합니다. 고객 앱 가입은 필요하지 않습니다.</p>'+input('search','search',state.search,'id="customerSearch" placeholder="이름 또는 전화번호 끝 4자리" autocomplete="off"')+'<div id="customerList" class="list">'+customerRows()+'</div>'+button('고객 선택','tab:customers','secondary full')+button('신규 고객 등록','tab:register','full')+'</section>'+
    '<div class="grid">'+card('방문 예약',button('예약 확인','tab:bookings','full'))+card('가공·픽업',button('가공 주문','tab:orders','full'))+'</div>'+
-   handoffCard()+pro.examTodayCard()+
-   card('안면 측정 및 검안실',tile('얼굴 촬영·측정','사진 참고 분석 · 별도 기록 없음','face-camera')+tile('검안실 EXAM 열기','같은 기기에서 검사자 화면 열기','open-station'))+
-   card('착용 확인',button('확인할 후기','tab:care','secondary full'))+pro.home()+card('운영 도구','<div class="list">'+(demo?tile('운영 관리','CRM · 상품·재고 · 주문 현황','tab:ops'):tile('고객 CRM','고객 분류 · 관심 상품 · 실제 연락 기록','tab:crm')+tile('상품 및 재고','공통 DB 재고 조회','tab:inventory')+tile('외부 POS 대조','결제 기능은 별도','open:/pos-connector.html'))+'</div>');
+   pro.home()+handoffCard()+pro.examTodayCard()+
+   card('안면 측정 및 검안실',tile('얼굴 촬영·측정','공통 안면 사진 참고 분석','face-camera')+tile('검안실 EXAM 열기','같은 기기에서 검사자 화면 열기','open-station'))+
+   card('착용 확인',button('확인할 후기','tab:care','secondary full'))+card('운영 도구','<div class="list">'+(demo?tile('운영 관리','CRM · 상품·재고 · 주문 현황','tab:ops'):tile('고객 CRM','고객 분류 · 관심 상품 · 실제 연락 기록','tab:crm')+tile('상품 및 재고','공통 DB 재고 조회','tab:inventory')+tile('외부 POS 대조','결제 기능은 별도','open:/pos-connector.html'))+'</div>');
   if(state.page==='customers')return lead('고객 선택',demo?'매장의 고객을 확인해 이전 자료를 연결합니다.':'기록 동의가 유효한 고객만 표시합니다.')+card('고객 검색',input('search','search',state.search,'id="customerSearch" placeholder="이름 또는 전화번호 끝자리"')+'<div id="customerList" class="list">'+customerRows()+'</div>'+(station?'':button('신규 고객 등록','tab:register','full')+(!demo?button('기존 고객 동의 확인','open:/profile.html','secondary full'):button('고객 CRM','tab:crm','secondary full'))));
   if(state.page==='ops'&&demo){const o=mock.operations();return lead('운영 관리','가상 업무 진행 상태와 상품 재고를 확인합니다.')+'<div class="grid">'+card('접수된 예약','<div class="itemnum">'+o.bookingCount+'</div>'+button('예약 보기','tab:bookings','secondary full'))+card('미완료 A/S','<div class="itemnum">'+o.caseCount+'</div>'+button('사후관리 보기','tab:care','secondary full'))+card('상품 재고','<div class="itemnum">'+o.stock.items.reduce((n,x)=>n+x.count,0)+'</div>'+button('재고 관리','tab:inventory','secondary full'))+'</div>'+card('주문·고객 관리',tile('주문 현황','가공 및 인도 상태','tab:orders')+tile('CRM','고객 분류와 다음 관리','tab:crm'))+card('외부 POS',notice('결제·매출 전표는 외부 POS 연동 우선입니다. 가상 데모에서 실제 결제를 하지 않습니다.'))+pro.home();}
   if(state.page==='inventory'&&demo){const st=mock.stock(),opts=Object.fromEntries(st.items.map(x=>[x.sku+'|'+x.size,x.name+' · '+x.size]));return lead('상품 및 재고','가상 SKU와 사이즈별 수량 및 증감을 확인합니다.')+card('현재 재고',st.items.map(x=>line(x.name+' · '+x.size,'재고 '+x.count+'개 · '+x.sku)).join(''))+card('가상 재고 조정',form('stock',field('상품·사이즈',select('item',opts))+field('수량 변경',select('delta',{'1':'+1 입고','-1':'-1 조정'})),'재고 반영'))+card('재고 이동 이력',st.log.slice().reverse().map(x=>line(x.sku+' · '+x.size+' · '+(x.delta>0?'+':'')+x.delta,x.reason+' · '+fmt(x.created_at))).join('')||'이동 이력이 없습니다.')+button('운영 관리','tab:ops','secondary full');}
@@ -225,8 +226,8 @@
   }
   if(state.page==='workflow'){   if(!state.detail)return lead('고객 업무',state.selected?'고객의 기록 동의와 업무 원본을 확인하는 중입니다.':'먼저 고객을 선택하세요.')+(state.selected?notice('안전한 조회가 완료되면 업무 정보가 표시됩니다.'):button('고객 선택','tab:customers','full'));
    const d=state.detail,r=M.review(d.previsit,d.selfEvidence),latest=d.visits?.find(x=>x.exam_id&&x.record?.final),steps=M.staffLinks(d.customer.id,latest?.id,null),selectedExam=state.followup?.kind==='exam'?state.sourceRecord:null,journey=!demo&&state.journey?BVCustomerJourney.derive(selectedExam?{...state.journey,visits:[selectedExam,...(state.journey.visits||[]).filter(x=>x.id!==selectedExam.id)]}:state.journey,state.orderChoice||'new',undefined,state.focusPair,selectedExam?.id??null):null;
-    if(station)return lead(d.customer.name+'님','검안실 · 고객 #'+d.customer.id+' · '+d.customer.store)+'<section class="card hero"><h2>시력검사 및 굴절검사</h2><p>검안 화면에서 나안·현용·교정시력, 타각·자각, 양안시 및 근용 검사를 기록합니다.</p>'+button('검안 화면 열기','station-exam','full')+'</section>'+stationArrivalSource()+card('소비자 사전 문진',r.pre?line('주 용도',P.uses[r.pre.form.use])+line('기존 안경',r.pre.form.glasses?'지참':'미지참')+line('불편',r.pre.form.symptoms.map(x=>P.symptoms[x]).join(' · ')||'미기록')+line('주의 사항',r.pre.form.risk.map(x=>P.risks[x]).join(' · ')||(r.pre.form.riskStatus==='unsure'?'확인 필요':'고객 신고 없음'))+notice('검안 모듈에서 고객 확인 후 최신 사전 문진을 불러옵니다.'):'연결된 문진 없음')+card('자가측정 참고',notice(r.label)+(r.self.map(x=>line(x.description,'원본 #'+x.id)).join('')||'참고 원본 없음')+button('얼굴 촬영·측정','face-camera','full')+button('TrueDepth 원본 검토','tab:depth-review','secondary full')+(!demo?button('안경사 안면 실측','open:/measure.html?customer='+d.customer.id,'secondary full'):''))+card('시표 및 검사 기록',button('디지털 시표 · 환자 화면','station-chart','full')+(!demo?button('검안 기록 새로고침','refresh','secondary full'):'')+examRecordRows(d.visits||[],true))+button('검사할 고객 변경','tab:customers','secondary full');
-   return lead(d.customer.name+'님','고객 #'+d.customer.id+' · '+d.customer.store)+proQuickCard(d)+(!demo?button('업무 정보 새로고침','refresh','secondary full'):'')+(!demo?sourceCard():'')+(!demo&&state.orderMissing?notice('선택한 주문 #'+state.orderMissing+' 원본이 확인되지 않습니다. 다른 주문을 자동 선택하지 않았습니다.'):'')+card('앱에서 미리 입력한 정보',r.pre?badge(r.pre.available?'현재 문진 · 불러오기 가능':d.previsit.consumed?'이미 연결된 문진':'재확인 필요')+line('용도',P.uses[r.pre.form.use])+line('기존 안경',r.pre.form.glasses?'지참':'미지참')+line('불편',r.pre.form.symptoms.map(x=>P.symptoms[x]).join(' · '))+line('주의 사항',r.pre.form.risk.map(x=>P.risks[x]).join(' · ')|| (r.pre.form.riskStatus==='unsure'?'확인 필요':'고객 신고 없음'))+line('원본 #'+r.pre.id,fmt(r.pre.created_at)): '아직 연결된 문진이 없습니다.')+
+    if(station)return lead(d.customer.name+'님','검안실 · 고객 #'+d.customer.id+' · '+d.customer.store)+'<section class="card hero"><h2>시력검사 및 굴절검사</h2><p>검안 화면에서 나안·현용·교정시력, 타각·자각, 양안시 및 근용 검사를 기록합니다.</p>'+button('검안 화면 열기','station-exam','full')+'</section>'+staffFaceCard(d)+stationArrivalSource()+card('소비자 사전 문진',r.pre?line('주 용도',P.uses[r.pre.form.use])+line('기존 안경',r.pre.form.glasses?'지참':'미지참')+line('불편',r.pre.form.symptoms.map(x=>P.symptoms[x]).join(' · ')||'미기록')+line('주의 사항',r.pre.form.risk.map(x=>P.risks[x]).join(' · ')||(r.pre.form.riskStatus==='unsure'?'확인 필요':'고객 신고 없음'))+notice('검안 모듈에서 고객 확인 후 최신 사전 문진을 불러옵니다.'):'연결된 문진 없음')+card('자가측정 참고',notice(r.label)+(r.self.map(x=>line(x.description,'원본 #'+x.id)).join('')||'참고 원본 없음')+button('TrueDepth 원본 검토','tab:depth-review','secondary full')+(!demo?button('안경사 안면 실측','open:/measure.html?customer='+d.customer.id,'secondary full'):''))+card('시표 및 검사 기록',button('디지털 시표 · 환자 화면','station-chart','full')+(!demo?button('검안 기록 새로고침','refresh','secondary full'):'')+examRecordRows(d.visits||[],true))+button('검사할 고객 변경','tab:customers','secondary full');
+   return lead(d.customer.name+'님','고객 #'+d.customer.id+' · '+d.customer.store)+proQuickCard(d)+staffFaceCard(d)+(!demo?button('업무 정보 새로고침','refresh','secondary full'):'')+(!demo?sourceCard():'')+(!demo&&state.orderMissing?notice('선택한 주문 #'+state.orderMissing+' 원본이 확인되지 않습니다. 다른 주문을 자동 선택하지 않았습니다.'):'')+card('앱에서 미리 입력한 정보',r.pre?badge(r.pre.available?'현재 문진 · 불러오기 가능':d.previsit.consumed?'이미 연결된 문진':'재확인 필요')+line('용도',P.uses[r.pre.form.use])+line('기존 안경',r.pre.form.glasses?'지참':'미지참')+line('불편',r.pre.form.symptoms.map(x=>P.symptoms[x]).join(' · '))+line('주의 사항',r.pre.form.risk.map(x=>P.risks[x]).join(' · ')|| (r.pre.form.riskStatus==='unsure'?'확인 필요':'고객 신고 없음'))+line('원본 #'+r.pre.id,fmt(r.pre.created_at)): '아직 연결된 문진이 없습니다.')+
     card('고객 자가측정 · 시표 참고',notice(r.label)+ (r.self.map(x=>line(x.description,'원본 #'+x.id+' · '+fmt(x.created_at))).join('')||'최근 참고 원본이 없습니다.'))+
     card('TrueDepth 및 안면 측정',notice('기존 BVDepth 원본은 참고 검토용이며 안경사 측정·검안 기록과 분리합니다.')+button('TrueDepth 원본 검토','tab:depth-review','full'))+
     proFrameCard(d)+card('실제 매장 검안',examRecordRows(state.followup?.kind==='exam'&&state.sourceRecord?[state.sourceRecord,...(d.visits||[]).filter(x=>x.id!==state.sourceRecord.id)]:d.visits||[]))+
@@ -270,11 +271,18 @@
   const items=(station?wait:rows).map(x=>station?tile(x.name+' · 검안 전달 대기','고객 #'+x.customerId+' · 전달 #'+x.id+(x.bookingId?' · 예약 #'+x.bookingId:''),'handoff-receive:'+x.id+':'+x.customerId):line(x.name+' · '+(x.status==='waiting'?'검안 전달 대기':'검안실에서 인계 확인'),'고객 #'+x.customerId+' · 전달 #'+x.id)+(x.status==='waiting'?button('전달 취소','handoff-cancel:'+x.id+':'+x.customerId,'secondary'):'')).join('');
   return '<div id="handoffQueue">'+card('검안 전달 대기 · '+stationToday(),notice(demo?'가상 인계입니다. 실제 고객이나 검안 기록은 변경하지 않습니다.':'직원이 전달한 요청만 표시합니다. 인계 확인은 검안 완료가 아닙니다.')+(valid?(items||'<p class="muted">'+(station?'검안 대기 요청이 없습니다.':'오늘 전달된 요청이 없습니다.')+'</p>'):'<p class="muted">검안 전달 목록 확인 중 또는 조회 실패</p>')+(q?.truncated?notice('최신 최대 100건 · 목록이 일부 표시됩니다.'): '')+button('검안 전달 목록 새로고침','handoff-refresh','secondary full'))+'</div>';
  }
+ function staffFaceCard(d){
+  const draft=state.faceDraft?.customerId===d.customer.id?state.faceDraft:null,saved=state.faceReference?.customerId===d.customer.id?state.faceReference.reference:null,r=draft?.record||saved?.record;
+  const mm=x=>Number.isFinite(x)?x.toFixed(1)+' mm':'미측정';
+  return card('안면 측정 · 공통 참고값',r?(line('얼굴 폭',mm(r.widthMm))+line('PD 참고',mm(r.pdMm))+line('왼쪽 눈꼬리–귀 / 오른쪽',mm(r.leftMm)+' / '+mm(r.rightMm))+line('측정 방식',(r.method==='ruler'?'사진 속 자':'홍채 가정')+' · '+(r.basis==='marked'?'직접 표시':'자동 윤곽'))+notice(draft?'아직 저장하지 않은 사진 참고값입니다.':('최근 공유 참고값 · '+fmt(saved.created_at)))):notice(state.faceReadFailed?'공유 값 조회 실패 · 업무 정보 새로고침으로 다시 확인하세요.':'정면 사진으로 얼굴 폭을 측정합니다. 좌우 측면은 필요할 때만 추가하세요.')+
+   (draft?button('이 고객에게 참고값 저장','save-face-reference','full')+button('임시 참고값 지우기','discard-face-reference','secondary full'):'')+
+   button('얼굴 촬영·측정','face-camera',station?'full':'secondary full')+notice('사진은 전송하지 않습니다. 사진 참고값은 제작·검안 확정값과 별개입니다.'));
+ }
  function proQuickCard(d){
   const booking=handoffBooking(),row=handoffItems().find(x=>x.customerId===d.customer.id&&x.bookingId===booking);
   return card('지금 할 업무',line('선택 고객',d.customer.name+' · 고객 #'+d.customer.id)+(booking?line('오늘 방문 예약','#'+booking):'')+
    (row?line('검안 요청',row.status==='waiting'?'검안실에 전달됨 · 대기 중':'검안실에서 인계 확인됨')+(row.status==='waiting'?button('전달 취소','handoff-cancel:'+row.id+':'+row.customerId,'secondary full'):''):button('검안실로 전달','handoff-send','full'))+
-   (!demo?button('안경사 안면 실측','open:/measure.html?customer='+d.customer.id,'secondary full'):'')+button('얼굴 촬영·측정','face-camera','secondary full')+button('검안실 EXAM 열기','open-station','secondary full'));
+   (!demo?button('안경사 안면 실측','open:/measure.html?customer='+d.customer.id,'secondary full'):'')+button('검안실 EXAM 열기','open-station','secondary full'));
  }
  let handoffEpoch=0;
  async function loadHandoffs(updateOnly=false){
@@ -289,7 +297,7 @@
   return current()&&state.handoffs!==null;
  }
  const staffKey=u=>u?JSON.stringify([u.username,u.store,u.permission,u.role]):'';
- function clearResume(all=false){try{if(all){sessionStorage.removeItem(M.resumeKeyFor(false));sessionStorage.removeItem(M.resumeKeyFor(true))}else sessionStorage.removeItem(M.resumeKeyFor(station))}catch{}}
+ function clearResume(all=false){try{if(all){sessionStorage.removeItem(FACE_CONTEXT);sessionStorage.removeItem(FACE_REF);sessionStorage.removeItem(M.resumeKeyFor(false));sessionStorage.removeItem(M.resumeKeyFor(true))}else sessionStorage.removeItem(M.resumeKeyFor(station))}catch{}}
  function proReturnHint(){if(demo||!station||!signed())return null;try{return M.readResume(sessionStorage.getItem(M.resumeKeyFor(false)),staffKey(state.staff))}catch{return null}}
  function proReturnControl(){return proReturnHint()?button('매장 업무로 돌아가기','return-pro','secondary full'):''}
 
@@ -297,20 +305,24 @@
  async function resumeOnEntry(){
   if(demo||customer)return false;
   const requested=q.get('resume')==='1'||performance.getEntriesByType('navigation')[0]?.type==='back_forward';
-  if(q.has('resume')){const url=new URL(location.href);url.searchParams.delete('resume');history.replaceState(null,'',url.href)}
+  let facePacket=null;try{if(q.get('faceRef')==='1'){facePacket=JSON.parse(sessionStorage.getItem(FACE_REF)||'null');const context=JSON.parse(sessionStorage.getItem(FACE_CONTEXT)||'null');if(JSON.stringify(context)!==JSON.stringify(facePacket?.context))facePacket=null;}sessionStorage.removeItem(FACE_CONTEXT);sessionStorage.removeItem(FACE_REF);}catch{facePacket=null}
+  if(q.has('resume')||q.has('faceRef')){const url=new URL(location.href);url.searchParams.delete('resume');url.searchParams.delete('faceRef');history.replaceState(null,'',url.href)}
   let raw=null;try{if(requested)raw=sessionStorage.getItem(M.resumeKeyFor(station))}catch{}clearResume();
   const hint=M.readResume(raw,staffKey(state.staff));if(!hint||!signed())return false;
   if(hint.page==='workflow'){if(state.staff.permission!=='optical')return false;state.selected=hint.customer;state.orderChoice=hint.order;state.followup=hint.followup;state.focusPair=null}
-  await goto(hint.page);return true;
+  await goto(hint.page);
+  if(facePacket&&hint.page==='workflow'&&state.detail?.customer.id===hint.customer&&state.selected===hint.customer&&facePacket.context?.id===hint.customer&&facePacket.context.scope===staffKey(state.staff)&&facePacket.context.role===(station?'exam':'store')&&Date.now()-facePacket.at>=0&&Date.now()-facePacket.at<=300000){try{state.faceDraft={customerId:hint.customer,record:M.normalizeFaceRef(facePacket.record),requestId:M.uuid()};render();status('사진 참고값을 가져왔습니다. 고객을 확인하고 저장하세요.')}catch{status('사진 참고값을 확인할 수 없습니다.')}}
+  return true;
  }
  function clearStaffView(keepSelection=false){
-  handoffEpoch++;Object.assign(state,{handoffs:null,proMatch:null,registrationPolicy:null,proExamToday:null,proExamError:false,stationArrivalDate:null,list:[],inbox:[],bookings:[],staffBookingDate:null,deskBookings:null,detail:null,journey:null,invite:null,sourceRecord:null,liveStock:null,liveOrders:null,liveCare:null,liveCRM:null,livePickups:null,proOverview:null,proDepth:null});
+  handoffEpoch++;Object.assign(state,{faceReference:null,faceDraft:null,faceReadFailed:false,handoffs:null,proMatch:null,registrationPolicy:null,proExamToday:null,proExamError:false,stationArrivalDate:null,list:[],inbox:[],bookings:[],staffBookingDate:null,deskBookings:null,detail:null,journey:null,invite:null,sourceRecord:null,liveStock:null,liveOrders:null,liveCare:null,liveCRM:null,livePickups:null,proOverview:null,proDepth:null});
   if(!keepSelection)Object.assign(state,{selected:null,orderChoice:'new',orderMissing:null,followup:null,focusPair:null,proDate:null,search:''});
  }
  async function refreshSelected(){
   const id=state.selected,key=staffKey(state.staff);
   if(customer||!id||state.staff?.permission!=='optical')return;
   const current=()=>!customer&&state.selected===id&&staffKey(state.staff)===key;
+  state.faceReference=null;state.faceReadFailed=false;if(state.faceDraft?.customerId!==id)state.faceDraft=null;
   state.proDepth=null;state.proMatch=null;state.detail=null;state.journey=null;state.invite=null;state.sourceRecord=null;render();
   try{
    const d=await request(M.visitPath(id));if(!current())return;
@@ -323,6 +335,8 @@
     const f=state.followup,r=await request(paths.proEntry+'?'+new URLSearchParams({kind:f.kind,id:f.id,customerId:id}));
     if(r.kind!==f.kind||r.customerId!==id||r.record?.id!==f.id)throw Error('선택한 업무 원본을 확인할 수 없습니다.');source=r.record;
    }
+   if(!current())return;
+   if(!demo){try{const f=await request(FACE_PATH+'?customerId='+id);if(!current())return;if(f.customerId!==id)throw Error('고객 참고값 확인');state.faceReference={customerId:id,reference:f.reference?{...f.reference,record:M.normalizeFaceRef(f.reference.record)}:null}}catch(e){if(!current())return;if([401,403,409].includes(e.status))throw e;state.faceReadFailed=true}}
    if(!current())return;
    state.detail=d;state.journey=journey;state.sourceRecord=source;state.orderMissing=null;
    if(state.followup){const f=state.followup,kind=deskSource(f.kind)?'pair':f.kind,ref=deskSource(f.kind)?(f.kind==='pickup'?source?.mobile_pair_id:null):f.id;const focus=journey&&ref?BVCustomerJourney.followupSelection(journey,kind,ref):{order:'new',pair:null};const linked=f.kind==='quote'?BVCustomerJourney.quoteOrders(journey,source?.id):[];state.orderChoice=linked.some(o=>o.id===Number(state.orderChoice))?Number(state.orderChoice):focus.order;state.focusPair=focus.pair}
@@ -438,6 +452,13 @@
  $('chartDialog').addEventListener('cancel',closeChart);
  window.addEventListener('message',e=>{const c=state.pending;if(!c||e.source!==$('chartFrame').contentWindow||e.origin!==location.origin||e.data?.type!=='BV_CHART_RUN'||e.data.token!==c.token)return;try{const x=S.normalize({format:S.format,kind:'chart',run:e.data.run});if(x.run.step!==c.step)throw Error('시표 항목이 다릅니다.');state.chart=x;closeChart();render()}catch(err){closeChart();status(err.message)}});
  async function action(a){
+  if(a==='discard-face-reference'){state.faceDraft=null;render();return}
+  if(a==='save-face-reference'){
+   const d=state.faceDraft,id=state.selected,key=staffKey(state.staff);if(demo||customer||!signed()||state.staff?.permission!=='optical'||state.page!=='workflow'||d?.customerId!==id||state.detail?.customer.id!==id)throw Error('현재 고객과 사진 참고값을 확인하세요.');
+   const r=await request(FACE_PATH,{customerId:id,requestId:d.requestId,record:M.normalizeFaceRef(d.record)});
+   if(state.selected!==id||staffKey(state.staff)!==key||r.customerId!==id||!r.reference||state.page!=='workflow')throw Error('저장 결과를 해당 고객에서 확인하세요.');
+   state.faceReference={customerId:id,reference:{...r.reference,record:M.normalizeFaceRef(r.reference.record)}};state.faceDraft=null;state.faceReadFailed=false;render();status('사진 참고값을 저장했습니다. PRO와 EXAM에서 함께 확인합니다.');return;
+  }
   if(a==='handoff-refresh'){if(customer||!signed()||state.staff?.permission!=='optical'||state.page!=='home')throw Error('매장 계정을 확인하세요.');await loadHandoffs(true);return}
   if(a==='handoff-send'){
    if(customer||station||!signed()||state.staff?.permission!=='optical'||state.page!=='workflow'||state.detail?.customer.id!==state.selected)throw Error('현재 고객을 먼저 확인하세요.');
@@ -518,7 +539,7 @@
     const scanAction=a==='face-camera'||a==='shop-scan',scanScope=scanAction&&customer&&!demo&&!signed()?'/apps/customer/':entryRole===installRole()?'/apps/'+entryRole+'/':'/';
     const url=scanAction?scanScope+'scan.html?from=mobile&role='+(customer?'customer':station?'exam':'store')+(demo?'&demo=1':''):a==='open-station'?(entryRole==='store'?'/apps/exam/?role=exam':'/mobile.html?role=exam')+(demo?'&demo=1'+(entryRole==='store'?'':'&lab=1')+'&sample=completed':state.detail?'&customer='+M.id(state.detail.customer.id):''):a==='station-chart'?examScope+'chart.html?station=1'+(demo?'&demo=1':''):(examScope+'exam.html?station=1'+(demo?'&demo=1':'&customer='+M.id(state.detail.customer.id)));
     if(demo){if(scanAction&&scanScope!=='/'&&!combined){location.assign(url);return}window.open(url,'_blank','noopener');status('새 탭에서 도구를 엽니다. 팝업이 차단되면 브라우저에서 허용하세요.');return}
-    rememberResume();location.assign(url);return;
+    rememberResume();if(scanAction&&!customer){try{sessionStorage.removeItem(FACE_CONTEXT);sessionStorage.removeItem(FACE_REF);if(state.page==='workflow'&&state.detail?.customer.id===state.selected)sessionStorage.setItem(FACE_CONTEXT,JSON.stringify({id:state.selected,scope:staffKey(state.staff),role:station?'exam':'store',at:Date.now()}))}catch{}}location.assign(url);return;
    }
    if(customer&&await shop.action(a))return;
   if(!customer&&await pro.action(a))return;
