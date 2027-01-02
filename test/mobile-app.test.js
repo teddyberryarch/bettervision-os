@@ -563,3 +563,11 @@ test('compact chart range respects native pixel density and viewport at measured
  assert.ok(C.renderableLevels(c,100,100).length<levels.length);
 });
 
+
+
+test('guest front candidates use only actual registered modular frames; no PD or temple input',()=>{
+ const Q=require('../public/assets/consumer-catalog');const list=Q.sampleCatalog();
+ assert.deepEqual(Q.frontCandidates(142,list,Q.specs).items.map(x=>x.sku),['CL-M','WD-M','SL-M','RD-M']);
+ assert.equal(Q.frontCandidates(134,list,Q.specs).front,'F1');assert.equal(Q.frontCandidates(144.1,list,Q.specs).front,'F3');
+ assert.equal(Q.frontCandidates(142,list,{}).items.length,0);assert.throws(()=>Q.frontCandidates(119,list,Q.specs));
+});

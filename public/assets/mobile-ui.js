@@ -98,7 +98,7 @@
  }
  function render(){
   $('brand').textContent=customer?'BETTERVISION':station?'BETTERVISION EXAM':'BETTERVISION PRO';document.title=$('brand').textContent;
-  $('mode').textContent=demo?'가상 데이터 · 오프라인 시연':signed()?(customer?state.profile.customer.store:state.staff.store)+' · 파일럿':'파일럿 · 로그인 전';
+  $('mode').textContent=demo?'가상 데이터 · 오프라인 시연':signed()?(customer?state.profile.customer.store:state.staff.store)+' · 파일럿':customer?'파일럿 · 비회원 이용':'파일럿 · 로그인 전';
   $('tabs').innerHTML=tabSet().map(([key,label])=>'<button class="'+(state.page===key?'active':'')+'" data-action="tab:'+key+'" type="button">'+text(label)+'</button>').join('');
   $('roleSwitch').hidden=!combined;$('roleSwitch').innerHTML=combined?'<span>'+text(completedSample?'완료된 고객 여정 · 합성 예시':'통합 시연 · 실제 서버 미사용')+'</span><div class="row">'+button('소비자 앱','switch:customer',customer?'':'secondary')+button('매장 앱 PRO','switch:store',customer||station?'secondary':'')+button('검안 앱 EXAM','switch:exam',station?'':'secondary')+'</div>'+button('테스트 방법','tab:guide','secondary full'):'';
   $('screen').innerHTML=(demo?notice('합성 데이터만 사용합니다. 실제 고객·검안·예약·판매를 입력하지 마세요.'):notice('격리 파일럿 전용 · 자동 처방 및 실측 정확도 검증 전입니다.'))+previewLink()+proReturnControl()+(!demo&&state.syncProblem?notice(customer?'서버 연결이 끊겼습니다. 최근 확인한 기록만 표시하며, 변경 여부는 연결 복구 후 새로고침해 확인하세요.':'매장 권한 확인에 실패했습니다. 고객 업무 정보를 숨겼습니다. 계정에서 다시 확인하세요.'):'' )+(state.customerLoading&&customer?'<div role="status" class="hint">최신 고객 기록을 확인하는 중입니다.</div>':(customerRefreshControl()?button('기록 새로고침','refresh','secondary full'):'')+(demo&&state.page==='guide'?guide():customer?consumer():store()));restoreDrafts();
@@ -117,6 +117,11 @@
   const extra=shop.page(state.page);if(extra!==null)return extra;
   const p=state.profile,pre=p?.previsit,record=p?.pairs||[];
   if(state.page==='account')return account();
+  if(state.page==='home'&&!p)return lead('나에게 맞는 안경','가입 없이 얼굴 크기와 제품을 확인하세요.')+
+   '<section class="card hero"><h2>나에게 맞는 안경테 찾기</h2><p>사진으로 얼굴 폭을 확인하고 크기 후보를 살펴보세요.</p>'+button('얼굴 촬영·측정','face-camera','full')+button('측정값으로 테 후보 찾기','tab:recommend','secondary full')+'</section>'+
+   card('제품 탐색',button('제품 보기','tab:catalog','full')+button('견적 계산기','tab:quotes','secondary full'))+
+   card('매장 방문',notice('예약이나 계정 없이 방문 상담이 가능합니다.')+button('방문 전 준비','tab:prepare','full'))+
+   card('내 안경 기록',notice('내 검안·구매 기록을 확인할 때만 계정을 연결하세요.')+button('내 기록 연결','tab:account','secondary full'));
   if(state.page==='home')return lead(p?p.customer.name+'님, 안녕하세요.':'나에게 맞는 안경','안경을 고르고, 맞추고, 착용한 뒤까지 이어지는 기록.')+
    '<section class="card hero"><h2>나에게 맞는 안경테 찾기</h2><p>정면과 측면 사진으로 얼굴 크기와 착용 상태를 확인하고 후보를 좁힙니다.</p>'+button('얼굴 촬영·측정','face-camera','full')+button('측정값으로 테 후보 찾기','tab:recommend','full')+'</section>'+
    '<section class="card"><h2>방문 전 준비</h2><p>'+(pre?text(pre.consumed?'이전 문진이 매장 검안에 연결되었습니다.':pre.fresh?'최근 작성한 문진을 매장에서 확인할 수 있습니다.':'이전 문진을 확인하고 변경사항을 보내 주세요.'):'생활용도와 불편함을 미리 전하면 같은 질문을 반복하지 않습니다.')+'</p>'+button('문진 및 자가측정','tab:prepare','full')+'</section>'+
@@ -127,7 +132,7 @@
    return lead('제품','매장에서 실제 착용과 렌즈 적합성을 확인하세요.')+(!state.catalog?card('상품 불러오기',button('다시 시도','refresh','full')):items.length?items.map(x=>card(x.name||x.sku||'등록 상품',(demo?'<div class="product-visual '+(x.sku==='DEMO-02'?'design':x.sku==='DEMO-03'?'atelier':'')+'">'+text(x.cat)+'</div>':'')+badge(x.cat||x.category||'아이웨어')+line('상품 코드',x.sku||'미등록')+(x.list_price||x.price?line('표시 가격',Number(x.list_price||x.price).toLocaleString('ko-KR')+'원'):'')+(demo?line('소재 · 피팅',x.material+' · '+x.fit)+line('사이즈',x.sizes.join(' / '))+(''):'')+(p?button(favoritesOf(p).includes(x.sku)?'관심 상품 해제':'관심 상품 저장','favorite:'+x.sku,'secondary full'):'')+button('매장 방문 예약','tab:booking','secondary full'))).join(''):card('상품','등록 상품이 없습니다.'));
   }
   if(state.page==='booking'){
-   if(!p)return lead('방문 예약','계정을 연결한 뒤 예약합니다.')+signPrompt();
+   if(!p)return lead('매장 방문 안내','예약 없이 방문 상담이 가능합니다.')+card('바로 방문',notice('사용 중인 안경이 있다면 가져오세요. 매장에서 필요한 질문과 측정을 한 번만 진행합니다.')+button('방문 전 준비','tab:prepare','full'))+card('온라인 예약 (선택)',notice('예약을 내 기록과 연결하려면 계정이 필요합니다.')+button('계정 연결','tab:account','secondary full'));
    const stores=state.catalog?.stores||[],opt=Object.fromEntries(stores.map(s=>typeof s==='string'?[s,s]:[s.id||s.name,s.name||s.id]));
    return lead('방문 예약','매장과 방문 시간을 정합니다.')+card('예약 정보',form('booking',(demo?field('매장',select('store',opt,p.customer.store)):line('등록 매장',p.customer.store)+notice('연결된 고객 계정의 이름과 연락처를 재사용합니다.'))+field('날짜',input('date','date',state.bookingDate,'required'))+field('시간',input('time','time','14:00','step="1800" required'))+button('시간 정원 확인','check-booking','secondary full')+'<div id="bookingAvailability" aria-live="polite" class="stamp">예약 정원만 확인합니다. 매장 영업시간·휴무일은 별도 확인이 필요합니다.</div>'+field('방문 목적',select('purpose',{'신규 안경':'신규 안경','검안 상담':'검안 상담','피팅·A/S':'피팅·A/S','픽업':'픽업'},'신규 안경'))+(demo?field('연락처',input('phone','tel','00000000000','required autocomplete="tel"')):''),'예약 신청'))+card('내 예약',bookingRows(ownBookings(p)));
   }
@@ -137,13 +142,13 @@
    if(state.page==='updates')return lead(demo?'알림 내역':'활동 내역',demo?'현재 가상 상태를 모아 보여줍니다. 푸시 알림은 아닙니다.':'계정의 예약·주문·A/S 상태를 확인합니다. 실제 푸시 알림은 미연동입니다.')+(p?card('방문 일정',bookingRows(ownBookings(p)))+orderCards(p)+card('A/S 진행 상황',demo?caseRows(casesOf(p)):liveCases(casesOf(p)))+card('착용 후기',(p.feedback||[]).map(x=>line(x.issue,x.seen_at?'매장 확인 완료':'확인 대기')).join('')||'보낸 후기 없음'):signPrompt());
   if(state.page==='cases')return lead('A/S 및 상담','본인의 인도 안경을 선택해 매장에 요청합니다.')+(p?card('새 상담 접수',record.length?form('case',field('내 안경',select('pair',Object.fromEntries(record.map(x=>[x.id,x.frame+' (#'+x.id+')']))))+field('상담 유형',fixedSelect('reason',['피팅 조정','렌즈 불편','프레임 수리','기타 상담'])),'A/S 접수'):'인도된 안경이 없습니다.')+(!demo?card('7일째 착용 확인',careRows(p.aftercare)):'')+card('상담 진행 현황',(demo?caseRows(casesOf(p)):liveCases(casesOf(p)))):signPrompt());
   if(state.page==='prepare'){
-   if(!p)return lead('방문 전 준비','문진 및 측정 기록을 매장에 보냅니다.')+signPrompt();
+   if(!p)return lead('방문 전 준비','회원가입이나 앱 설치는 필수가 아닙니다.')+card('그대로 방문하세요',notice('사용 중인 안경이 있으면 가져오세요. 사용 용도와 불편한 점은 매장에서 한번 확인합니다.')+button('얼굴 촬영·측정 (선택)','face-camera','secondary full')+button('제품 보기 (선택)','tab:catalog','secondary full'))+card('온라인 예약 (선택)',button('예약 안내','tab:booking','secondary full'));
    const f=pre?.form||{},info=pre?(pre.consumed?'이전 문진은 매장 검안에 연결되었습니다.':pre.fresh?'매장에서 불러올 수 있는 문진입니다.':'이전 답변을 바뀐 내용만 확인해 다시 제출하세요.'): '첫 방문 문진을 작성하세요.';
    return lead('방문 전 준비','나이·생활용도·현재 불편을 한 번만 작성합니다.')+card('사전 문진',notice(info,!!pre?.fresh&&!pre.consumed)+form('intake',field('나이 (선택)',input('age','number',f.age??'','min="0" max="130"'))+field('주 사용 용도',select('use',P.uses,f.use))+field('기존 안경 지참',select('glasses',{yes:'예',no:'아니오'},typeof f.glasses==='boolean'?(f.glasses?'yes':'no'):''))+'<fieldset><legend>현재 불편한 점</legend>'+choices('symptoms',P.symptoms,f.symptoms)+'</fieldset><fieldset><legend>확인이 필요한 증상·상태</legend>'+choices('risk',P.risks,f.risk)+'</fieldset>'+field('위 항목 응답',select('riskStatus',{answered:'현재 상태 확인함',unsure:'잘 모르겠음'},pre?.fresh&&!pre.consumed?f.riskStatus:'')),'문진 보내기'))+
    card('자가측정','<p class="muted">직접 잰 값·기기 추정값은 안경사 실측과 분리합니다.</p>'+button('자가측정 기록','tab:measurement','full')+button('자가 시표 실험','tab:chart','secondary full'));
   }
   if(state.page==='measurement'){
-   if(!p)return signPrompt();
+   if(!p)return lead('얼굴 측정','사진은 기기에서만 분석합니다. 로그인은 필요하지 않습니다.')+card('얼굴 크기 참고',button('얼굴 촬영·측정 열기','face-camera','full')+button('측정값으로 테 후보 찾기','tab:recommend','secondary full'));
    const recent=p.selfEvidence||[];
    return lead('얼굴 측정','사진·자가측정은 참고용이며 처방·안경사 실측값이 아닙니다.')+card('카메라·사진 측정',notice('정면·좌우 사진, 얼굴 폭 및 동공 간격 참고값을 확인합니다. 사진은 기기 안에서만 분석하며 자동 전송하지 않습니다.')+button('얼굴 촬영·측정 열기','face-camera','full')+button('내 사이즈 추천','tab:recommend','secondary full'))+card('측정 기록 보내기',form('face',field('측정 방법',select('method',S.methods))+field('PD (mm, 선택)',input('pdMm','number','','step="0.1" min="30" max="100"'))+field('얼굴 폭 (mm, 선택)',input('faceWidthMm','number','','step="0.1" min="70" max="250"')),'참고 원본 보내기'))+
     card('기존 BVDepth 결과 확인','<p class="muted">BVDepth 0.7의 BV1 코드 3개 또는 BF1 코드 1개, 혹은 BV-FIT-1/2 JSON을 입력하세요. 현재 화면에서만 참고하며 서버 전송·저장이나 PD/얼굴 폭 자동 환산은 하지 않습니다.</p>'+form('depth',field('원본 JSON 파일','<input type="file" name="depthFile" accept=".json,application/json">')+field('또는 BV1 / BF1 코드·JSON 붙여 넣기','<textarea name="raw" autocomplete="off" spellcheck="false" placeholder="BV1 코드 3개 / BF1 코드 1개 / JSON"></textarea>'),'원본 확인')+(state.depth?'<div class="line" id="consumerDepthPreview"><strong>'+text('최근 확인 결과 · '+state.depth.source)+'</strong><div>'+text(state.depth.format)+'</div>'+depthPreview(state.depth)+button('참고 결과 지우기','depth-clear','secondary full')+'</div>':''))+
@@ -345,6 +350,7 @@
   const d=new FormData(f),v=k=>String(d.get(k)??''),kind=f.dataset.form;
   if(kind==='login'){await request(customer?paths.login:paths.staffLogin,customer?{username:v('username').trim(),password:v('password')}:{username:v('username').trim(),pass:v('password')});await pull();state.page='home';render();status(signed()?'로그인 완료':'매장 계정인지 확인하세요.');if(!customer&&signed()&&!station)await pro.load();return}
   if(kind==='activate'){await request(paths.activate,{username:v('username').trim(),code:v('code').trim(),password:v('password')});f.reset();status('활성화 완료 · 로그인하세요.');return}
+  if(customer&&((kind==='shop-quick-match'&&state.page==='recommend')||(kind==='shop-quote'&&state.page==='quotes'))){await shop.handle(kind,d);drafts.clear(kind);render();return}
   if(!signed())throw Error('로그인이 필요합니다.');
    if(kind==='workorder-progress'){
     if(customer||station||state.page!=='orders'||state.staff?.permission!=='optical'||!d.has('confirmed'))throw Error('실제 작업 확인 및 매장 계정이 필요합니다.');
@@ -460,11 +466,10 @@
   if(['face-camera','shop-scan','open-station','station-exam','station-chart'].includes(a)){
     if(!customer&&(!signed()||state.staff?.permission!=='optical'))throw Error('검안 담당 계정을 확인하세요.');
     if(['open-station','station-exam','station-chart'].includes(a)&&(customer||!signed()||state.staff.permission!=='optical'))throw Error('검안 담당 계정 전용입니다.');
-    if(customer&&!demo&&!signed())throw Error('로그인 필요');
     if(demo&&cfg.demo){if(a==='face-camera'||a==='shop-scan'){goto('measurement');status('오프라인 앱에서는 사진 도구를 열 수 없습니다. 연결된 브라우저 시연에서 이용하세요.');return}status('브라우저 파일럿에서 검안 화면과 시표를 시연하세요.');return}
     if(a==='station-exam'&&!state.detail)throw Error('검사할 고객을 먼저 선택하세요.');
     const examScope=entryRole==='exam'?'/apps/exam/':'/';
-    const scanAction=a==='face-camera'||a==='shop-scan',scanScope=entryRole===installRole()?'/apps/'+entryRole+'/':'/';
+    const scanAction=a==='face-camera'||a==='shop-scan',scanScope=scanAction&&customer&&!demo&&!signed()?'/apps/customer/':entryRole===installRole()?'/apps/'+entryRole+'/':'/';
     const url=scanAction?scanScope+'scan.html?from=mobile&role='+(customer?'customer':station?'exam':'store')+(demo?'&demo=1':''):a==='open-station'?(entryRole==='store'?'/apps/exam/?role=exam':'/mobile.html?role=exam')+(demo?'&demo=1'+(entryRole==='store'?'':'&lab=1')+'&sample=completed':state.detail?'&customer='+M.id(state.detail.customer.id):''):a==='station-chart'?examScope+'chart.html?station=1'+(demo?'&demo=1':''):(examScope+'exam.html?station=1'+(demo?'&demo=1':'&customer='+M.id(state.detail.customer.id)));
     if(demo){if(scanAction&&scanScope!=='/'&&!combined){location.assign(url);return}window.open(url,'_blank','noopener');status('새 탭에서 도구를 엽니다. 팝업이 차단되면 브라우저에서 허용하세요.');return}
     rememberResume();location.assign(url);return;
@@ -512,5 +517,5 @@
  window.BVNativeHome=()=>{if(state.busy||state.customerLoading){status('현재 작업을 처리 중입니다. 완료 후 홈으로 이동하세요.');return false}if(state.pending||$('chartDialog').open){status('시표 확인을 마친 뒤 홈으로 이동하세요.');return false}goto('home');return true};
  window.addEventListener('pagehide',e=>{if(!demo&&!customer&&e.persisted){clearStaffView(true);render()}});
  window.addEventListener('pageshow',e=>{if(!demo&&e.persisted){if(customer&&liveCustomerPage()){loadPage();return}if(!customer)clearResume();if(!customer&&['workflow','invite','depth-review'].includes(state.page)){loadPage();return}pull().then(()=>{render();return loadPage()}).catch(e=>status(e.message))}});
- render();((completedSample||ordersSample)?request(customer?paths.login:paths.staffLogin,{}).then(pull):pull()).then(async()=>{if(await resumeOnEntry())return;if(customer&&signed()&&scanCandidate){state.scanRef=scanCandidate;scanCandidate=null;await goto('recommend');return}scanCandidate=null;if(station&&!demo&&signed()&&state.staff.permission==='optical'&&q.get('queue')==='1'){const url=new URL(location.href);url.searchParams.delete('queue');url.searchParams.delete('customer');history.replaceState(null,'',url.href);state.selected=null;await goto('customers');return}if(station&&!demo&&signed()&&state.staff.permission==='optical'&&q.has('customer')){state.selected=M.id(q.get('customer'));await goto('workflow');return}render();if(!customer&&signed()&&!station)return pro.load()}).catch(e=>status(e.message));
+ render();((completedSample||ordersSample)?request(customer?paths.login:paths.staffLogin,{}).then(pull):pull()).then(async()=>{if(await resumeOnEntry())return;if(customer&&scanCandidate){state.scanRef=scanCandidate;scanCandidate=null;await goto('recommend');return}scanCandidate=null;if(station&&!demo&&signed()&&state.staff.permission==='optical'&&q.get('queue')==='1'){const url=new URL(location.href);url.searchParams.delete('queue');url.searchParams.delete('customer');history.replaceState(null,'',url.href);state.selected=null;await goto('customers');return}if(station&&!demo&&signed()&&state.staff.permission==='optical'&&q.has('customer')){state.selected=M.id(q.get('customer'));await goto('workflow');return}render();if(!customer&&signed()&&!station)return pro.load()}).catch(e=>status(e.message));
 })();

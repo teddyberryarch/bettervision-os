@@ -85,6 +85,33 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             for ctx,name,store,perm in [(staff,'mobile-optical','성수점','optical'),(exam_staff,'mobile-exam','성수점','optical'),(other,'mobile-other','홍대점','optical'),(ops,'mobile-ops','성수점','operations')]:
                 inv=post(admin,'/api/identity/staff/invite',{'username':name,'role':'store','permission':perm,'store':store},201);activate(ctx,inv)
             errors=[]
+            # Guest journey: no account, no server-side personal record writes.
+            guest=browser.new_context(viewport={'width':390,'height':844})
+            g=guest.new_page();g.on('pageerror',lambda e:errors.append(str(e)))
+            g.goto(base+'/apps/customer/')
+            g.get_by_role('button',name='측정값으로 테 후보 찾기').click()
+            f=g.locator('form[data-form=shop-quick-match]');f.locator('input[name=quickFace]').fill('142')
+            f.get_by_role('button',name='테 후보 확인').click()
+            g.get_by_role('heading',name='전면 크기 참고 후보').wait_for();g.get_by_text('F2 · M',exact=True).wait_for()
+            assert g.locator('input[name=pd],input[name=temple]').count()==0
+            assert g.get_by_text('로마 클래식 M',exact=True).count()==1
+            g.get_by_role('button',name='상담 담기').first.click()
+            g.get_by_role('button',name='담은 상품 (1)').click()
+            g.get_by_role('heading',name='매장에 보여줄 상품').wait_for()
+            assert g.locator('form[data-form=shop-pickup]').count()==0
+            g.get_by_role('button',name='홈',exact=True).click();g.get_by_role('button',name='견적 계산기').click()
+            qf=g.locator('form[data-form=shop-quote]');qf.locator('select[name=frame]').select_option('CL-M');qf.locator('select[name=lens]').select_option('L1');qf.get_by_role('button',name='예상 금액 계산').click()
+            g.get_by_role('heading',name='예상 금액').wait_for()
+            g.get_by_role('button',name='홈',exact=True).click();g.get_by_role('button',name='얼굴 촬영·측정').click()
+            g.wait_for_url('**/apps/customer/scan.html?*')
+            g.evaluate("sessionStorage.setItem('bv.mobile.photoCandidate.v1',JSON.stringify({entry:'scoped',mode:'live',face:142,pd:63,method:'ruler',at:Date.now()}))")
+            g.goto(base+'/apps/customer/?scan=1')
+            g.get_by_role('heading',name='전면 크기 참고 후보').wait_for();g.get_by_text('F2 · M',exact=True).wait_for()
+            assert g.locator('input[name=pd],input[name=temple]').count()==0
+            g.get_by_role('button',name='내 안경',exact=True).click()
+            g.locator('button[data-action="tab:account"]').first.wait_for()
+            call(guest,'/api/identity/customer/me',expected=401)
+            guest.close()
             pro=staff.new_page();pro.on('pageerror',lambda e: errors.append(str(e)));account_login(pro,'store','mobile-optical');pro.get_by_role('heading',name='오늘의 매장').wait_for()
             login_staff(other,'mobile-other');login_staff(ops,'mobile-ops');login_staff(exam_staff,'mobile-exam')
             # Each store and each browser station owns its own physical calibration profiles.
@@ -536,7 +563,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             post(other,'/api/identity/crm/segment',{'customerId':cid,'segment':'단골'},403)
             me=call(consumer,'/api/identity/customer/me');assert me['membership']['points']>=0 and any(x['sku']=='CL-M' for x in me['purchases'])
             assert me['pairs'][0]['sku']=='CL-M' and me['pairs'][0]['front']=='M'
-            c.get_by_role('button',name='홈',exact=True).click();c.get_by_role('button',name='내 사이즈 추천',exact=False).click();c.locator('form[data-form=shop-match]').wait_for();assert c.locator('input[name=face]').input_value()=='' and c.locator('input[name=temple]').input_value()=='' and c.locator('input[name=pd]').input_value()=='';c.get_by_role('button',name='최근 자가측정값 가져오기').click();assert c.locator('input[name=pd]').input_value()=='63.5' and c.locator('input[name=face]').input_value()=='140';assert c.locator('input[name=temple]').input_value()=='';c.get_by_role('button',name='매장 실측값 가져오기').click();assert c.locator('input[name=pd]').input_value()=='64';assert c.locator('input[name=temple]').input_value()=='';c.locator('input[name=temple]').fill('143');c.get_by_role('button',name='참고 후보 확인').click();c.get_by_text('얼굴 폭 140 mm (매장 실측) · 다리 143 mm · PD 64 mm (매장 실측)',exact=True).wait_for()
+            c.get_by_role('button',name='홈',exact=True).click();c.get_by_role('button',name='내 사이즈 추천',exact=False).click();c.get_by_text('상세 치수로 비교 (선택)',exact=True).click();c.locator('form[data-form=shop-match]').wait_for();assert c.locator('input[name=face]').input_value()=='' and c.locator('input[name=temple]').input_value()=='' and c.locator('input[name=pd]').input_value()=='';c.get_by_role('button',name='최근 자가측정값 가져오기').click();assert c.locator('input[name=pd]').input_value()=='63.5' and c.locator('input[name=face]').input_value()=='140';assert c.locator('input[name=temple]').input_value()=='';c.get_by_role('button',name='매장 실측값 가져오기').click();assert c.locator('input[name=pd]').input_value()=='64';assert c.locator('input[name=temple]').input_value()=='';c.locator('input[name=temple]').fill('143');c.get_by_role('button',name='참고 후보 확인').click();c.get_by_text('얼굴 폭 140 mm (매장 실측) · 다리 143 mm · PD 64 mm (매장 실측)',exact=True).wait_for()
             match=post(consumer,'/api/identity/customer/frame-match',{'face':142,'temple':143,'pd':63.5});assert match['reference'] and match['store']=='성수점'
             post(consumer,'/api/identity/customer/frame-match',{'face':142,'temple':143,'pd':63.5,'store':'other'},400)
             pickup_path='/api/identity/customer/pickups'
