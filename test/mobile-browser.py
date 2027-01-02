@@ -425,7 +425,9 @@ try:
         page.goto(base+"customer&lab=1&sample=completed")
         page.evaluate("sessionStorage.setItem('bv.mobile.photoCandidate.v1',JSON.stringify({face:142.3,pd:63.4,method:'ruler',at:Date.now()}))")
         page.goto(base+"customer&lab=1&sample=completed&scan=1")
-        page.get_by_text("사진으로 확인한 전면 규격",exact=True).wait_for()
+        page.get_by_role("heading",name="전면 크기 참고 후보").wait_for()
+        assert page.locator("input[name=quickFace]").input_value()=="142.3"
+        page.get_by_text("상세 치수로 비교 (선택)",exact=True).click()
         page.get_by_role("button",name="사진 참고값 가져오기").click()
         assert page.locator("input[name=face]").input_value()=="142.3"
         assert page.locator("input[name=pd]").input_value()=="63.4"
@@ -466,8 +468,10 @@ try:
         scan_page.locator("#mm").fill("50")
         tap(100,300);tap(168,300)
         scan_page.get_by_role("button",name="이 얼굴 폭으로 테 후보 확인").click()
-        scan_page.get_by_text("사진으로 확인한 전면 규격",exact=True).wait_for()
+        scan_page.get_by_role("heading",name="전면 크기 참고 후보").wait_for()
         assert "/apps/customer/" in scan_page.url and "scan.html" not in scan_page.url and "lab=1" not in scan_page.url
+        assert abs(float(scan_page.locator("input[name=quickFace]").input_value())-141.2)<2
+        scan_page.get_by_text("상세 치수로 비교 (선택)",exact=True).click()
         scan_page.get_by_role("button",name="사진 참고값 가져오기").click()
         assert abs(float(scan_page.locator("input[name=face]").input_value())-141.2)<2
         assert abs(float(scan_page.locator("input[name=pd]").input_value())-63.2)<1.5
@@ -478,7 +482,7 @@ try:
         scan_page.evaluate("sessionStorage.setItem('bv.mobile.photoCandidate.v1',JSON.stringify({face:142,pd:63,method:'ruler',at:Date.now(),entry:'scoped',mode:'live'}))")
         scan_page.goto(origin+"/apps/customer/?demo=1&sample=completed&scan=1")
         scan_page.get_by_role("heading",name="가상 고객님, 안녕하세요.").wait_for()
-        assert scan_page.get_by_text("사진으로 확인한 전면 규격",exact=True).count()==0
+        assert scan_page.get_by_role("heading",name="전면 크기 참고 후보").count()==0
         assert scan_page.evaluate("sessionStorage.getItem('bv.mobile.photoCandidate.v1')") is None
         for role,heading,back in (("store","오늘의 매장","매장 앱으로"),("exam","검안실","검안실로")):
             scan_page.goto(origin+"/apps/"+role+"/?demo=1&sample=completed")

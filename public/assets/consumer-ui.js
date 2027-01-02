@@ -22,7 +22,7 @@ const BVConsumerUI=({state,esc,lead,card,button,tile,line,notice,field,input,sel
     (['테','선글라스'].includes(Q.category(x))?art(x):'<div class="product-visual">'+esc(Q.category(x))+'</div>')+
     badge(Q.category(x))+(x.sample?badge('예시 상품'):'')+line('상품 코드',x.sku)+line('표시 가격',Q.price(x)?Q.money(Q.price(x)):'매장 상담')+'<p>'+esc(Q.description(x))+'</p>'+
     (sizeText(x)?line('렌즈 폭 / 높이 / 브리지 / 다리',sizeText(x)):'')+
-    (p()?button(favoritesOf(p()).includes(x.sku)?'관심 상품 해제':'관심 상품 저장','favorite:'+x.sku,'secondary full'):'')+button('상담 담기','shop-add:'+x.sku,'full')+button('매장 방문 안내','tab:booking','secondary full'))).join('')||'등록 상품이 없습니다.');
+    (p()?button(favoritesOf(p()).includes(x.sku)?'관심 상품 해제':'관심 상품 저장','favorite:'+x.sku,'secondary full'):'')+button('상담 담기','shop-add:'+x.sku,'full')+button(p()?'매장 방문 예약':'매장 방문 안내','tab:booking','secondary full'))).join('')||'등록 상품이 없습니다.');
  };
  const prefill=kind=>kind==='scan'&&state.scanRef?{face:state.scanRef.face,pd:state.scanRef.pd,source:state.scanRef.method==='ruler'?'사진 속 자 기준 2D 참고':'홍채 기준 2D 추정'}:BVMobile.matchPrefill(p(),kind);
  const recommend=()=>{
