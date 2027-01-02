@@ -711,11 +711,13 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             assert call(staff,'/api/optical-visits/'+str(new_cid))['visits']==[]
             assert next(x for x in call(staff,handoff)['items'] if x['id']==h['id'])['status']=='received'
             post(staff,handoff,{'action':'receive','customerId':new_cid,'requestId':h['id']},409)
-            # A cancelled request disappears and cannot be received; test a separate consented customer.
-            h2=post(staff,handoff,{'action':'send','customerId':cid,'bookingId':None})
-            post(staff,handoff,{'action':'cancel','customerId':cid,'requestId':h2['requestId']})
+            # Revoked customers cannot enter the queue. A cancelled request is tested with a fresh second customer.
+            post(staff,handoff,{'action':'send','customerId':cid,'bookingId':None},409)
+            cancel_cid=post(staff,register,{**fresh,'name':'Synthetic Cancel Handoff','phone':'010-0000-9713'},201)['customerId']
+            h2=post(staff,handoff,{'action':'send','customerId':cancel_cid,'bookingId':None})
+            post(staff,handoff,{'action':'cancel','customerId':cancel_cid,'requestId':h2['requestId']})
             assert not any(x['id']==h2['requestId'] for x in call(staff,handoff)['items'])
-            post(handoff_exam,handoff,{'action':'receive','customerId':cid,'requestId':h2['requestId']},409)
+            post(handoff_exam,handoff,{'action':'receive','customerId':cancel_cid,'requestId':h2['requestId']},409)
             # Independent EXAM may still discover a newly registered customer outside the request queue.
             new_exam.goto(base+'/apps/exam/')
             new_exam.get_by_role('heading',name='오늘 신규 등록 고객',exact=True).wait_for()
