@@ -93,7 +93,8 @@
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
       <button class="btn" onclick="issue()">견적서 발행</button>
       <button class="btn ghost" id="btnPrint" onclick="window.print()" disabled>인쇄</button>
-      <a class="btn ghost" id="btnPay" href="#" style="pointer-events:none;opacity:.5">결제 화면으로</a>
+      <a class="btn ghost" id="btnMaster" hidden style="display:none">견적 연결 · 가공 검토</a>
+       <a class="btn ghost" id="btnPay" href="#" style="pointer-events:none;opacity:.5">결제 화면으로</a>
     </div>
     <div id="issueMsg" style="font-size:15px;margin-top:8px"></div>
   </div>
@@ -196,7 +197,7 @@ var FAQ=[['왜 이 테들만 보이나요?','얼굴을 잰 값으로 판정해�
   ['쓰다가 불편하면요?','7일째 확인 때 말씀해 주시면 적응 중인지 다시 맞출지 매장이 봐요. 그 전에 오셔도 돼요.'],
   ['렌즈 굴절률은 뭐가 달라요?','숫자가 클수록 같은 도수에서 얇고 가벼워요. 도수가 높을수록 차이가 커요.']];
 (function(){ var b=document.getElementById('faq'); if(b) b.innerHTML=FAQ.map(function(q){return '<div style="padding:6px 0;border-bottom:1px solid var(--line)"><div style="font-size:17px">'+q[0]+'</div><div class="hl">'+q[1]+'</div></div>';}).join(''); })();
-function resetIssued(){ ISSUED=null; document.getElementById('btnPrint').disabled=true; var p=document.getElementById('btnPay'); p.style.pointerEvents='none'; p.style.opacity='.5'; p.href='#'; document.getElementById('issueMsg').textContent=''; }
+function resetIssued(){ ISSUED=null; var m=document.getElementById('btnMaster');m.hidden=true;m.style.display='none';m.removeAttribute('href'); document.getElementById('btnPrint').disabled=true; var p=document.getElementById('btnPay'); p.style.pointerEvents='none'; p.style.opacity='.5'; p.href='#'; document.getElementById('issueMsg').textContent=''; }
 function issue(){
   var ls=lines(); if(!CUR){ msg('손님 먼저 선택','warn'); return; } if(!ls.length){ msg('품목 없음','warn'); return; }
   fetch('/api/quotes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({customer_id:CUR.id,items:ls.map(function(s){return {sku:s,qty:1,disc:DISC[s]||0};})})})
@@ -205,7 +206,7 @@ function issue(){
 }
 function msg(t,k){ var m=document.getElementById('issueMsg'); m.style.color=k==='warn'?'var(--warn)':'var(--good)'; m.textContent=t; }
 function showIssued(q){
-  ISSUED=q; document.getElementById('btnPrint').disabled=false; var p=document.getElementById('btnPay'); p.style.pointerEvents='auto'; p.style.opacity='1'; p.href='store.html?quote='+q.id;
+  ISSUED=q; document.getElementById('btnPrint').disabled=false; var p=document.getElementById('btnPay'); p.style.pointerEvents='auto'; p.style.opacity='1'; p.href='store.html?quote='+q.id; var m=document.getElementById('btnMaster');m.hidden=!(q.customer_id&&Array.isArray(q.items)&&q.items.some(function(x){return x.cat==='테'&&x.qty===1;}));m.style.display=m.hidden?'none':'';if(!m.hidden)m.href='master-order.html?customer='+encodeURIComponent(q.customer_id)+'&quote='+encodeURIComponent(q.id);else m.removeAttribute('href');
   msg('견적서 '+q.no+' 발행. 유효기간 '+q.valid_until+'까지.','good');
   var c=q.customer||{}, d=String(q.created_at||'').slice(0,10);
   document.getElementById('qPrint').innerHTML='<div class="qp"><div class="brand">BETTERVISION</div><h1>견적서</h1>'+

@@ -6,6 +6,9 @@
 <section class="card" id="workCard" hidden>
 <h2>상품 조합과 확정 처방 선택</h2>
 <form id="workForm"><div class="master-grid">
+<label class="wide">저장된 견적 (선택)<select id="sourceQuote"></select></label>
+<div id="quoteDetail" class="wide master-note" role="status"></div>
+<label id="quoteConfirmation" class="wide master-check" hidden><input id="quoteReviewed" type="checkbox"> 견적 테와 선택한 등록 조합이 실제 동일 상품인지 직접 확인했습니다. 코드는 자동 매핑되지 않습니다.</label>
 <label class="wide">제품 조합<select id="product" required></select></label>
 <output id="productInfo" class="wide master-note"></output>
 <label class="wide">확정 검안 기록<select id="visit" required></select></label>

@@ -489,6 +489,7 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             quote=post(staff,'/api/quotes',{'customer_id':cid,'items':[{'sku':'CL-M','qty':1,'disc':0}]},201)['quote']
             qentry='/api/identity/pro/entry?kind=quote&id='+str(quote['id'])+'&customerId='+str(cid);assert call(staff,qentry)['record']['no']==quote['no'];call(other,qentry,expected=403)
             pro.get_by_role('button',name='매장',exact=True).click();pro.locator('[data-action="tab:desk"]').first.click();pro.locator('[data-action="followup:'+str(cid)+':quote:'+str(quote['id'])+'"]').click();pro.get_by_text('저장된 견적 #'+str(quote['id']),exact=True).wait_for();assert pro.locator('#journeyOrder').input_value()=='new'
+            assert pro.locator('button[data-action="open:/master-order.html?customer='+str(cid)+'&quote='+str(quote['id'])+'"]').is_visible()
             # Operations-only role can read inventory, but not customer/clinical data.
             op=ops.new_page();op.goto(base+'/mobile.html?role=store');op.get_by_role('button',name='등록 상품·재고').click();op.get_by_text('재고 0개',exact=False).first.wait_for();call(ops,'/api/optical-visits',expected=403);call(ops,'/api/identity/pro/workorders',expected=403)
             # Customer bookmarks and A/S are real records, not demo state.
@@ -575,6 +576,31 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             pro.once('dialog',lambda d:d.accept());pro.locator('[data-action="complete-booking:'+str(b['id'])+'"]').click();pro.get_by_text('방문 일정 완료 기록',exact=True).wait_for()
             assert post(staff,complete_visit,{'id':b['id']})['booking']['status']=='방문 완료'
             complete_profile=call(consumer,'/api/identity/customer/me');assert any(x['id']==b['id'] and x['status']=='방문 완료' for x in complete_profile['bookings']);assert len(complete_profile['orders'])==1
+            # Quote source, real registered combination, confirmed visit and consent stay linked.
+            master='/api/frame-master'
+            reg={'expected':0,'enabled':True,'family':'SYN-QUOTE','size':'M','source':'manual','reference':'Synthetic CI fixture','material':'아세테이트'}
+            post(admin,master+'/front',{**reg,'code':'SYN-Q-F','label':'Synthetic front','A':48,'B':40,'DBL':20,'ED':52,'frontWidth':140,'hingeGap':134,'faceForm':0,'pad':'고정형'},201)
+            post(admin,master+'/temple',{**reg,'code':'SYN-Q-T','label':'Synthetic temple','length':140,'shape':'곧음'},201)
+            post(admin,master+'/combination',{'code':'BV-SYN-Q','expected':0,'enabled':True,'label':'Synthetic combination','brand':'Synthetic','model':'Q','line':'대중','front':{'code':'SYN-Q-F','rev':1},'temple':{'code':'SYN-Q-T','rev':1}},201)
+            master_customer=master+'/customer/'+str(cid)
+            assert any(q['id']==quote['id'] and q['frames'][0]['sku']=='CL-M' for q in call(staff,master_customer)['quotes'])
+            call(other,master_customer,expected=403);call(ops,master_customer,expected=403)
+            quote_page=staff.new_page();quote_page.on('pageerror',lambda e:errors.append(str(e)))
+            quote_page.goto(base+'/master-order.html?customer='+str(cid)+'&quote='+str(quote['id']))
+            quote_page.locator('#sourceQuote').wait_for();assert quote_page.locator('#sourceQuote').input_value()==str(quote['id'])+':0'
+            quote_page.locator('#product').select_option('BV-SYN-Q@1');quote_page.locator('#quoteDetail').filter(has_text='코드 상이').wait_for()
+            body={'consentId':consent,'visit':rx['receipt']['id'],'product':{'code':'BV-SYN-Q','rev':1},'lens':'Synthetic lens','pdR':32,'pdL':32,'hR':20,'hL':20,'reviewed':True,'sourceQuote':{'id':quote['id'],'line':0,'reviewed':True}}
+            post(staff,master_customer+'/workorder',{**body,'requestId':uid(),'sourceQuote':{**body['sourceQuote'],'reviewed':False}},400)
+            post(staff,master_customer+'/workorder',{**body,'requestId':uid(),'sourceQuote':{**body['sourceQuote'],'id':2147483647}},409)
+            for key,val in [('lens','Synthetic lens'),('pdR','32'),('pdL','32'),('hR','20'),('hL','20')]:quote_page.locator('#'+key).fill(val)
+            quote_page.locator('#reviewed').check();quote_page.locator('#quoteReviewed').check()
+            quote_page.locator('#make').click();quote_page.locator('#workStatus').filter(has_text='저장 완료').wait_for()
+            quote_page.locator('#previewSpec').filter(has_text=quote['no']).wait_for()
+            linked=next(o for o in call(staff,master_customer)['orders'] if o['calc'].get('master',{}).get('sourceQuote',{}).get('id')==quote['id'])
+            assert linked['calc']['master']['visit']==rx['receipt']['id'] and linked['calc']['master']['sourceQuote']['sku']=='CL-M' and linked['calc']['master']['sourceQuote']['matchedByCode'] is False
+            assert call(staff,'/api/quotes/'+str(quote['id']))['quote']['status']==quote['status']
+            post(staff,master_customer+'/workorder',{**body,'requestId':uid()},409)
+            quote_page.close()
             pro.get_by_role('button',name='고객',exact=True).click();pro.get_by_role('button',name=name,exact=False).click();pro.get_by_role('heading',name=name+'님').wait_for()
             stale_desk=staff.new_page();stale_desk.goto(base+'/apps/store/');stale_desk.locator(final_sel).wait_for()
             post(staff,'/api/consent',{'customer_id':cid,'required':False,'marketing':False},201);call(consumer,'/api/identity/customer/me',expected=409);call(consumer,availability,expected=409);call(staff,visit,expected=409);call(staff,entry,expected=409);call(staff,qentry,expected=409);call(staff,pentry,expected=409);post(staff,complete_visit,{'id':b['id']},409);assert not any(x['customer_id']==cid for x in call(staff,'/api/identity/reservations')['bookings'])

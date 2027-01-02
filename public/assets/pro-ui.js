@@ -27,7 +27,7 @@ const BVProUI=({state,esc,lead,card,button,tile,line,notice,field,input,form,fmt
   return lead('접객 데스크','고객 앱의 예약과 상품 상담을 함께 확인합니다.')+filters()+
    card('선택일 예약',(today?bookingRows(today,true):loading())+button('전체 예약','tab:bookings','secondary full'))+
    card('상품 상담',notice('상담 확인·완료만 기록합니다. 결제, 처방, 가공 주문을 자동 생성하지 않습니다.')+(o?pickupRows(o.pickups.filter(active)):loading()))+
-   card('저장된 견적',o?listing(o.quotes.map(q=>line(q.no+' · '+q.name,money(Number(q.total))+' · '+q.status+' · 유효 '+(q.valid_until||'미기록'))+button('견적 고객 업무',demo?'choose:'+q.customer_id:'followup:'+q.customer_id+':quote:'+q.id,'secondary full'))):loading())+
+   card('저장된 견적',notice(demo?'가상 견적입니다. 실제 매장에서는 견적 테와 등록 상품 조합을 확인해 확정 검안·가공 검토에 연결합니다.':'견적 테와 등록 상품 조합을 직접 확인해 확정 검안·가공 검토에 연결합니다.')+(o?listing(o.quotes.map(q=>line(q.no+' · '+q.name,money(Number(q.total))+' · '+q.status+' · 유효 '+(q.valid_until||'미기록'))+button('견적 고객 업무',demo?'choose:'+q.customer_id:'followup:'+q.customer_id+':quote:'+q.id,'secondary full'))):loading()))+
    card('접객 업무',button('고객 조회','tab:customers','full')+open('기존 OS 견적서','/quote.html')+open('접객 전체 화면','/counter.html'));
  }
  function supply(){

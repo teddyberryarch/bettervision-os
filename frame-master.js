@@ -99,9 +99,23 @@ function worksheet(product,v,rx,visitId){
  return {level:'실물 확인 필요',lv:null,score:null,why:['가공 검토용 기하 계산입니다. 렌즈 형태·유효경·편심·높이·블랭크와 최종 가공은 안경사가 실물 및 장비로 확인하세요.'],spec,R:eye('R',v.pdR,v.hR),L:eye('L',v.pdL,v.hL),master:{code:product.code,rev:product.rev,front:product.front,temple:product.temple,product:product.data,visit:visitId}}
 }
 function orderInput(v){
- keys(v,['requestId','consentId','visit','product','lens','pdR','pdL','hR','hL','reviewed']);
+ const fields=['requestId','consentId','visit','product','lens','pdR','pdL','hR','hL','reviewed'];
+ keys(v,Object.hasOwn(v||{},'sourceQuote')?[...fields,'sourceQuote']:fields);
  check(v.reviewed===true,'실물과 단안 PD·높이를 확인하세요.');
- return {requestId:uuid(v.requestId),consentId:integer(v.consentId),visit:integer(v.visit),product:ref(v.product),lens:str(v.lens,60),pdR:num(v.pdR,15,50),pdL:num(v.pdL,15,50),hR:num(v.hR,1,75),hL:num(v.hL,1,75),reviewed:true}
+ return {requestId:uuid(v.requestId),consentId:integer(v.consentId),visit:integer(v.visit),product:ref(v.product),lens:str(v.lens,60),pdR:num(v.pdR,15,50),pdL:num(v.pdL,15,50),hR:num(v.hR,1,75),hL:num(v.hL,1,75),reviewed:true,...(Object.hasOwn(v,'sourceQuote')?{sourceQuote:quoteInput(v.sourceQuote)}:{})}
+}
+function quoteInput(v){
+ keys(v,['id','line','reviewed']);check(v.reviewed===true,'견적 테와 실측 상품 조합의 일치 여부를 확인하세요.');
+ check(Number.isInteger(v.line)&&v.line>=0&&v.line<20,'견적 품목을 확인하세요.');return {id:integer(v.id),line:v.line,reviewed:true}
+}
+function quoteLines(row){
+ const items=typeof row.items==='string'?JSON.parse(row.items):row.items;
+ return (Array.isArray(items)?items:[]).flatMap((x,i)=>x&&x.cat==='테'&&x.qty===1&&typeof x.sku==='string'?[{line:i,sku:x.sku,name:x.name}]:[])
+}
+function quoteSnapshot(row,source,product){
+ check(row,'해당 매장 고객의 저장된 견적을 확인하세요.',409);
+ const line=quoteLines(row).find(x=>x.line===source.line);check(line,'수량 1인 견적 테 품목만 연결할 수 있습니다.',409);
+ return {id:row.id,no:row.no,status:row.status,line:line.line,sku:line.sku,name:line.name,productCode:product.code,productRev:product.rev,matchedByCode:line.sku===product.code,reviewed:true}
 }
 async function makeOrder(pool,staff,id,input){
  const v=orderInput(input);
@@ -120,6 +134,13 @@ async function makeOrder(pool,staff,id,input){
   const rx={...visit.record.final,ADD:visit.record.ADD},savedRx=typeof exam.rx==='string'?JSON.parse(exam.rx):exam.rx;
   check(isDeepStrictEqual(savedRx,rx),'검안 처방 일치 여부를 확인하세요.',409);
   const calc=worksheet(p,v,rx,visit.id);
+  if(v.sourceQuote){
+   const [quote]=await q('SELECT id,no,status,items FROM quotes WHERE id=$1 AND customer_id=$2 AND store=$3 FOR SHARE',[v.sourceQuote.id,id,staff.store]);
+   const snapshot=quoteSnapshot(quote,v.sourceQuote,p);
+   const [linked]=await q("SELECT order_id FROM bv_master_orders WHERE customer_id=$1 AND store=$2 AND request->'sourceQuote'->>'id'=$3 AND request->'sourceQuote'->>'line'=$4",[id,staff.store,String(snapshot.id),String(snapshot.line)]);
+   check(!linked,'해당 견적 테가 이미 가공 검토 기록에 연결되었습니다.',409);
+   calc.master.sourceQuote=snapshot;
+  }
   const [m]=await q('SELECT id,face_width,method,measured_at FROM measurements WHERE customer_id=$1 AND store=$2 AND provisional IS FALSE AND face_width>0 ORDER BY id DESC LIMIT 1',[id,staff.store]);
   calc.faceReference=m?{measurementId:m.id,width:+m.face_width,method:m.method,measuredAt:m.measured_at,frontWidth:p.front.data.frontWidth,delta:round(p.front.data.frontWidth- +m.face_width)}:null;
   const [w]=await q("INSERT INTO workorders(store,customer_id,sku,frame,lens,rx,calc,status) VALUES($1,$2,$3,$4,$5,$6,$7,'검토용') RETURNING *",[staff.store,id,p.code,p.data.label,v.lens,JSON.stringify(rx),JSON.stringify(calc)]);
@@ -157,7 +178,8 @@ async function customer(pool,staff,id){
   for(const o of orders)o.calc=typeof o.calc==='string'?JSON.parse(o.calc):o.calc;
   const pos=await q('SELECT id,order_id,provider,receipt,line,sold_on::text AS day,void_at,void_reason FROM bv_pos_links WHERE customer_id=$1 AND store=$2 ORDER BY id DESC LIMIT 100',[id,staff.store]);
   const [measurement]=await q('SELECT id,face_width,method,measured_at FROM measurements WHERE customer_id=$1 AND store=$2 AND provisional IS FALSE AND face_width>0 ORDER BY id DESC LIMIT 1',[id,staff.store]);
-  return {ok:true,customer:c,consentId,visits,orders,pos,measurement:measurement||null}
+  const quotes=await q('SELECT id,no,status,items FROM quotes WHERE customer_id=$1 AND store=$2 ORDER BY id DESC LIMIT 100',[id,staff.store]);
+  return {ok:true,customer:c,consentId,visits,orders,pos,measurement:measurement||null,quotes:quotes.map(x=>({id:x.id,no:x.no,status:x.status,frames:quoteLines(x)}))}
  })
 }
 async function parse(req){
@@ -185,4 +207,4 @@ async function api(req,res,url,staff,pool,authOn){
   return send(201,await ({workorder:makeOrder,pos:posLink,'void-pos':voidLink}[m[2]])(pool,staff,id,v))
  }catch(e){send(e.status|| (e.code==='23505'?409:503),{ok:false,error:e.status?e.message:e.code==='23505'?'이미 연결된 코드 또는 판매 참조입니다.':'DB 처리 결과를 확인하세요.'})}
 }
-module.exports={api,normalize,worksheet,orderInput,posInput,ensure};
+module.exports={api,normalize,worksheet,orderInput,posInput,ensure,quoteInput,quoteLines,quoteSnapshot};
