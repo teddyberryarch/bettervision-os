@@ -597,6 +597,11 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             assert call(staff,'/api/optical-visits/'+str(new_cid))['customer']['id']==new_cid
             post(staff,register,fresh,409);assert sql("SELECT count(*) FROM customers WHERE name='Synthetic Walk-In Customer'")=='1'
             assert not any(x['id']==new_cid for x in call(other,pro_list)['customers'])
+            frame_path='/api/identity/pro/frame-match'; frame={'customerId':new_cid,'face':142,'temple':143,'pd':63.5}
+            matched=post(staff,frame_path,frame);assert matched['reference'] and matched['customerId']==new_cid and matched['store']=='성수점'
+            post(other,frame_path,frame,403);post(ops,frame_path,frame,403);post(staff,frame_path,{**frame,'store':'other'},400)
+            new_pro.locator('form[data-form="pro-frame-match"] input[name="face"]').fill('142');new_pro.locator('form[data-form="pro-frame-match"] input[name="temple"]').fill('143');new_pro.locator('form[data-form="pro-frame-match"] input[name="pd"]').fill('63.5')
+            new_pro.locator('form[data-form="pro-frame-match"] button[type=submit]').click();new_pro.locator('#proMatchResult').get_by_text('F2 × T2',exact=False).wait_for()
             new_exam=staff.new_page();new_exam.on('pageerror',lambda e:errors.append(str(e)));new_exam.goto(base+'/apps/exam/')
             new_exam.get_by_role('heading',name='오늘 신규 등록 고객',exact=True).wait_for()
             new_exam.locator('button[data-action="choose:'+str(new_cid)+'"]').click()

@@ -246,7 +246,13 @@ async function api(req,res,url,staff,pool,auth,stores,customerToken,secure){
   if(req.method==='GET'&&path==='/care')return send(200,await require('./mobile-care').staffView(qfn(pool),staff.store));
   if(req.method==='GET'&&path==='/pickups')return send(200,{ok:true,pickups:await require('./mobile-shop').staffView(qfn(pool),staff.store)});
   if(req.method==='GET'&&path==='/pro/customers')return send(200,await require('./mobile-pro').customers(qfn(pool),staff.store));
-  if(path==='/pro/register'&&['GET','POST'].includes(req.method)){
+  if(req.method==='POST'&&path==='/pro/frame-match'){
+    check(staff.permission==='optical','검안 담당 매장 계정 전용입니다.',403);
+    const v=await parse(req);keys(v,['customerId','face','temple','pd']);check(Number.isInteger(v.customerId)&&v.customerId>0&&v.customerId<=2147483647);
+    const c=await transaction(pool,q=>customerConsent(q,v.customerId,staff.store));
+    const r=await require('./mobile-shop').match(c,{face:v.face,temple:v.temple,pd:v.pd},require('./db'));return send(200,{...r,customerId:c.id});
+   }
+   if(path==='/pro/register'&&['GET','POST'].includes(req.method)){
     check(staff.permission==='optical','검안 담당 매장 계정 전용입니다.',403);
     const reg=require('./mobile-registration'),policy=reg.consentPolicy(require('./db'));
     if(req.method==='GET')return send(200,{ok:true,store:staff.store,...policy});

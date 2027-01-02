@@ -105,7 +105,7 @@
 </section></div>
 <div id="qPrint"></div>
 <script>
-var CUSTS=[], CAT=[], POL={}, JUDGE=null, CUR=null, SEL={frame:null,lens:null,extras:{}}, DISC={}, ISSUED=null;
+var CUSTS=[], CAT=[], POL={}, JUDGE=null, CUR=null, SEL={frame:null,lens:null,extras:{}}, DISC={}, ISSUED=null, NEXT_CANDIDATE=null, PICK_SEQ=0;
 function won(n){return '₩'+(n||0).toLocaleString('ko-KR');}
 function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 function qs(k){return new URLSearchParams(location.search).get(k);}
@@ -118,23 +118,31 @@ function init(){
     CUSTS=r[0].customers||[]; CAT=r[1].catalog||[]; (r[2].policy||[]).forEach(function(p){POL[p.sku]=p;});
     var want=qs('customer'); if(!want){ try{var rec=JSON.parse(sessionStorage.getItem('bv_active_record')||'null'); if(rec&&rec.customerId) want=rec.customerId;}catch(e){} }
     document.getElementById('cust').innerHTML='<option value="">손님 선택</option>'+CUSTS.map(function(c){return '<option value="'+c.id+'"'+(String(c.id)===String(want)?' selected':'')+'>'+esc(c.name)+' · '+esc(c.store||'')+' · '+esc(c.size||'-')+'</option>';}).join('');
+    NEXT_CANDIDATE=qs('candidate')&&qs('customer')?{sku:qs('candidate'),customer:qs('customer')}:null;
     renderExtras(); pickCust(); loadRecent();
     if(qs('quote')) openQuote(qs('quote'));
   });
 }
 function pickCust(){
-  var id=document.getElementById('cust').value; CUR=CUSTS.filter(function(c){return String(c.id)===id;})[0]||null;
+  var id=document.getElementById('cust').value, seq=++PICK_SEQ, hint=NEXT_CANDIDATE; NEXT_CANDIDATE=null; CUR=CUSTS.filter(function(c){return String(c.id)===id;})[0]||null;
   SEL.frame=null; SEL.lens=null; ISSUED=null; resetIssued();
   document.getElementById('cinfo').innerHTML=CUR?('<div><span>사이즈</span>'+esc(CUR.size||'-')+'</div><div><span>PD</span>'+esc(CUR.pd||'-')+'</div><div><span>처방</span>'+esc(CUR.rx||'-')+'</div>'):'<div class="hl">손님을 고르면 맞는 테와 렌즈가 나옴</div>';
   if(!CUR){ document.getElementById('frames').innerHTML=''; document.getElementById('lenses').innerHTML=''; render(); return; }
   document.getElementById('frames').innerHTML='<div class="hl">판정 중</div>';
-  J('/api/frames/judge?customer_id='+CUR.id).then(function(j){ JUDGE=j; renderFrames(); renderLenses(); render(); })
-    .catch(function(){ JUDGE=null; renderFrames(); renderLenses(); render(); });
+  J('/api/frames/judge?customer_id='+CUR.id).then(function(j){
+    if(seq!==PICK_SEQ)return;
+    JUDGE=j;
+    var candidate=hint&&String(CUR.id)===hint.customer&&(j.items||[]).find(function(x){return x.sku===hint.sku&&x.lv<2;});
+    if(candidate) SEL.frame=candidate.sku;
+    renderFrames(!!hint&&!candidate); renderLenses(); render();
+    if(hint&&!candidate) msg('상담 후보가 현재 실측·처방 판정에서 확인되지 않았습니다. 다른 테를 선택하기 전에 다시 확인하세요.','warn');
+    else if(candidate) msg('상담 후보 '+candidate.sku+'를 견적 구성에 선택했습니다. 렌즈와 가격은 다시 확인하세요.','good');
+  }).catch(function(){ if(seq!==PICK_SEQ)return; JUDGE=null; renderFrames(!!hint); renderLenses(); render(); if(hint)msg('상담 후보를 확인하지 못했습니다. 실제 고객 측정 기록으로 다시 확인하세요.','warn'); });
 }
-function renderFrames(){
+function renderFrames(noDefault){
   var items=(JUDGE&&JUDGE.items)||[], ok=items.filter(function(x){return x.lv<2;}), no=items.length-ok.length;
   if(!items.length){ items=CAT.filter(function(x){return x.cat==='테';}).map(function(x){return {sku:x.sku,name:x.name,level:'판정 없음',lv:1,why:[]};}); ok=items; no=0; }
-  if(!SEL.frame && ok[0]) SEL.frame=ok[0].sku;
+  if(!noDefault&&!SEL.frame && ok[0]) SEL.frame=ok[0].sku;
   document.getElementById('frameNote').textContent=no?('· 불가 '+no+'개는 뺌 (테 판정 기준)'):'';
   document.getElementById('frames').innerHTML=ok.map(function(f){
     var pb=/^(CL|WD|SL|RD)-/.test(f.sku);
@@ -226,3 +234,4 @@ init();
 <script src="/assets/bv-nav.js"></script>
 </body>
 </html>
+

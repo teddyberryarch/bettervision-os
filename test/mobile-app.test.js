@@ -2,6 +2,9 @@
 const test=require('node:test'),assert=require('node:assert/strict'),M=require('../public/assets/mobile-core');
 const P=require('../public/assets/previsit-core'),S=require('../public/assets/self-evidence-core'),C=require('../public/assets/chart-core');
 const vm=require('node:vm'),{nativeHomePath,nativeAllowedPath,nativeHomeScript}=require('../mobile/native-nav');
+test('PRO candidate lookup is staff and customer scoped and never advances the workflow',async()=>{
+ const d=M.demo({seed:true}),v={customerId:101,face:142,temple:143,pd:63.5};await assert.rejects(d.request(M.paths.proFrameMatch,v));await d.request(M.paths.staffLogin,{});const before=(await d.request(M.visitPath(101))).demoStage,r=await d.request(M.paths.proFrameMatch,v);assert.equal(r.customerId,101);assert.equal(r.reference,true);assert.ok(r.items.some(x=>x.sku==='CL-M'));assert.equal((await d.request(M.visitPath(101))).demoStage,before);await assert.rejects(d.request(M.paths.proFrameMatch,{...v,customerId:999}));await assert.rejects(d.request(M.paths.proFrameMatch,{...v,temple:0}));
+});
 test('EXAM discovery shows only valid same-day registered customer rows in Seoul time',()=>{
  const rows=[{id:1,name:'old',created_at:'2027-01-01T14:59:59Z'},{id:2,name:'new',created_at:'2027-01-01T15:00:00Z'},{id:3,name:'later',created_at:'2027-01-02T12:00:00Z'},{id:4,name:'bad',created_at:'invalid'}];
  assert.deepEqual(M.stationNewCustomers(rows,'2027-01-02').map(r=>r.id),[3,2]);assert.deepEqual(M.stationNewCustomers(rows,'bad'),[]);
