@@ -14,10 +14,11 @@
 /* ── 1. 토큰 ───────────────────────────────────────────── */
 :root{
   /* DESIGN.md v1.0 정식 토큰 */
-  --bv-paper:#F7F6F3;  --bv-surface:#FFFFFF; --bv-ink:#1C1C1A;
+  --bv-paper:#F8F7F4;  --bv-surface:#FFFFFF; --bv-ink:#1C1C1A;
   --bv-mute:#6E6C66;   --bv-faint:#A3A099;   --bv-line:#E5E3DE;
   --bv-line2:#EEECE7;  --bv-fill:#EAE8E3;    --bv-hover:#FBFAF8;
-  --bv-bronze:#9A7B4F; --bv-stage:#121210;
+  --bv-espresso:#332017; --bv-espresso-soft:#EEE7E1;
+  --bv-bronze:var(--bv-espresso); /* legacy digital accent alias; physical bronze remains #9A7B4F */ --bv-stage:#121210;
   --bv-ok:#3E7A5E;     --bv-warn:#B8862B;    --bv-danger:#A5493F;
   --bv-ok-soft:#EAF0EC; --bv-warn-soft:#F6EFE0; --bv-danger-soft:#F5E9E7;
 
@@ -97,15 +98,15 @@ b,strong{ font-weight:400; }              /* D-05: 굵기 400 전체 */
 .nav-links a{ color:var(--bv-mute); font-size:15px; }
 .nav-links a:hover{ color:var(--bv-ink); }
 
-.btn{ background:var(--bv-ink); color:var(--bv-paper); font-weight:400; font-size:15px;
-      border:1px solid var(--bv-ink); box-shadow:none; }
+.btn{ background:var(--bv-espresso); color:var(--bv-paper); font-weight:400; font-size:15px;
+      border:1px solid var(--bv-espresso); box-shadow:none; }
 .btn.ghost{ background:transparent; color:var(--bv-ink); border:1px solid var(--bv-ink); }
 .btn:hover{ opacity:.88; }
 
 .chip,.subtab,.ptab,.csub .cs{ background:var(--bv-surface); border:1px solid var(--bv-line);
       color:var(--bv-mute); font-weight:400; }
 .chip.active,.subtab.active,.ptab.active,.csub .cs.active{
-      background:var(--bv-ink); color:var(--bv-paper); border-color:var(--bv-ink); font-weight:400; }
+      background:var(--bv-espresso); color:var(--bv-paper); border-color:var(--bv-espresso); font-weight:400; }
 
 .tbl th,.lenstbl th{ background:var(--bv-fill); color:var(--bv-ink); font-weight:400; border-color:var(--bv-line); }
 .tbl td,.lenstbl td{ border-color:var(--bv-line2); }

@@ -40,7 +40,7 @@ export default function App(){
  };
  const home=()=>{if(error||!verified)return;web.current?.injectJavaScript(nativeHomeScript({demo,entry,role,resume:role==='store'}))};
  return <SafeAreaProvider><SafeAreaView style={styles.root} edges={['top','bottom','left','right']}>
-  <StatusBar barStyle="dark-content" backgroundColor="#F2F4F6"/>
+  <StatusBar barStyle="dark-content" backgroundColor="#F8F7F4"/>
   <View style={styles.toolbar}>
    <Pressable accessibilityRole="button" onPress={()=>canBack?web.current?.goBack():home()}><Text style={styles.action}>‹ 뒤로</Text></Pressable>
    <Text style={styles.title}>{demo?'오프라인 시연':'격리 파일럿'} · {buildVersion}</Text>
@@ -57,4 +57,4 @@ export default function App(){
    onHttpError={e=>{if(e.nativeEvent.statusCode>=500)setError('파일럿 서버 오류입니다. 운영 데이터에 재시도하지 마세요.')}} />:null}
  </SafeAreaView></SafeAreaProvider>;
 }
-const styles=StyleSheet.create({root:{flex:1,backgroundColor:'#F2F4F6'},web:{flex:1,backgroundColor:'#F2F4F6'},toolbar:{height:42,paddingHorizontal:16,alignItems:'center',justifyContent:'space-between',flexDirection:'row',backgroundColor:'#F2F4F6'},action:{fontSize:15,color:'#1F3A5F',fontWeight:'600',paddingVertical:8},title:{fontSize:13,color:'#6B7684'},wait:{flex:1,alignItems:'center',justifyContent:'center',padding:16},error:{padding:16,backgroundColor:'#FDF1DF'}});
+const styles=StyleSheet.create({root:{flex:1,backgroundColor:'#F8F7F4'},web:{flex:1,backgroundColor:'#F8F7F4'},toolbar:{height:42,paddingHorizontal:16,alignItems:'center',justifyContent:'space-between',flexDirection:'row',backgroundColor:'#F8F7F4'},action:{fontSize:15,color:'#332017',fontWeight:'600',paddingVertical:8},title:{fontSize:13,color:'#6E6C66'},wait:{flex:1,alignItems:'center',justifyContent:'center',padding:16},error:{padding:16,backgroundColor:'#FDF1DF'}});

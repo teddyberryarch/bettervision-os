@@ -6,8 +6,8 @@
   "short_name": "BV PRO",
   "lang": "ko",
   "display": "standalone",
-  "background_color": "#F2F4F6",
-  "theme_color": "#2C544B",
+  "background_color": "#F8F7F4",
+  "theme_color": "#332017",
   "icons": [
     {
       "src": "/apps/store-192.png",

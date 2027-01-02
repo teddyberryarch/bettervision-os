@@ -6,8 +6,8 @@
   "short_name": "BV EXAM",
   "lang": "ko",
   "display": "standalone",
-  "background_color": "#F2F4F6",
-  "theme_color": "#215E78",
+  "background_color": "#F8F7F4",
+  "theme_color": "#332017",
   "icons": [
     {
       "src": "/apps/exam-192.png",
