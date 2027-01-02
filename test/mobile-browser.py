@@ -629,6 +629,27 @@ try:
         assert trip.locator("#staffLeft").inner_text()=="82.4 mm"
         assert trip.locator("#staffRight").inner_text()=="88.2 mm"
         assert trip.locator("#staffSideDelta").inner_text()=="5.8 mm"
+        assert trip.locator("#staffFrontLeft").inner_text()=="69.1 mm"
+        assert trip.locator("#staffFrontRight").inner_text()=="72.1 mm"
+        assert trip.locator("#staffNoseWidth").inner_text()=="23.5 mm"
+        assert trip.locator("#staffFrameGroup").inner_text()=="F2 · M 참고 후보"
+        trip.locator('button[data-go="3"]').first.click()
+        assert "코 폭 사진 참고 23.5 mm" in trip.locator("#summaryBody").inner_text()
+        assert "가상 기하 샘플" in trip.locator("#summaryBody").inner_text()
+        trip.locator('button[data-go="0"]').first.click()
+        trip.locator("#staffExtra summary").click()
+        trip.locator("#staffClearExtra").click()
+        assert trip.locator("#staffNoseWidth").inner_text()=="미측정"
+        def tap_trip(x,y):
+            photo=trip.locator("#photo");b=photo.bounding_box();w=photo.evaluate("(el)=>el.width");h=photo.evaluate("(el)=>el.height")
+            k=min(b["width"]/w,b["height"]/h);photo.click(position={"x":b["width"]/2+(x-w/2)*k,"y":b["height"]/2+(y-h/2)*k})
+        trip.locator("#staffCenter").click();tap_trip(198,199)
+        center=trip.locator("#staffFrontLeft").inner_text()
+        assert center.endswith(" mm") and abs(float(center.split()[0])-69.1)<2,(center,trip.locator("#state").inner_text())
+        trip.locator("#staffNose").click();tap_trip(184,214);tap_trip(216,214)
+        nose=trip.locator("#staffNoseWidth").inner_text()
+        assert nose.endswith(" mm") and abs(float(nose.split()[0])-23.5)<2,(nose,trip.locator("#state").inner_text())
+
         assert trip.locator("#staffPD").inner_text()=="미측정"
         assert trip.locator("#staffTransfer").is_hidden()
         assert "가상 기하 샘플" in trip.locator("#staffBasis").inner_text()

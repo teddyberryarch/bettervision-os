@@ -190,6 +190,16 @@ function report(){
  const out=by('summaryBody');out.replaceChildren();
  const add=(title,text)=>{if(!text)return;const row=make('section');row.append(make('h2',title),make('p',text));out.append(row)};
  add('맨얼굴 · 일반 카메라',photos.map((x,i)=>x?.summary?poses[i]+'   '+x.summary:'').filter(Boolean).join('\n'));
+ if(staffScan){
+  const r=staffRecord(),example=photos.some(p=>p?.example),mm=x=>Number.isFinite(x)?x.toFixed(1)+' mm':'미측정';
+  if(r)add('안면 사진 참고 · '+(example?'가상 기하 샘플':'직원 확인용'),[
+   '얼굴 폭 '+mm(r.widthMm)+' · '+(r.method==='ruler'?'자 기준':'홍채 가정')+' · '+(r.basis==='marked'?'직접 표시':'자동 윤곽'),
+   'PD 참고 '+mm(r.pdMm),'왼쪽 눈꼬리–귀 '+mm(r.leftMm)+' / 오른쪽 '+mm(r.rightMm),
+   ...(r.format==='BV-FACE-REF-2'?['중앙점 기준 화면 좌·우 '+mm(r.imageLeftMm)+' / '+mm(r.imageRightMm),'코 폭 사진 참고 '+mm(r.noseWidthMm)]:[]),
+   '프런트 '+frontGroupLabel(r.widthMm)+' · 템플 총길이 및 브리지 적합성은 별도 실측',
+   '2D 참고값 · 안경 제작·최종 피팅 지시가 아닙니다.'
+  ].join('\n'));
+ }
  const raw=by('nativeOut').textContent;
  if(raw.includes('12프레임'))add('TrueDepth 앱에서 가져온 값',raw);
  add('3D 파일 · 수동 지정',by('cloudNotes').textContent);

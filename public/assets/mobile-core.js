@@ -291,10 +291,14 @@ const BVMobile=(()=>{
   }
  }
  function normalizeFaceRef(v){
-  const ks=['format','widthMm','method','basis','pdMm','leftMm','rightMm'];
-  check(v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===ks.length&&ks.every(k=>Object.hasOwn(v,k))&&v.format==='BV-FACE-REF-1','사진 참고 수치 원본 확인');
+  const extra=v?.format==='BV-FACE-REF-2',ks=['format','widthMm','method','basis','pdMm','leftMm','rightMm',...(extra?['imageLeftMm','imageRightMm','noseWidthMm']:[])];
+  check(v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===ks.length&&ks.every(k=>Object.hasOwn(v,k))&&['BV-FACE-REF-1','BV-FACE-REF-2'].includes(v.format),'사진 참고 수치 원본 확인');
   const range=(x,lo,hi)=>typeof x==='number'&&Number.isFinite(x)&&x>=lo&&x<=hi&&Math.abs(x*10-Math.round(x*10))<1e-6;
   check(range(v.widthMm,75,240)&&['ruler','iris'].includes(v.method)&&['marked','landmark'].includes(v.basis)&&([[v.pdMm,35,95],[v.leftMm,20,200],[v.rightMm,20,200]].every(([x,lo,hi])=>x===null||range(x,lo,hi))),'사진 참고 수치 범위 확인');
+  if(extra){
+   const l=v.imageLeftMm,r=v.imageRightMm,n=v.noseWidthMm,split=l!==null||r!==null;
+   check(v.method==='ruler'&&(split||n!==null)&&(!split||(range(l,15,192)&&range(r,15,192)&&Math.abs(l+r-v.widthMm)<=.21&&Math.min(l,r)>=v.widthMm*.2-.11))&&(n===null||(range(n,8,65)&&n<=v.widthMm*.5+.11)),'정면 추가 수치 및 기준자 확인');
+  }
   return Object.fromEntries(ks.map(k=>[k,v[k]]));
  }
  return {normalizeFaceRef,role,paths,stationArrivals,stationNewCustomers,examTodayRows,orderStages,orderStage,orderNext,resumeKey,resumeKeyFor,makeResume,readResume,uuid,id,visitPath,intake,evidence,feedback,review,depthReview,depthReviewText,depthInputMax,staffLinks,demo,matchPrefill,formDrafts,submissionManager,transport};

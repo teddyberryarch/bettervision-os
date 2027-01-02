@@ -577,3 +577,11 @@ test('staff photo reference is numeric-only, explicitly marked as nonclinical',(
  assert.deepEqual(M.normalizeFaceRef(r),r);
  for(const bad of [{...r,widthMm:0},{...r,widthMm:141.234},{...r,pdMm:'63'},{...r,leftMm:Infinity},{...r,raw:'data:image/png'},{...r,format:'BV-FIT-1'}])assert.throws(()=>M.normalizeFaceRef(bad));
 });
+
+test('shared photo v2 keeps optional image-side and nose values numeric and never treats them as clinical',()=>{
+ const r={format:'BV-FACE-REF-2',widthMm:141.2,method:'ruler',basis:'marked',pdMm:null,leftMm:82.4,rightMm:88.2,imageLeftMm:69.1,imageRightMm:72.1,noseWidthMm:23.5};
+ assert.deepEqual(M.normalizeFaceRef(r),r);
+ assert.deepEqual(M.normalizeFaceRef({...r,imageLeftMm:null,imageRightMm:null}),{...r,imageLeftMm:null,imageRightMm:null});
+ for(const bad of [{...r,method:'iris'},{...r,imageRightMm:null},{...r,imageLeftMm:10,imageRightMm:131.2},{...r,imageLeftMm:70.7},{...r,noseWidthMm:66},{...r,imageLeftMm:null,imageRightMm:null,noseWidthMm:null},{...r,templeMm:145},{...r,noseWidthMm:'23.5'}])assert.throws(()=>M.normalizeFaceRef(bad));
+ const Q=require('../public/assets/consumer-catalog');assert.deepEqual(Q.frontGroup(141.2),{face:141.2,front:'F2',size:'M'});assert.equal(Q.frontGroup(134).size,'S');assert.equal(Q.frontGroup(144.1).size,'L');assert.throws(()=>Q.frontGroup(155.1));
+});

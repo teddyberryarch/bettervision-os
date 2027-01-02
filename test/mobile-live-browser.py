@@ -739,6 +739,27 @@ with tempfile.TemporaryFile(mode='w+b') as logs:
             assert call(staff,'/api/optical-visits/'+str(new_cid))['visits']==[]
             new_exam.get_by_role('button',name='검안 기록 새로고침',exact=True).click()
             new_exam.get_by_text('141.2 mm',exact=True).wait_for()
+            # Optional ruler-only front details are separate from optical records, and shared with PRO.
+            face_v2={**face_rec,'format':'BV-FACE-REF-2','leftMm':82.4,'rightMm':88.2,'imageLeftMm':69.1,'imageRightMm':72.1,'noseWidthMm':23.5}
+            v2_payload={'customerId':new_cid,'requestId':uid(),'record':face_v2}
+            post(staff,face_path,{**v2_payload,'record':{**face_v2,'method':'iris'}},400)
+            post(staff,face_path,{**v2_payload,'record':{**face_v2,'imageRightMm':None}},400)
+            assert post(staff,face_path,v2_payload)['reference']['record']==face_v2
+            assert call(handoff_exam,face_path+'?customerId='+str(new_cid))['reference']['record']==face_v2
+            assert post(staff,face_path,v2_payload)['replay'] is True
+            post(other,face_path,v2_payload,403)
+            assert call(staff,'/api/optical-visits/'+str(new_cid))['visits']==[]
+            new_exam.get_by_role('button',name='검안 기록 새로고침',exact=True).click()
+            new_exam.get_by_text('23.5 mm',exact=True).wait_for()
+            new_pro.get_by_role('button',name='업무 정보 새로고침',exact=True).click()
+            new_pro.get_by_text('23.5 mm',exact=True).wait_for()
+            new_pro.get_by_role('button',name='공통 사진 참고값으로 후보 준비',exact=True).click()
+            pform=new_pro.locator('form[data-form="pro-frame-match"]')
+            assert pform.locator('input[name="face"]').input_value()=='141.2'
+            assert pform.locator('input[name="temple"]').input_value()==''
+            assert pform.locator('input[name="pd"]').input_value()==''
+            pform.locator('input[name="temple"]').fill('143');pform.locator('input[name="pd"]').fill('63.5')
+            pform.locator('button[type=submit]').click();new_pro.locator('#proMatchResult').get_by_text('F2 × T2',exact=False).wait_for()
             new_exam.close();handoff_exam.close();new_pro.close()
             assert not errors, errors
             browser.close()

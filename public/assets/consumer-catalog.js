@@ -19,13 +19,16 @@ const BVConsumer=(()=>{
   return {'선글라스':'렌즈 색상, 차광 특성과 도수 적용 가능 여부를 매장에서 확인하세요.','렌즈':'도수·프레임·용도에 맞는 굴절률과 옵션을 안경사와 상담하세요.','콘택트':'착용 적합성과 사용 방법은 매장에서 확인하세요.','액세서리':'보관, 관리 및 착용 편의를 위한 용품입니다.'}[k]||'상세 사항은 매장에서 확인하세요.';
  };
  function estimate(list,items){const catalog=asArray(list);return items.map(x=>{const p=catalog.find(y=>y.sku===x.sku);if(!p||!Number.isInteger(x.qty)||x.qty<1||x.qty>5)throw Error('등록 상품과 수량을 확인하세요.');return {...x,name:p.name,price:price(p),total:price(p)*x.qty}})}
- function frontCandidates(face,list,frameSpecs){
+ function frontGroup(face){
   if(!Number.isFinite(face)||face<120||face>155)throw Error('얼굴 폭 120~155 mm를 입력하세요. 범위를 벗어나면 매장에서 확인하세요.');
-  const n=face<=134?1:face<=144?2:3,target=['S','M','L'][n-1];
-  return {face,front:'F'+n,size:target,items:asArray(list).filter(x=>category(x)==='테'&&/^(CL|WD|SL|RD)-(S|M|L)$/.test(x.sku)&&x.sku.endsWith('-'+target)&&!!frameSpecs?.[x.sku])};
+  const n=face<=134?1:face<=144?2:3;return {face,front:'F'+n,size:['S','M','L'][n-1]};
+ }
+ function frontCandidates(face,list,frameSpecs){
+  const group=frontGroup(face),target=group.size;
+  return {...group,items:asArray(list).filter(x=>category(x)==='테'&&/^(CL|WD|SL|RD)-(S|M|L)$/.test(x.sku)&&x.sku.endsWith('-'+target)&&!!frameSpecs?.[x.sku])};
  }
  function sampleMatch(v,list){const target=size(v.face,v.temple).startsWith('F1')?'S':size(v.face,v.temple).startsWith('F2')?'M':'L';return asArray(list).filter(x=>category(x)==='테'&&x.sku.endsWith('-'+target)&&specs[x.sku]).map(x=>({...x,spec:specs[x.sku],level:'예시 후보',why:['전면 폭의 예시 사이즈 기준']}))}
  const profile=()=>({membership:{tier:'일반',points:1200},measurement:{pd:63.5,face_width:142,size_code:'F2×T2',method:'합성 예시',measured_at:'2026-09-01'},vision:{last:'2026-09-01',next:'2027-09-01',months:12,exams:[{date:'2025-09-01',se:-2},{date:'2026-09-01',se:-2.25}]},quotes:[{id:1,created_at:'2026-09-01',total:309000}],purchases:[{sku:'CL-M',name:'로마 클래식 M',last_date:'2026-09-01',net_qty:1}]});
- return {groups,sampleCatalog,specs,category,asArray,price,money,size,shape,description,estimate,frontCandidates,sampleMatch,profile};
+ return {groups,sampleCatalog,specs,category,asArray,price,money,size,shape,description,estimate,frontGroup,frontCandidates,sampleMatch,profile};
 })();
 if(typeof module!=='undefined')module.exports=BVConsumer;
